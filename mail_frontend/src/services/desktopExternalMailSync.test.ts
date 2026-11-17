@@ -69,8 +69,10 @@ describe('desktop external mail sync', () => {
       { id: 2, email: 'pop@test.local', protocol: 'pop3', status: 'active' },
     ] } })
     await desktopExternalMailSync.start(42)
+    emit(1, 7, 'ready')
+    await vi.advanceTimersByTimeAsync(0)
     const before = mocks.invoke.mock.calls.length
-    await vi.advanceTimersByTimeAsync(299000)
+    await vi.advanceTimersByTimeAsync(59000)
     for (let i = 0; i < 5; i++) {
       window.dispatchEvent(new Event('focus'))
       document.dispatchEvent(new Event('visibilitychange'))
@@ -79,7 +81,7 @@ describe('desktop external mail sync', () => {
     expect(mocks.invoke).toHaveBeenCalledTimes(before)
     expect(mocks.getAllAccounts).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(995)
-    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(2)
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(3)
     expect(mocks.invoke.mock.calls.filter(([command]) => command === 'start_imap_watch')).toHaveLength(1)
   })
   it('selects IDLE only for locally connected IMAP and bounds the connections', () => {
@@ -121,6 +123,53 @@ describe('desktop external mail sync', () => {
     expect(mocks.invoke).toHaveBeenCalledWith('stop_all_imap_watches')
   })
 
+  it('falls back after thirty seconds when an IMAP watcher never becomes ready', async () => {
+    vi.useFakeTimers()
+    mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [
+      { id: 1, email: 'imap@test.local', protocol: 'imap', imap_host: 'imap.test', status: 'active' }
+    ] } })
+    await desktopExternalMailSync.start(42)
+    await vi.advanceTimersByTimeAsync(29999)
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(2)
+  })
+
+  it('collects immediately after IDLE disconnects and removes polling when the watcher recovers', async () => {
+    vi.useFakeTimers()
+    mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [
+      { id: 1, email: 'imap@test.local', protocol: 'imap', imap_host: 'imap.test', status: 'active' }
+    ] } })
+    await desktopExternalMailSync.start(42)
+    emit(1, 7, 'ready')
+    await vi.advanceTimersByTimeAsync(0)
+    emit(1, 7, 'disconnected')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(30000)
+    emit(1, 7, 'ready')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(3)
+  })
+
+  it('collects immediately when creating the watcher fails instead of waiting through reconnect backoff', async () => {
+    vi.useFakeTimers()
+    mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [
+      { id: 1, email: 'imap@test.local', protocol: 'imap', imap_host: 'imap.test', status: 'active' }
+    ] } })
+    mocks.invoke.mockImplementation(async command => {
+      if (command === 'start_imap_watch') throw new Error('connection refused')
+      if (command === 'fetch_emails') return { count: 1 }
+    })
+    await desktopExternalMailSync.start(42)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(1)
+  })
+
   it('drains a full native batch after one IDLE event even when the server deduplicates it', async () => {
     mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [{
       id: 1, email: 'imap@test.local', protocol: 'imap', status: 'active'
@@ -142,7 +191,7 @@ describe('desktop external mail sync', () => {
     expect(mocks.getRuntimeProxy).toHaveBeenCalledTimes(1)
   })
 
-  it('checks POP3 again every five minutes while the desktop session stays open', async () => {
+  it('checks POP3 again every minute while the desktop session stays open', async () => {
     vi.useFakeTimers()
     mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [{
       id: 2, email: 'pop@test.local', password: 'secret', protocol: 'pop3',
@@ -150,7 +199,7 @@ describe('desktop external mail sync', () => {
     }] } })
     await desktopExternalMailSync.start(42)
     expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(1)
-    await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+    await vi.advanceTimersByTimeAsync(60 * 1000)
     expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(2)
     expect(mocks.getAllAccounts).toHaveBeenCalledTimes(1)
     expect(mocks.getRuntimeProxy).toHaveBeenCalledTimes(1)
@@ -176,7 +225,7 @@ describe('desktop external mail sync', () => {
     releases.slice(1).forEach((release) => release({ count: 0 }))
   })
 
-  it('uses one schedule for foreground relay mail and five-minute fallback collection', async () => {
+  it('uses one schedule for foreground relay mail and one-minute fallback collection', async () => {
     vi.useFakeTimers()
     mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [
       { id: 1, email: 'relay@189.cn', relay_fetch_enabled: true, status: 'active' },
@@ -186,10 +235,10 @@ describe('desktop external mail sync', () => {
     desktopExternalMailSync.setRelayForeground(1)
     await vi.advanceTimersByTimeAsync(304000)
     expect(mocks.fetchRelay).toHaveBeenCalledTimes(39) // Initial collection plus 38 eight-second checks.
-    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(2)
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(6)
     expect(mocks.getAllAccounts).toHaveBeenCalledTimes(1)
     desktopExternalMailSync.setRelayForeground(0)
-    await vi.advanceTimersByTimeAsync(299999)
+    await vi.advanceTimersByTimeAsync(59999)
     expect(mocks.fetchRelay).toHaveBeenCalledTimes(39)
     await vi.advanceTimersByTimeAsync(1)
     expect(mocks.fetchRelay).toHaveBeenCalledTimes(40)
@@ -215,13 +264,13 @@ describe('desktop external mail sync', () => {
       { id: 2, email: 'pop@test.local', protocol: 'pop3', status: 'active' }
     ] } })
     await desktopExternalMailSync.start(42)
-    await vi.advanceTimersByTimeAsync(299000)
+    await vi.advanceTimersByTimeAsync(59000)
     await invokeDesktopMailboxFetch(mocks.invoke, {
       mailboxId: 2, token: 'local-test-token', serverUrl: 'http://localhost:8088/mail-api/v1'
     })
     await vi.advanceTimersByTimeAsync(1000)
     expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(2)
-    await vi.advanceTimersByTimeAsync(299000)
+    await vi.advanceTimersByTimeAsync(59000)
     expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(3)
   })
 

@@ -2,6 +2,7 @@ import { invokeDesktopMailboxFetch, onMailboxCollected } from '@/services/mailbo
 import { batchLoginAPI } from '@/api/batchLogin'
 import { getDesktopMailboxAccounts, getDesktopRuntimeProxy, invalidateDesktopRuntimeProxy, startDesktopMailboxCache, subscribeDesktopMailboxChanges, type MailboxChange } from './desktopMailboxCache'
 import { getServerUrl, isTauri } from '@/services/api'
+import { getMailboxReceiveIntervalMs } from './mailSyncPreferences'
 import { getDesktopOAuthAccessToken, runDesktopOAuthMailboxAction } from '@/services/desktopOAuthMailbox'
 
 type ExternalAccount = {
@@ -21,7 +22,6 @@ type ExternalAccount = {
 type WatchEvent = { mailboxId: number; generation: number; status: string }
 type Watch = { fingerprint: string; generation?: number; connecting: boolean; retry?: number; failures: number }
 
-const POP3_INTERVAL_MS = 5 * 60 * 1000
 const IMAP_RETRY_MS = 30 * 1000
 const IMAP_MAX_RETRY_MS = 15 * 60 * 1000
 const MAX_IDLE_WATCHES = 20
@@ -149,7 +149,7 @@ class DesktopExternalMailSync {
     this.relayForegroundId = mailboxId
     this.relayForegroundUntil = mailboxId ? Date.now() + RELAY_FOREGROUND_WINDOW_MS : 0
     if (previous && this.fallback.has(previous)) {
-      this.nextChecks.set(previous, (this.lastChecks.get(previous) || Date.now()) + POP3_INTERVAL_MS)
+      this.nextChecks.set(previous, (this.lastChecks.get(previous) || Date.now()) + this.checkInterval(previous))
     }
     if (mailboxId && this.fallback.has(mailboxId)) {
       this.nextChecks.set(mailboxId, this.lastChecks.has(mailboxId)
@@ -161,7 +161,7 @@ class DesktopExternalMailSync {
   private checkInterval(id: number) {
     return id === this.relayForegroundId && Date.now() < this.relayForegroundUntil
       && this.accounts.get(id)?.relay_fetch_enabled
-      ? RELAY_FOREGROUND_INTERVAL_MS : POP3_INTERVAL_MS
+      ? RELAY_FOREGROUND_INTERVAL_MS : getMailboxReceiveIntervalMs(id)
   }
 
   private scheduleChecks() {
@@ -215,6 +215,8 @@ class DesktopExternalMailSync {
         this.nextChecks.delete(account.id)
         const watch: Watch = { fingerprint, connecting: false, failures: 0 }
         this.watches.set(account.id, watch)
+        this.fallback.add(account.id)
+        this.nextChecks.set(account.id, Date.now() + IMAP_RETRY_MS)
         void this.startWatch(account, watch)
       }
     } catch (error) {
@@ -274,10 +276,19 @@ class DesktopExternalMailSync {
       else void this.invoke?.('stop_imap_watch', { mailboxId: account.id, generation })
     } catch (error) {
       console.warn(`IMAP IDLE 启动失败，邮箱 ${account.id}:`, error)
+      this.enableWatchFallback(account, watch)
       this.retryWatch(account, watch)
     } finally {
       watch.connecting = false
     }
+  }
+
+  private enableWatchFallback(account: ExternalAccount, watch: Watch) {
+    if (!this.running || this.watches.get(account.id) !== watch) return
+    this.fallback.add(account.id)
+    this.nextChecks.set(account.id, Date.now())
+    void this.fetchAccount(account)
+    this.scheduleChecks()
   }
 
   private retryWatch(account: ExternalAccount, watch: Watch) {
@@ -296,7 +307,14 @@ class DesktopExternalMailSync {
     if (!this.running || !watch || !account ||
       (watch.generation !== undefined && watch.generation !== event.generation)) return
     if (event.status === 'ready' || event.status === 'changed') {
-      if (event.status === 'ready') watch.failures = 0
+      if (event.status === 'ready') {
+        watch.failures = 0
+        if (watch.retry !== undefined) window.clearTimeout(watch.retry)
+        watch.retry = undefined
+        this.fallback.delete(account.id)
+        this.nextChecks.delete(account.id)
+        this.scheduleChecks()
+      }
       // READY also repairs messages missed while the desktop app was closed.
       await this.fetchAccount(account)
     } else if (event.status === 'unsupported') {
@@ -304,6 +322,7 @@ class DesktopExternalMailSync {
       this.fallback.add(account.id)
       void this.fetchAccount(account)
     } else if (event.status === 'disconnected') {
+      this.enableWatchFallback(account, watch)
       this.retryWatch(account, watch)
     }
   }
@@ -311,7 +330,7 @@ class DesktopExternalMailSync {
   private async checkFallbackAccounts() {
     const version = this.sessionVersion
     if (this.relayForegroundId && Date.now() >= this.relayForegroundUntil) this.setRelayForeground(0)
-    const ids = [...this.fallback].filter(id => (this.nextChecks.get(id) || 0) <= Date.now())
+    const ids = [...this.fallback].filter(id => (this.nextChecks.get(id) || 0) <= Date.now() && !this.fetching.has(id) && !this.retries.has(id))
     // A bounded batch avoids opening hundreds of POP3 connections at once.
     for (let offset = 0; offset < ids.length && this.running && this.sessionVersion === version; offset += 2) {
       await Promise.all(ids.slice(offset, offset + 2).map((id) => {
@@ -423,7 +442,7 @@ class DesktopExternalMailSync {
           this.retries.delete(id)
           const current = this.accounts.get(id)
           if (current && this.running) void this.fetchAccount(current)
-        }, Math.min(5000 * 2 ** Math.min(failures - 1, 6), POP3_INTERVAL_MS))
+        }, Math.min(5000 * 2 ** Math.min(failures - 1, 6), getMailboxReceiveIntervalMs(id)))
         this.retries.set(id, timer)
       }
     } finally {
