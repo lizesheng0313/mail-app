@@ -41,6 +41,26 @@ describe('API error message suppression', () => {
   it('treats boolean suppressErrorMessage as silent', () => {
     expect(shouldSuppressErrorMessage({ suppressErrorMessage: true })).toBe(true)
   })
+
+  it('preserves password cooldown metadata and headers in normalized HTTP errors', async () => {
+    await expect(api.post('/auth/login', {}, {
+      suppressErrorMessage: true,
+      adapter: async config => {
+        throw {
+          config,
+          response: {
+            status: 429, headers: { 'retry-after': '30' },
+            data: { code: 1, message: '登录暂受限', data: { retry_after_seconds: 30 } }
+          }
+        }
+      }
+    } as any)).rejects.toMatchObject({
+      response: {
+        status: 429, headers: { 'retry-after': '30' },
+        data: { message: '登录暂受限', data: { retry_after_seconds: 30 } }
+      }
+    })
+  })
 })
 
 describe('session authorization failures', () => {

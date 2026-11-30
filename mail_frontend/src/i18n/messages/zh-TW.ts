@@ -194,6 +194,7 @@ const zhTW = {
     submittingRegister: '註冊中...',
     submittingReset: '重設中...',
     submitLogin: '登入',
+    retryAfter: '{seconds} 秒後重試',
     submitRegister: '完成註冊',
     submitReset: '重設密碼',
     agreementPrefix: '繼續操作即表示您同意',

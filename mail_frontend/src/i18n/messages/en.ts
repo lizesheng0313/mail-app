@@ -194,6 +194,7 @@ const en = {
     submittingRegister: 'Creating account...',
     submittingReset: 'Resetting...',
     submitLogin: 'Sign in',
+    retryAfter: 'Retry in {seconds}s',
     submitRegister: 'Create account',
     submitReset: 'Reset password',
     agreementPrefix: 'By continuing, you agree to the',

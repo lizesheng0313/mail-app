@@ -10,6 +10,7 @@ import {
   getStoredGuestClaimTokens
 } from '@/utils/guestMailboxes'
 import { trackProductEvent } from '@/services/productAnalytics'
+import { clearPasswordCooldown, getPasswordRetryAfter } from '@/services/passwordCooldown'
 
 export const useUserStore = defineStore('user', () => {
   const user = ref<User | null>(null)
@@ -89,15 +90,17 @@ export const useUserStore = defineStore('user', () => {
         localStorage.setItem('isAuthenticated', 'true')
 
         await claimStoredGuestMailboxes('password_login')
+        clearPasswordCooldown(email)
 
         return { success: true, message: response.message }
       } else {
-        return { success: false, error: response.message }
+        return { success: false, error: response.message, retryAfterSeconds: getPasswordRetryAfter(response) }
       }
     } catch (error: any) {
       return {
         success: false,
-        error: error.response?.data?.message || '登录失败，请检查邮箱和密码'
+        error: error.response?.data?.message || '登录失败，请检查邮箱和密码',
+        retryAfterSeconds: getPasswordRetryAfter(error)
       }
     } finally {
       loading.value = false
@@ -174,6 +177,7 @@ export const useUserStore = defineStore('user', () => {
 
       // 处理后端 {code: 0, message: ""} 格式
       if (response.code === 0) {
+        clearPasswordCooldown(email)
         verificationCodeSent.value = false
         verificationEmail.value = ''
         return { success: true, message: response.message }

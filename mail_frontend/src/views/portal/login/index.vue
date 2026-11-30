@@ -109,10 +109,10 @@
             <button
               type="button"
               class="flex-1 rounded-lg bg-primary-600 px-4 py-3 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
-              :disabled="wechatCompleting"
+              :disabled="wechatCompleting || wechatPasswordCooldown > 0"
               @click="completeWechatChoice('bind')"
             >
-              {{ wechatCompleting ? t('login.wechatCompleting') : t('login.wechatBindConfirm') }}
+              {{ wechatPasswordCooldown > 0 ? t('login.retryAfter', { seconds: wechatPasswordCooldown }) : (wechatCompleting ? t('login.wechatCompleting') : t('login.wechatBindConfirm')) }}
             </button>
           </div>
         </div>
@@ -331,10 +331,11 @@
           
           <button
             type="submit"
-            :disabled="userStore.loading || !isFormValid"
+            :disabled="userStore.loading || !isFormValid || (isLoginMode && passwordCooldown > 0)"
             class="w-full bg-primary-600 hover:bg-primary-700 text-white py-3 px-4 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <span v-if="userStore.loading" class="flex items-center justify-center">
+            <span v-if="isLoginMode && passwordCooldown > 0">{{ t('login.retryAfter', { seconds: passwordCooldown }) }}</span>
+            <span v-else-if="userStore.loading" class="flex items-center justify-center">
               <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -440,6 +441,8 @@ import { isTauri } from '@/services/api'
 import { openExternalAuthUrl } from '@/utils/openExternalAuthUrl'
 import { rememberLoginRedirect } from '@/utils/loginRedirect'
 import { beginGoogleAuth } from '@/services/googleAuth'
+import { usePasswordCooldown } from '@/composables/usePasswordCooldown'
+import { getPasswordRetryAfter } from '@/services/passwordCooldown'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -483,6 +486,10 @@ const form = ref({
   confirmPassword: '',
   verificationCode: ''
 })
+const { remaining: passwordCooldown, start: startPasswordCooldown, clear: clearPasswordCooldown } =
+  usePasswordCooldown(() => form.value.email)
+const { remaining: wechatPasswordCooldown, start: startWechatPasswordCooldown, clear: clearWechatPasswordCooldown } =
+  usePasswordCooldown(() => wechatBindEmail.value)
 
 const isFormValid = computed(() => {
   if (isLoginMode.value) {
@@ -591,6 +598,7 @@ const sendVerificationCode = async () => {
 
 
 const handleSubmit = async () => {
+  if (userStore.loading || (isLoginMode.value && passwordCooldown.value > 0)) return
   error.value = ''
 
   if (!isLoginMode.value || (isResetMode.value && userStore.verificationCodeSent)) {
@@ -618,6 +626,7 @@ const handleSubmit = async () => {
   }
 
   if (result.success) {
+    if (isLoginMode.value || isResetMode.value) clearPasswordCooldown()
     if (isLoginMode.value) {
       const redirectPath = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
         ? route.query.redirect
@@ -636,6 +645,7 @@ const handleSubmit = async () => {
       router.push(redirectPath)
     }
   } else {
+    if (isLoginMode.value) startPasswordCooldown(result.retryAfterSeconds || 0)
     error.value = result.error || t('login.networkError')
   }
 }
@@ -688,6 +698,7 @@ const closeWechatChoice = () => {
 
 const completeWechatChoice = async (action: 'bind' | 'create') => {
   if (!wechatState.value || wechatCompleting.value) return
+  if (action === 'bind' && wechatPasswordCooldown.value > 0) return
   if (action === 'bind' && (!wechatBindEmail.value.trim() || !wechatBindPassword.value)) {
     wechatChoiceError.value = t('login.wechatBindRequired')
     return
@@ -703,6 +714,7 @@ const completeWechatChoice = async (action: 'bind' | 'create') => {
       password: action === 'bind' ? wechatBindPassword.value : undefined
     })
     if (result.code !== 0 || !result.data?.access_token) {
+      if (action === 'bind') startWechatPasswordCooldown(getPasswordRetryAfter(result))
       wechatChoiceError.value = result.message || t('login.wechatLoginFailed')
       return
     }
@@ -713,12 +725,14 @@ const completeWechatChoice = async (action: 'bind' | 'create') => {
       return
     }
 
+    if (action === 'bind') clearWechatPasswordCooldown()
     closeWechatChoice()
     const redirectPath = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
       ? route.query.redirect
       : '/user'
     router.push(redirectPath)
   } catch (err: any) {
+    if (action === 'bind') startWechatPasswordCooldown(getPasswordRetryAfter(err))
     wechatChoiceError.value = err.response?.data?.message || t('login.wechatLoginFailed')
   } finally {
     wechatCompleting.value = false

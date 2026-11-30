@@ -117,10 +117,10 @@
               </button>
               <button
                 type="submit"
-                :disabled="loading"
+                :disabled="loading || passwordCooldown > 0"
                 class="flex-1 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors disabled:opacity-50"
               >
-                {{ loading ? t('googleAuth.bindLoading') : t('googleAuth.confirmBind') }}
+                {{ passwordCooldown > 0 ? t('login.retryAfter', { seconds: passwordCooldown }) : (loading ? t('googleAuth.bindLoading') : t('googleAuth.confirmBind')) }}
               </button>
             </div>
           </form>
@@ -138,6 +138,8 @@ import authAPI from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import { takeLoginRedirect } from '@/utils/loginRedirect'
 import { googleAuthProof, clearGoogleAuth } from '@/services/googleAuth'
+import { usePasswordCooldown } from '@/composables/usePasswordCooldown'
+import { getPasswordRetryAfter } from '@/services/passwordCooldown'
 
 const router = useRouter()
 const route = useRoute()
@@ -157,6 +159,8 @@ const bindForm = ref({
   email: '',
   password: ''
 })
+const { remaining: passwordCooldown, start: startPasswordCooldown, clear: clearPasswordCooldown } =
+  usePasswordCooldown(() => bindForm.value.email)
 
 onMounted(async () => {
   try {
@@ -202,6 +206,7 @@ const createNewAccount = async () => {
 
 // 绑定已有账号
 const bindExistingAccount = async () => {
+  if (loading.value || passwordCooldown.value > 0) return
   loading.value = true
   error.value = ''
 
@@ -213,12 +218,15 @@ const bindExistingAccount = async () => {
     })
 
     if (result.code === 0 && result.data) {
+      clearPasswordCooldown()
       await completeLogin(result.data)
     } else {
+      startPasswordCooldown(getPasswordRetryAfter(result))
       error.value = result.message || t('googleAuth.bindFailed')
     }
-  } catch (err) {
-    error.value = t('common.networkErrorRetry')
+  } catch (err: any) {
+    startPasswordCooldown(getPasswordRetryAfter(err))
+    error.value = err.response?.data?.message || t('common.networkErrorRetry')
   } finally {
     loading.value = false
   }

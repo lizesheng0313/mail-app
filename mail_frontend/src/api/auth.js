@@ -15,7 +15,7 @@ export const authAPI = {
 
   // 用户登录
   login: (email, password) =>
-    api.post('/auth/login', { email, password }),
+    api.post('/auth/login', { email, password }, { suppressErrorMessage: true }),
 
   // 重置密码
   resetPassword: (email, verification_code, new_password) =>

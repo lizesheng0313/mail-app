@@ -195,6 +195,7 @@ export default {
     "submittingRegister": "계정을 만드는 중...",
     "submittingReset": "재설정 중...",
     "submitLogin": "로그인",
+    "retryAfter": "{seconds}초 후 재시도",
     "submitRegister": "계정 만들기",
     "submitReset": "비밀번호 재설정",
     "agreementPrefix": "계속하면 다음에 동의하는 것으로 간주됩니다.",

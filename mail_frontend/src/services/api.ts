@@ -294,10 +294,11 @@ api.interceptors.response.use(
     return Promise.reject({
       response: {
         status: error.response?.status,
+        headers: error.response?.headers,
         data: {
           code: 1,
           message: errorMessage,
-          data: null
+          data: error.response?.data?.data ?? null
         }
       }
     })

@@ -195,6 +195,7 @@ export default {
     "submittingRegister": "Création d'un compte...",
     "submittingReset": "Réinitialisation...",
     "submitLogin": "Se connecter",
+    "retryAfter": "Réessayer dans {seconds} s",
     "submitRegister": "Créer un compte",
     "submitReset": "Réinitialiser le mot de passe",
     "agreementPrefix": "En continuant, vous acceptez les",

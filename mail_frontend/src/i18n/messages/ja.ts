@@ -195,6 +195,7 @@ export default {
     "submittingRegister": "アカウントを作成しています...",
     "submittingReset": "リセット中...",
     "submitLogin": "ログイン",
+    "retryAfter": "{seconds} 秒後に再試行",
     "submitRegister": "アカウントを作成する",
     "submitReset": "パスワードをリセットする",
     "agreementPrefix": "続行すると、次の内容に同意したことになります",

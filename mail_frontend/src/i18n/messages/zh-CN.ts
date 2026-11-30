@@ -194,6 +194,7 @@ const zhCN = {
     submittingRegister: '注册中...',
     submittingReset: '重置中...',
     submitLogin: '登录',
+    retryAfter: '{seconds} 秒后重试',
     submitRegister: '完成注册',
     submitReset: '重置密码',
     agreementPrefix: '继续操作即表示您同意',
