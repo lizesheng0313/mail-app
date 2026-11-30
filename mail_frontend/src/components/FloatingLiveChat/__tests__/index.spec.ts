@@ -887,6 +887,89 @@ describe('FloatingLiveChat admin conversation layout', () => {
     for (const item of history) expect(wrapper.get(`[data-testid="chat-message-${item.id}"]`).text()).toContain(item.content)
   })
 
+  it.each([true, false])('persists and receives the other partys receipts without refreshing or rewinding (admin=%s)', async isAdmin => {
+    const customerId = 101
+    const self = isAdmin ? mocks.userStore.user : conversations[0].user
+    mocks.userStore.user = self
+    const originalGet = mocks.apiGet.getMockImplementation()!
+    mocks.apiGet.mockImplementation((url: string, options: any) => url === '/live-chat/messages'
+      ? Promise.resolve({ code: 0, data: { items: [
+        { id: 10, content: '已查看', user: self, is_read: true, created_at_ms: 1000 },
+        { id: 11, content: '待查看', user: self, is_read: false, created_at_ms: 2000 },
+        { id: 12, content: '稍后发送', user: self, is_read: false, created_at_ms: 3000 },
+      ] } })
+      : originalGet(url, options))
+    wrapper = mount(FloatingLiveChat)
+    await flushPromises()
+    await wrapper.get('[data-testid="chat-launcher"]').trigger('click')
+    await flushPromises()
+    if (isAdmin) {
+      await wrapper.get('[data-testid="admin-conversation-item-101"]').trigger('click')
+      await flushPromises()
+    }
+    expect(wrapper.get('[data-testid="chat-read-status-10"]').text()).toBe('已读')
+    expect(wrapper.get('[data-testid="chat-read-status-11"]').text()).toBe('未读')
+    mocks.socket.on.mock.calls.find(([name]) => name === 'connect')![1]()
+    await flushPromises()
+    mocks.apiGet.mockClear()
+    mocks.apiPost.mockClear()
+    const receipt = { type: 'read_receipt', conversation_user_id: customerId, guest_conversation_id: 0,
+      reader_type: isAdmin ? 'customer' : 'admin', last_read_message_id: 11 }
+    await deliverChatState({ ...receipt, conversation_user_id: 102 })
+    expect(wrapper.get('[data-testid="chat-read-status-11"]').text()).toBe('未读')
+    await deliverChatState(receipt)
+    expect(wrapper.get('[data-testid="chat-read-status-11"]').text()).toBe('已读')
+    expect(wrapper.get('[data-testid="chat-read-status-12"]').text()).toBe('未读')
+    await deliverChatState({ ...receipt, last_read_message_id: 10 })
+    expect(wrapper.get('[data-testid="chat-read-status-11"]').text()).toBe('已读')
+    expect(mocks.apiGet).not.toHaveBeenCalled()
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+    if (isAdmin) {
+      await wrapper.get('[data-testid="admin-conversation-item-102"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="chat-read-status-11"]').text()).toBe('未读')
+    }
+  })
+
+  it.each([true, false])('recovers receipts after reconnect while reading older messages (admin=%s)', async isAdmin => {
+    let peerRead = 0
+    if (!isAdmin) mocks.userStore.user = conversations[0].user
+    const originalGet = mocks.apiGet.getMockImplementation()!
+    mocks.apiGet.mockImplementation((url: string, options: any) => {
+      if (url === '/live-chat/messages') return Promise.resolve({ code: 0, data: { items: [
+        { id: 11, content: '发送的消息', user: mocks.userStore.user, created_at_ms: 1000, is_read: false },
+      ] } })
+      if (url === '/live-chat/conversations') return Promise.resolve({ code: 0, data: {
+        items: structuredClone(conversations).map(contact => ({ ...contact, peer_last_read_message_id: peerRead })),
+      } })
+      if (url === '/live-chat/summary') return Promise.resolve({ code: 0, data: { peer_last_read_message_id: peerRead } })
+      return originalGet(url, options)
+    })
+    wrapper = mount(FloatingLiveChat)
+    await flushPromises()
+    await wrapper.get('[data-testid="chat-launcher"]').trigger('click')
+    await flushPromises()
+    if (isAdmin) {
+      await wrapper.get('[data-testid="admin-conversation-item-101"]').trigger('click')
+      await flushPromises()
+    }
+    const container = wrapper.get('[data-testid="chat-message-container"]').element
+    Object.defineProperties(container, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 200 },
+      scrollTop: { configurable: true, writable: true, value: 100 },
+    })
+    peerRead = 11
+    mocks.apiGet.mockClear()
+    mocks.apiPost.mockClear()
+    mocks.socket.on.mock.calls.find(([name]) => name === 'connect')![1]()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="chat-read-status-11"]').text()).toBe('已读')
+    expect(container.scrollTop).toBe(100)
+    expect(mocks.apiGet.mock.calls.some(([url]) => url === '/live-chat/messages')).toBe(false)
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+  })
+
   it('starts a new dated group across midnight even when the sender continues within a minute', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-11-11T09:00:00'))

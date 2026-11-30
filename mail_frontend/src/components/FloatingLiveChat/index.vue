@@ -315,6 +315,12 @@
                   >
                     <p class="whitespace-pre-wrap break-words text-left [overflow-wrap:anywhere]">{{ item.content }}</p>
                   </div>
+                  <span
+                    v-if="isSelf(item)"
+                    :data-testid="`chat-read-status-${item.id}`"
+                    class="text-[10px]"
+                    :class="item.is_read || item.id <= peerReadMessageId ? 'text-primary-600' : 'text-gray-400'"
+                  >{{ item.is_read || item.id <= peerReadMessageId ? '已读' : '未读' }}</span>
                 </div>
               </div>
             </div>
@@ -469,6 +475,7 @@ type LiveChatUser = {
 
 type LiveChatMessage = {
   id: number
+  is_read?: boolean
   content: string
   attachments?: Array<{
     url: string
@@ -481,6 +488,7 @@ type LiveChatMessage = {
 }
 
 type LiveChatConversation = {
+  peer_last_read_message_id?: number
   is_guest?: boolean
   guest_id?: number
   user: LiveChatUser
@@ -535,6 +543,7 @@ const loadingHistory = ref(false)
 const loadingMoreHistory = ref(false)
 const onlineCount = ref(0)
 const unreadCount = ref(0)
+const peerReadMessageId = ref(0)
 const guestUnreadCount = ref(0)
 const connectionStatus = ref<'idle' | 'connecting' | 'connected' | 'error'>('idle')
 const messageContainerRef = ref<HTMLElement | null>(null)
@@ -807,6 +816,7 @@ const startPrivateConversation = async (result: LiveChatUserSearchResult) => {
   selectedSearchTarget.value = result
   activeConversationUserId.value = userId
   activeGuestConversationId.value = 0
+  peerReadMessageId.value = 0
   mobileShowConversation.value = true
   userSearchKeyword.value = ''
   userSearchResults.value = []
@@ -828,6 +838,7 @@ const selectConversation = async (conversation: LiveChatConversation) => {
   selectedSearchTarget.value = null
   activeConversationUserId.value = conversation.is_guest ? 0 : nextUserId
   activeGuestConversationId.value = conversation.is_guest ? nextGuestId : 0
+  peerReadMessageId.value = 0
   mobileShowConversation.value = true
   messages.value = []
   pendingAttachments.value = []
@@ -911,6 +922,7 @@ const loadConversations = async () => {
             },
             is_online: false,
             unread_count: Number(item.unread_count || 0),
+            peer_last_read_message_id: Number(item.peer_last_read_message_id || 0),
             last_message: {
               content: String(item.last_message || ''),
               created_at_ms: Number(item.updated_at_ms || 0),
@@ -923,6 +935,7 @@ const loadConversations = async () => {
         : conversations.value.some((conversation) => conversation.user.id === activeConversationUserId.value)
       if (activeStillExists) {
         selectedSearchTarget.value = null
+        peerReadMessageId.value = Math.max(peerReadMessageId.value, Number(activeConversation.value?.peer_last_read_message_id || 0))
       }
       if (!activeStillExists) {
         const isSearchTargetActive = selectedSearchTarget.value?.user.id === activeConversationUserId.value
@@ -1078,6 +1091,7 @@ const loadSummary = async () => {
       if (response.code !== 0) return false
       if (response.code === 0) {
         onlineCount.value = Number(response.data?.online_count || 0)
+        peerReadMessageId.value = Math.max(peerReadMessageId.value, Number(response.data?.peer_last_read_message_id || 0))
         unreadCount.value = userStore.isAuthenticated
           ? Number(response.data?.unread_count || 0)
           : 0
@@ -1104,6 +1118,7 @@ const markMessagesRead = async (messageId?: number) => {
   pendingReadKeys.add(readKey)
 
   if (guestId) {
+    let succeeded = false
     try {
       const response: any = await api.post(
         `/live-chat/guest/conversations/${guestId}/read`,
@@ -1112,6 +1127,7 @@ const markMessagesRead = async (messageId?: number) => {
       )
       if (response?.code !== 0) return
       readMessageIds.set(readKey, lastMessageId)
+      succeeded = true
       const active = guestConversations.value.find((conversation) => conversation.guest_id === guestId)
       if (active) {
         guestUnreadCount.value = Math.max(0, guestUnreadCount.value - Number(active.unread_count || 0))
@@ -1119,10 +1135,13 @@ const markMessagesRead = async (messageId?: number) => {
       }
     } catch {} finally {
       pendingReadKeys.delete(readKey)
+      if (succeeded && activeGuestConversationId.value === guestId &&
+          Number(messages.value.at(-1)?.id || 0) > lastMessageId) void markMessagesRead()
     }
     return
   }
 
+  let succeeded = false
   try {
     const response: any = await api.post(
       '/live-chat/read',
@@ -1136,6 +1155,7 @@ const markMessagesRead = async (messageId?: number) => {
     )
     if (response?.code !== 0) return
     readMessageIds.set(readKey, lastMessageId)
+    succeeded = true
     const active = conversations.value.find(
       (conversation) => conversation.user.id === customerId,
     )
@@ -1145,6 +1165,8 @@ const markMessagesRead = async (messageId?: number) => {
     if (active) active.unread_count = 0
   } catch {} finally {
     pendingReadKeys.delete(readKey)
+    if (succeeded && !activeGuestConversationId.value && customerId === activeConversationUserId.value &&
+        Number(messages.value.at(-1)?.id || 0) > lastMessageId) void markMessagesRead()
   }
 }
 
@@ -1177,6 +1199,7 @@ const loadHistory = async (force = false) => {
           const guestItems = Array.isArray(response.data?.items) ? response.data.items : []
           messages.value = guestItems.map((item: any) => ({
             id: Number(item.id),
+            is_read: Boolean(item.is_read),
             content: String(item.content || ''),
             created_at_ms: Number(item.created_at_ms || 0),
             user: item.sender_type === 'admin'
@@ -1201,6 +1224,7 @@ const loadHistory = async (force = false) => {
       if (response.code !== 0) return false
       if (response.code === 0) {
         messages.value = Array.isArray(response.data?.items) ? response.data.items : []
+        peerReadMessageId.value = Math.max(peerReadMessageId.value, Number(response.data?.peer_last_read_message_id || 0))
         historyCursor = Number(response.data?.next_before_message_id || messages.value[0]?.id || 0)
         hasMoreHistory.value = Boolean(response.data?.has_more)
         onlineCount.value = Number(response.data?.online_count || 0)
@@ -1350,9 +1374,23 @@ const connectSocket = async () => {
     onRealtimeEvent('connect', () => { connectionStatus.value = 'connected' }),
     onRealtimeEvent('disconnect', () => { connectionStatus.value = 'error' }),
     onRealtimeEvent('chat_event', (payload: SocketPayload) => { void handleSocketPayload(payload) }),
-    subscribeRealtime(['chat_state_changed'], (payload, event) => refreshChatState(
-      event === 'realtime_reset' || !payload || !('message_id' in payload) || Number(payload.message_id) > 0
-    )),
+    subscribeRealtime(['chat_state_changed'], (payload, event) => {
+      if (event !== 'realtime_reset' && payload?.type === 'read_receipt') {
+        const isActiveConversation = activeGuestConversationId.value
+          ? Number(payload.guest_conversation_id) === activeGuestConversationId.value
+          : !payload.guest_conversation_id && Number(payload.conversation_user_id) === (
+            isAdmin.value ? activeConversationUserId.value : selfUserId.value
+          )
+        const isPeer = isAdmin.value ? payload.reader_type !== 'admin' : payload.reader_type === 'admin'
+        if (isActiveConversation && isPeer) {
+          peerReadMessageId.value = Math.max(peerReadMessageId.value, Number(payload.last_read_message_id || 0))
+        }
+        return
+      }
+      return refreshChatState(
+        event === 'realtime_reset' || !payload || !('message_id' in payload) || Number(payload.message_id) > 0
+      )
+    }),
   ]
 }
 
@@ -1437,6 +1475,7 @@ watch(
     historyCursor = 0
     hasMoreHistory.value = false
     unreadCount.value = 0
+    peerReadMessageId.value = 0
     readMessageIds.clear()
     pendingReadKeys.clear()
     receivedSocketMessageIds.clear()
@@ -1468,11 +1507,15 @@ watch(
 onMounted(() => {
   loadLauncherPosition()
   window.addEventListener('resize', keepLauncherInViewport)
+  document.addEventListener('visibilitychange', handleReadVisibility)
 })
+
+const handleReadVisibility = () => { void markMessagesRead() }
 
 onBeforeUnmount(() => {
   stopLauncherDrag()
   window.removeEventListener('resize', keepLauncherInViewport)
+  document.removeEventListener('visibilitychange', handleReadVisibility)
   cleanupSocket()
 })
 </script>

@@ -2,10 +2,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
-const realtime = vi.hoisted(() => ({ handlers: {} as Record<string, () => void>, disconnect: vi.fn(), io: vi.fn() }))
+const realtime = vi.hoisted(() => ({ handlers: {} as Record<string, (payload?: any, event?: string) => unknown>, disconnect: vi.fn(), io: vi.fn() }))
 vi.mock('@/services/realtimeClient', () => ({
   registerRealtimeScope: realtime.io,
-  subscribeRealtime: (_events: string[], refresh: () => void) => {
+  subscribeRealtime: (_events: string[], refresh: (payload?: any, event?: string) => unknown) => {
     realtime.handlers.guest_chat_changed = refresh
     realtime.handlers.connect = refresh
     return realtime.disconnect
@@ -130,6 +130,73 @@ describe('visitor support chat', () => {
       expect(wrapper.findAll('p').filter(item => item.text() === '我')).toHaveLength(2)
       expect(wrapper.text()).toContain('补充内容')
     } finally { wrapper.unmount() }
+  })
+
+  it('shows saved receipts and updates only the messages covered by an admin receipt', async () => {
+    api.get.mockResolvedValue({ code: 0, data: { items: [
+      { id: 1, sender_type: 'guest', content: '已查看的问题', created_at_ms: 1000, is_read: true },
+      { id: 2, sender_type: 'guest', content: '新问题', created_at_ms: 2000, is_read: false },
+      { id: 3, sender_type: 'admin', content: '回复', created_at_ms: 3000, is_read: false },
+      { id: 4, sender_type: 'guest', content: '再补充', created_at_ms: 4000, is_read: false },
+    ] } })
+    const wrapper = mount(GuestLiveChat)
+    try {
+      await wrapper.get('button[aria-label="打开在线客服"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="chat-read-status-1"]').text()).toBe('已读')
+      expect(wrapper.get('[data-testid="chat-read-status-2"]').text()).toBe('未读')
+      expect(wrapper.find('[data-testid="chat-read-status-3"]').exists()).toBe(false)
+      expect(api.post).toHaveBeenCalledWith(
+        '/live-chat/guest/read', { last_read_message_id: 3 },
+        expect.objectContaining({ skipAuth: true, headers: { 'X-Guest-Chat-Token': localStorage.getItem('guest_visitor_id_v1') } }),
+      )
+      api.get.mockClear()
+      api.post.mockClear()
+      realtime.handlers.guest_chat_changed({ type: 'read_receipt', reader_type: 'admin', last_read_message_id: 2 })
+      await flushPromises()
+      expect(wrapper.get('[data-testid="chat-read-status-2"]').text()).toBe('已读')
+      expect(wrapper.get('[data-testid="chat-read-status-4"]').text()).toBe('未读')
+      realtime.handlers.guest_chat_changed({ type: 'read_receipt', reader_type: 'admin', last_read_message_id: 1 })
+      await flushPromises()
+      expect(wrapper.get('[data-testid="chat-read-status-2"]').text()).toBe('已读')
+      expect(api.get).not.toHaveBeenCalled()
+      expect(api.post).not.toHaveBeenCalled()
+    } finally { wrapper.unmount() }
+  })
+
+  it('acknowledges replies only after returning to the foreground and scrolling to them', async () => {
+    const items = [{ id: 1, sender_type: 'admin', content: 'reply', created_at_ms: 1000 }]
+    api.get.mockImplementation(async () => ({ code: 0, data: { items: structuredClone(items) } }))
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    const wrapper = mount(GuestLiveChat)
+    try {
+      await wrapper.get('button[aria-label="打开在线客服"]').trigger('click')
+      await flushPromises()
+      expect(api.post).not.toHaveBeenCalled()
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+      document.dispatchEvent(new Event('visibilitychange'))
+      await flushPromises()
+      expect(api.post.mock.calls[0][1]).toEqual({ last_read_message_id: 1 })
+      api.post.mockClear()
+      const container = wrapper.get('div.overflow-y-auto').element
+      Object.defineProperties(container, {
+        scrollHeight: { configurable: true, value: 1000 },
+        clientHeight: { configurable: true, value: 200 },
+        scrollTop: { configurable: true, writable: true, value: 100 },
+      })
+      items.push({ id: 2, sender_type: 'admin', content: 'new reply', created_at_ms: 2000 })
+      realtime.handlers.guest_chat_changed()
+      await flushPromises()
+      expect(container.scrollTop).toBe(100)
+      expect(api.post).not.toHaveBeenCalled()
+      container.scrollTop = 800
+      await wrapper.get('div.overflow-y-auto').trigger('scroll')
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledWith('/live-chat/guest/read', { last_read_message_id: 2 }, expect.anything())
+    } finally {
+      wrapper.unmount()
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    }
   })
 
 })

@@ -149,4 +149,34 @@ describe('admin support conversation list', () => {
     } finally { wrapper.unmount() }
   })
 
+  it('shows when a visitor has read the administrators reply', async () => {
+    const originalGet = mocks.get.getMockImplementation()!
+    mocks.get.mockImplementation((path: string, ...args: unknown[]) => {
+      if (path === '/live-chat/guest/conversations/4/messages') {
+        return Promise.resolve({ code: 0, data: { items: [
+          { id: 9, sender_type: 'guest', content: '问题', created_at_ms: 1000 },
+          { id: 10, sender_type: 'admin', content: '回复', created_at_ms: 2000, is_read: false },
+        ] } })
+      }
+      return originalGet(path, ...args)
+    })
+    const wrapper = mount(FloatingLiveChat)
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="chat-launcher"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="admin-conversation-item--4"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="chat-read-status-10"]').text()).toBe('未读')
+      const handler = mocks.socket.on.mock.calls.filter(([name]) => name === 'chat_state_changed').at(-1)?.[1]
+      mocks.get.mockClear()
+      mocks.post.mockClear()
+      await handler({ type: 'read_receipt', reader_type: 'guest', guest_conversation_id: 4, last_read_message_id: 10 })
+      await flushPromises()
+      expect(wrapper.get('[data-testid="chat-read-status-10"]').text()).toBe('已读')
+      expect(mocks.get).not.toHaveBeenCalled()
+      expect(mocks.post).not.toHaveBeenCalled()
+    } finally { wrapper.unmount() }
+  })
+
 })
