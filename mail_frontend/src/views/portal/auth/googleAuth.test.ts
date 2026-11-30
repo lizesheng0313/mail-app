@@ -93,4 +93,22 @@ describe('verified Google callback pages', () => {
     expect(mocks.bindExistingGoogle).toHaveBeenCalledWith({ ...proof, email: 'member@example.com', password: 'local-password' })
     expect(mocks.completeLogin).toHaveBeenCalledWith('bound-session', 'google')
   })
+
+  it('keeps binding credentials fixed while verifying and blocks further submissions during cooldown', async () => {
+    let finish!: (result: any) => void
+    mocks.bindExistingGoogle.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    await open(`/auth/google/choose?ticket=${ticket}&flow=${flow}`)
+    await wrapper!.findAll('button')[1].trigger('click')
+    await wrapper!.find('input[type="email"]').setValue('member@example.com')
+    await wrapper!.find('input[type="password"]').setValue('wrong-password')
+    await wrapper!.find('form').trigger('submit')
+    expect(wrapper!.find('input[type="email"]').attributes('disabled')).toBeDefined()
+    expect(wrapper!.find('input[type="password"]').attributes('disabled')).toBeDefined()
+    finish({ code: 1, message: '密码错误', data: { retry_after_seconds: 30 } })
+    await flushPromises()
+    expect(wrapper!.find('input[type="email"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper!.find('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper!.find('form').trigger('submit')
+    expect(mocks.bindExistingGoogle).toHaveBeenCalledOnce()
+  })
 })

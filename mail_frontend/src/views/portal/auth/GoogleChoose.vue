@@ -86,6 +86,7 @@
               <input
                 v-model="bindForm.email"
                 type="email"
+                :disabled="loading"
                 required
                 class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                 :placeholder="t('googleAuth.emailPlaceholder')"
@@ -97,6 +98,7 @@
               <input
                 v-model="bindForm.password"
                 type="password"
+                :disabled="loading"
                 required
                 class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                 :placeholder="t('googleAuth.passwordPlaceholder')"
