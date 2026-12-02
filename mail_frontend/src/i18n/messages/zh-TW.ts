@@ -137,7 +137,7 @@ const zhTW = {
     emailReach: '郵件觸達',
     automationCenter: '自動化中心',
     batchWorkbench: '批量工作台',
-    downloadClient: '下載客戶端',
+    downloadClient: '客戶端/小程式',
     about: '幫助中心',
     login: '登入',
     notices: '公告通知',
@@ -413,7 +413,7 @@ const zhTW = {
     desktopRequiredForAddMailbox: '需下載桌面端添加'
   },
   download: {
-    title: '下載郵件管理客戶端',
+    title: '客戶端/小程式',
     subtitle: '支援 macOS 和 Windows 系統',
     version: '版本 {version}',
     downloadFor: '下載 {platform} 版本',

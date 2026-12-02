@@ -138,7 +138,7 @@ export default {
     "emailReach": "Portée des e-mails",
     "automationCenter": "Automatisation",
     "batchWorkbench": "Établi par lots",
-    "downloadClient": "Télécharger",
+    "downloadClient": "Client / Mini-programme",
     "about": "Centre d'aide",
     "login": "Connectez-vous",
     "notices": "Annonces",
@@ -412,7 +412,7 @@ export default {
     "desktopRequiredForAddMailbox": "L'application de bureau est requise pour ajouter cette boîte aux lettres"
   },
   "download": {
-    "title": "Téléchargez le client de messagerie",
+    "title": "Client / Mini-programme",
     "subtitle": "Disponible pour macOS et Windows",
     "version": "Version {version}",
     "downloadFor": "Télécharger pour {platform}",

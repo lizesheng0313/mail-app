@@ -138,7 +138,7 @@ export default {
     "emailReach": "電子メールでのリーチ",
     "automationCenter": "自動化",
     "batchWorkbench": "バッチワークベンチ",
-    "downloadClient": "ダウンロード",
+    "downloadClient": "クライアント / ミニプログラム",
     "about": "ヘルプセンター",
     "login": "サインイン",
     "notices": "お知らせ",
@@ -412,7 +412,7 @@ export default {
     "desktopRequiredForAddMailbox": "このメールボックスを追加するにはデスクトップ アプリが必要です"
   },
   "download": {
-    "title": "メールクライアントをダウンロードする",
+    "title": "クライアント / ミニプログラム",
     "subtitle": "macOS および Windows で利用可能",
     "version": "バージョン {version}",
     "downloadFor": "{platform} をダウンロード",

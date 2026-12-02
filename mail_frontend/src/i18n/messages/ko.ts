@@ -138,7 +138,7 @@ export default {
     "emailReach": "이메일 도달",
     "automationCenter": "자동화",
     "batchWorkbench": "배치 워크벤치",
-    "downloadClient": "다운로드",
+    "downloadClient": "클라이언트 / 미니 프로그램",
     "about": "도움말 센터",
     "login": "로그인",
     "notices": "공지사항",
@@ -412,7 +412,7 @@ export default {
     "desktopRequiredForAddMailbox": "이 사서함을 추가하려면 데스크톱 앱이 필요합니다."
   },
   "download": {
-    "title": "메일 클라이언트 다운로드",
+    "title": "클라이언트 / 미니 프로그램",
     "subtitle": "macOS 및 Windows에 사용 가능",
     "version": "버전 {version}",
     "downloadFor": "{platform}용 다운로드",

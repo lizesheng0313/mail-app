@@ -387,8 +387,9 @@
           <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-4">
             <h2 class="text-base font-semibold text-black">{{ t('emailDetail.title') }}</h2>
           </div>
-          <div class="flex flex-1 items-center justify-center overflow-y-auto">
-            <div class="p-8 text-center text-gray-400">
+          <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <CoffeePromotion v-if="!isTauri()" class="hidden lg:flex" />
+            <div class="m-auto p-8 text-center text-gray-400" :class="!isTauri() ? 'lg:hidden' : ''">
               <svg class="w-16 h-16 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path>
               </svg>
@@ -542,6 +543,7 @@ import mailboxProxyApi from '@/api/mailboxProxy'
 import smtpAccountsAPI from '@/api/smtpAccounts'
 import { mailboxAPI } from '@/api/mailbox'
 import EmailDetail from '@/components/Mail/EmailDetail/EmailDetail.vue'
+import CoffeePromotion from '@/components/Mail/CoffeePromotion/index.vue'
 import Pagination from '@/components/Pagination/index.vue'
 import ConfirmDialog from '@/components/ConfirmDialog/index.vue'
 import { dispatchAccountState } from '@/services/accountRealtime'

@@ -137,7 +137,7 @@ const zhCN = {
     emailReach: '邮件触达',
     automationCenter: '自动化中心',
     batchWorkbench: '批量工作台',
-    downloadClient: '下载客户端',
+    downloadClient: '客户端/小程序',
     about: '帮助中心',
     login: '登录',
     notices: '公告通知',
@@ -414,7 +414,7 @@ const zhCN = {
     desktopRequiredForAddMailbox: '需下载桌面端添加'
   },
   download: {
-    title: '下载邮件管理客户端',
+    title: '客户端/小程序',
     subtitle: '支持 macOS 和 Windows 系统',
     version: '版本 {version}',
     downloadFor: '下载 {platform} 版本',

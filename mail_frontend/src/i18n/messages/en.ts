@@ -137,7 +137,7 @@ const en = {
     emailReach: 'Email Reach',
     automationCenter: 'Automation',
     batchWorkbench: 'Batch Workbench',
-    downloadClient: 'Download',
+    downloadClient: 'Client / Mini program',
     about: 'Help Center',
     login: 'Sign in',
     notices: 'Announcements',
@@ -428,7 +428,7 @@ const en = {
     desktopRequiredForAddMailbox: 'Desktop app is required to add this mailbox'
   },
   download: {
-    title: 'Download the mail client',
+    title: 'Client / Mini program',
     subtitle: 'Available for macOS and Windows',
     version: 'Version {version}',
     downloadFor: 'Download for {platform}',

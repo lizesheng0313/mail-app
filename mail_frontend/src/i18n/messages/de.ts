@@ -138,7 +138,7 @@ export default {
     "emailReach": "E-Mail-Reichweite",
     "automationCenter": "Automatisierung",
     "batchWorkbench": "Batch-Workbench",
-    "downloadClient": "Herunterladen",
+    "downloadClient": "Client / Miniprogramm",
     "about": "Hilfecenter",
     "login": "Melden Sie sich an",
     "notices": "Ankündigungen",
@@ -412,7 +412,7 @@ export default {
     "desktopRequiredForAddMailbox": "Zum Hinzufügen dieses Postfachs ist eine Desktop-App erforderlich"
   },
   "download": {
-    "title": "Laden Sie den E-Mail-Client herunter",
+    "title": "Client / Miniprogramm",
     "subtitle": "Verfügbar für macOS und Windows",
     "version": "Version {version}",
     "downloadFor": "Herunterladen für {platform}",

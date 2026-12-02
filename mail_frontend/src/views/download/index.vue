@@ -6,7 +6,6 @@
       <div class="download-container">
         <div class="header">
           <h1>{{ t('download.title') }}</h1>
-          <p class="subtitle">{{ t('download.subtitle') }}</p>
         </div>
 
         <div class="download-cards">
@@ -17,6 +16,16 @@
             <p class="version">{{ t('download.version', { version: DESKTOP_RELEASE_VERSION }) }}</p>
             <a :href="card.url" class="download-btn"> {{ t('download.downloadFor', { platform: card.platform }) }} </a>
             <p class="system-req">{{ card.req }}</p>
+          </div>
+          <div class="download-card miniapp-card">
+            <h2>{{ t('workspace.miniapp') }}</h2>
+            <img
+              :src="wxProgramImg"
+              :alt="t('home.miniProgramQrAlt')"
+              width="200"
+              height="200"
+              class="miniapp-qr"
+            />
           </div>
         </div>
       </div>
@@ -29,6 +38,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PageHeader from '@/components/PageHeader/index.vue'
 import { DESKTOP_DOWNLOAD_URLS, DESKTOP_RELEASE_VERSION } from '@/config/desktopRelease'
+import wxProgramImg from '@/assets/img/wx_program.jpg'
 
 const { t } = useI18n()
 const isMac =
@@ -79,14 +89,9 @@ const sortedCards = computed(() => {
   color: #1f2937;
 }
 
-.header .subtitle {
-  font-size: 20px;
-  color: #6b7280;
-}
-
 .download-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 40px;
   margin-bottom: 60px;
 }
@@ -121,6 +126,20 @@ const sortedCards = computed(() => {
   font-weight: 700;
   margin-bottom: 8px;
   color: #1f2937;
+}
+
+.miniapp-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.miniapp-qr {
+  width: 200px;
+  max-width: 100%;
+  height: auto;
 }
 
 .download-card .version {
