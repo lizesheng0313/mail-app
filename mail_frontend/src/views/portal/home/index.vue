@@ -543,7 +543,6 @@ import mailboxProxyApi from '@/api/mailboxProxy'
 import smtpAccountsAPI from '@/api/smtpAccounts'
 import { mailboxAPI } from '@/api/mailbox'
 import EmailDetail from '@/components/Mail/EmailDetail/EmailDetail.vue'
-import CoffeePromotion from '@/components/Mail/CoffeePromotion/index.vue'
 import Pagination from '@/components/Pagination/index.vue'
 import ConfirmDialog from '@/components/ConfirmDialog/index.vue'
 import { dispatchAccountState } from '@/services/accountRealtime'
@@ -582,6 +581,7 @@ import {
 } from '@/utils/guestMailboxes'
 import { trackProductEvent } from '@/services/productAnalytics'
 
+const CoffeePromotion = defineAsyncComponent(() => import('@/components/Mail/CoffeePromotion/index.vue'))
 const ShareMailboxModal = defineAsyncComponent(() => import('@/components/Mail/ShareMailboxModal.vue'))
 const SendEmailModal = defineAsyncComponent(() => import('@/components/Mail/SendEmailModal.vue'))
 const EmailContentModal = defineAsyncComponent(() => import('@/components/Mail/EmailContentModal.vue'))

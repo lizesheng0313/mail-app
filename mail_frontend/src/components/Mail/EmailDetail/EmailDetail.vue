@@ -141,9 +141,9 @@ import { batchLoginAPI } from '@/api/batchLogin'
 import { runDesktopOAuthMailboxAction } from '@/services/desktopOAuthMailbox'
 import { showMessage } from '@/utils/message'
 import HoverTooltip from '@/components/HoverTooltip/index.vue'
-import CoffeePromotion from '@/components/Mail/CoffeePromotion/index.vue'
 import { useEmailTranslation } from '@/composables/useEmailTranslation'
 
+const CoffeePromotion = defineAsyncComponent(() => import('@/components/Mail/CoffeePromotion/index.vue'))
 const EmailHtmlRenderer = defineAsyncComponent(() => import('@/components/Mail/EmailHtmlRenderer.vue'))
 
 interface Email {
