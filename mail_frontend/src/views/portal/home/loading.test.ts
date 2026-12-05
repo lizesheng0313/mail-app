@@ -33,6 +33,61 @@ afterEach(() => {
 })
 
 describe('workspace loading', () => {
+  it('preserves disabled SMTP verification when adding a desktop mailbox', async () => {
+    localStorage.setItem('token', 'test-session')
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const user = useUserStore()
+    user.isAuthenticated = true
+    user.user = { id: 1 } as any
+    vi.spyOn(useMailboxStore(), 'fetchMailboxes').mockResolvedValue({ success: true } as any)
+    vi.spyOn(useMailStore(), 'fetchUserEmails').mockResolvedValue({ success: true } as any)
+    vi.spyOn(batchLoginAPI, 'getAllAccounts').mockResolvedValue({ code: 0, data: { accounts: [] } } as any)
+    vi.spyOn(mailboxProxyApi, 'previewRuntimeProxy').mockResolvedValue({ code: 0, data: { runtime_proxy: null } } as any)
+    vi.spyOn(smtpAccountsAPI, 'getAccounts').mockResolvedValue({ code: 0, data: { accounts: [] } } as any)
+    const addAccount = vi.spyOn(batchLoginAPI, 'addAccount').mockResolvedValue({ code: 0 } as any)
+    realtime.invoke.mockResolvedValue({
+      success: true, protocol: 'imap', host: 'imap.qq.com', port: 993,
+      smtp_checked: false, smtp_verified: false,
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] })
+    await router.push('/')
+    const wrapper = mount(HomePage, {
+      shallow: true,
+      global: {
+        plugins: [pinia, router, i18n],
+        stubs: {
+          BatchAddAccountModal: defineComponent({
+            template: '<div />',
+            setup(_, { expose }) {
+              expose({ initResults: vi.fn() })
+            },
+          }),
+        },
+      },
+    })
+    try {
+      await flushPromises()
+      vi.stubGlobal('__TAURI_INTERNALS__', {})
+      const actions = (wrapper.vm as any).$.setupState
+      actions.showBatchAddModal = true
+      await actions.handleBatchAddAccounts([{
+        email: 'user@qq.com', password: 'fixture', protocol: 'auto', verify_smtp: false,
+      }])
+      expect(realtime.invoke).toHaveBeenCalledWith(
+        'add_external_mailbox',
+        expect.objectContaining({ email: 'user@qq.com', verifySmtp: false }),
+      )
+      expect(addAccount).toHaveBeenCalledWith(
+        expect.objectContaining({ skip_verify: true, verify_smtp: false, imap_host: 'imap.qq.com' }),
+        expect.anything(),
+      )
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('keeps successful local collection on the local route without rewriting active status', async () => {
     vi.useFakeTimers()
     localStorage.setItem('token', 'local-manual-session')

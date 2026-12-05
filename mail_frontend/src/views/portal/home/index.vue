@@ -2017,7 +2017,8 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
         const accountData: any = {
           email: account.email,
           password: account.password,
-          protocol: account.protocol || 'auto'
+          protocol: account.protocol || 'auto',
+          verify_smtp: account.verify_smtp !== false
         }
 
         if (account.pop3_host && account.pop3_port) {

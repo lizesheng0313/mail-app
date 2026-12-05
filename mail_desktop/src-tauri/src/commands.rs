@@ -487,7 +487,7 @@ async fn open_smtp_connection_with_proxy(
 
     let hello_name = lettre::transport::smtp::extension::ClientId::default();
 
-    if smtp_port == 465 {
+    if matches!(smtp_port, 465 | 994 | 2465) {
         let tcp_stream = crate::mail::proxy::connect_tokio_tcp(smtp_host, smtp_port, proxy).await?;
         let boxed_stream: Box<dyn AsyncTokioStream> = Box::new(tcp_stream);
         let tls_connector = native_tls::TlsConnector::builder()
@@ -612,7 +612,7 @@ async fn add_external_mailbox_inner(
     let config = get_server_config(domain).await
         .ok_or(format!("无法识别邮箱 {} 的服务器配置，请手动填写服务器地址", domain))?;
 
-    if proto == "auto" {
+    if proto == "auto" || proto == "imap" {
         // 自动模式：先试 IMAP，失败再试 POP3
         info!("自动检测协议：先尝试 IMAP {}:{}", config.imap_host, config.imap_port);
         emit_external_verify_progress(app, &email, "imap", "IMAP 验证中");
@@ -622,6 +622,9 @@ async fn add_external_mailbox_inner(
                 emit_external_verify_progress(app, &email, "smtp", "SMTP 验证中");
                 try_smtp_verify(&mut imap_result, &email, &password, domain, proxy.as_ref()).await;
             }
+            return Ok(imap_result);
+        }
+        if config.pop3_host.is_empty() {
             return Ok(imap_result);
         }
 
@@ -650,42 +653,10 @@ async fn add_external_mailbox_inner(
             smtp_verified: false,
             smtp_error: None,
         })
-    } else if proto == "imap" {
-        emit_external_verify_progress(app, &email, "imap", "IMAP 验证中");
-        let mut imap_result = mail::imap::verify_login(&email, &password, &config.imap_host, config.imap_port, proxy.clone()).await?;
-        if imap_result.success {
-            if should_verify_smtp {
-                emit_external_verify_progress(app, &email, "smtp", "SMTP 验证中");
-                try_smtp_verify(&mut imap_result, &email, &password, domain, proxy.as_ref()).await;
-            }
-            return Ok(imap_result);
-        }
-
-        info!("IMAP 登录失败({}), 尝试 POP3 {}:{}", imap_result.message, config.pop3_host, config.pop3_port);
-        emit_external_verify_progress(app, &email, "pop3", "POP3 验证中");
-        let mut pop3_result = mail::pop3::verify_login(&email, &password, &config.pop3_host, config.pop3_port, proxy.clone()).await?;
-        if pop3_result.success {
-            if should_verify_smtp {
-                emit_external_verify_progress(app, &email, "smtp", "SMTP 验证中");
-                try_smtp_verify(&mut pop3_result, &email, &password, domain, proxy.as_ref()).await;
-            }
-            return Ok(pop3_result);
-        }
-
-        Ok(LoginResult {
-            success: false,
-            message: format!("IMAP 和 POP3 均登录失败。IMAP: {}; POP3: {}", imap_result.message, pop3_result.message),
-            failure_kind: Some(combine_login_failure_kind(&[&imap_result, &pop3_result])),
-            protocol: None,
-            host: None,
-            port: None,
-            smtp_host: None,
-            smtp_port: None,
-            smtp_checked: false,
-            smtp_verified: false,
-            smtp_error: None,
-        })
     } else {
+        if config.pop3_host.is_empty() {
+            return Err("该邮箱服务商不支持 POP3，请使用 IMAP".to_string());
+        }
         emit_external_verify_progress(app, &email, "pop3", "POP3 验证中");
         let mut result = mail::pop3::verify_login(&email, &password, &config.pop3_host, config.pop3_port, proxy.clone()).await?;
         if result.success && should_verify_smtp {
