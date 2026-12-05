@@ -11,7 +11,7 @@
     "article_key": "help_category_account",
     "parent_key": "",
     "title": "个人中心",
-    "content_html": "<p>新用户先看“快速开始”。购买订单记录买了什么，财务中心记录奶片余额和收支流水。</p>",
+    "content_html": "<p>账户设置、奶片余额、充值和流水。</p>",
     "sort_order": 20,
     "enabled": true
   },
@@ -376,50 +376,10 @@
     "enabled": true
   },
   {
-    "article_key": "help_market",
-    "parent_key": "help_category_account",
-    "title": "订单与奶片",
-    "content_html": "<p>资源市场是浏览和购买资源的入口；购买订单记录您的购买及售后事项。奶片账户记录余额和流水。出售资源相关的管理、收益与退款页面只与实际发布或售卖资源的用户有关。</p>",
-    "sort_order": 70,
-    "enabled": true
-  },
-  {
-    "article_key": "help_market_buy",
-    "parent_key": "help_market",
-    "title": "购买资源",
-    "content_html": "<ol><li>打开<a href=\"/market\">资源市场</a>，查看资源详情、价格、交付方式及使用条件。</li><li>确认适合自己的需求后按页面流程下单并完成支付。</li><li>在<a href=\"/user/resource-orders\">购买订单</a>查看订单状态和已获得的资源。</li></ol><p>付款前请仔细阅读资源说明；不同商品的交付和售后规则可能不同。</p>",
-    "sort_order": 10,
-    "enabled": true
-  },
-  {
-    "article_key": "help_market_orders",
-    "parent_key": "help_market",
-    "title": "订单和奶片流水",
-    "content_html": "<p><strong>购买订单</strong>回答“买了什么、交付到哪一步、是否申请售后”；<strong>奶片流水</strong>回答“账户余额为何增加或减少”。一次购买可能同时产生订单记录和奶片扣款记录，两者不是重复订单。</p><p>购买记录在<a href=\"/user/resource-orders\">购买订单</a>，账户余额及流水在<a href=\"/user/finance\">财务中心</a>查看。若订单与扣款金额不符，保留订单编号联系站内客服。</p>",
-    "sort_order": 20,
-    "enabled": true
-  },
-  {
-    "article_key": "help_market_seller",
-    "parent_key": "help_market",
-    "title": "收益与退款（卖家）",
-    "content_html": "<p>“收益记录”“退款申请”等卖家相关页面主要用于已经发布或售卖资源的用户。只购买、不售卖资源时，可重点查看“购买订单”和“奶片流水”；页面是否展示卖家入口以账号实际权限和业务记录为准。</p><p>如需售卖，请先了解资源发布与审核规则，并只发布自己有权提供的资源。</p>",
-    "sort_order": 30,
-    "enabled": true
-  },
-  {
     "article_key": "help_advanced",
     "parent_key": "help_category_tools",
     "title": "工具概览",
     "content_html": "<p>网页端提供两步验证码工具；批量验号和第三方邮箱 SMTP 发信需使用桌面客户端。手机可扫码打开小程序。</p>",
-    "sort_order": 10,
-    "enabled": true
-  },
-  {
-    "article_key": "help_advanced_workflows",
-    "parent_key": "help_category_automation",
-    "title": "工作流与资源",
-    "content_html": "<ol><li>打开<a href=\"/user/automation/workflows\">自动化 → 资源库</a>，查看自己创建或购买的资源；可按名称和状态筛选。</li><li>要做新流程，点击“新建资源”，在编辑页配置触发器和步骤，再保存、测试；确认运行结果后按页面提供的发布操作处理。</li><li>只想确认买了什么、订单是否完成，去<a href=\"/user/resource-orders\">购买订单</a>。订单是交易记录，资源库是实际使用和管理资源的地方。</li></ol>",
     "sort_order": 10,
     "enabled": true
   },

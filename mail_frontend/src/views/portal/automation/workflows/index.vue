@@ -27,12 +27,6 @@
               :placeholder="t('workflowFilters.allStatuses')"
             />
 
-            <CustomSelect
-              v-model="activeTab"
-              :options="ownershipOptions"
-              :placeholder="t('automationWorkflows.tabAll')"
-            />
-
             <button
               @click="fetchWorkflows"
               :disabled="loading"
@@ -43,18 +37,6 @@
           </div>
 
           <div class="flex items-center gap-3">
-            <button
-              @click="handleShareStore"
-              class="px-4 py-2 border border-primary-200 bg-primary-50 hover:bg-primary-100 text-primary-700 rounded-md text-sm"
-            >
-              我的店铺
-            </button>
-            <button
-              @click="openResourceSources"
-              class="px-4 py-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 rounded-md text-sm"
-            >
-              {{ t('workflowList.resourceSources') }}
-            </button>
 
             <button
               @click="openImportDialog"
@@ -82,13 +64,8 @@
         @export="handleExportWorkflow"
         @delete="deleteWorkflow"
         @edit="editWorkflow"
-        @publish="handlePublish"
-        @edit-publish="handleEditPublish"
-        @share="handleShareWorkflow"
         @manage-inventory="handleManageInventory"
         @execute="handleExecuteWorkflow"
-        @unpublish="handleUnpublish"
-        @republish="handleRepublish"
       />
     </div>
 
@@ -120,7 +97,6 @@
     <ExecutionHistoryModal
       v-if="showHistoryDialog"
       :workflow-id="selectedWorkflow.workflow_id"
-      :market-status="selectedWorkflow.market_status"
       @close="showHistoryDialog = false"
     />
 
@@ -135,19 +111,6 @@
       :loading-text="t('automationWorkflows.deleting')"
       @confirm="confirmDeleteWorkflow"
       @cancel="cancelDelete"
-    />
-
-    <!-- 下架确认对话框 -->
-    <ConfirmDialog
-      v-model:visible="showUnpublishConfirm"
-      :title="t('automationWorkflows.unpublishConfirmTitle')"
-      :message="t('automationWorkflows.unpublishConfirmMessage', { name: workflowToUnpublish?.name || '' })"
-      type="warning"
-      :confirm-text="t('automationWorkflows.unpublishConfirmAction')"
-      :loading="unpublishing"
-      :loading-text="t('automationWorkflows.unpublishing')"
-      @confirm="confirmUnpublish"
-      @cancel="showUnpublishConfirm = false"
     />
 
     <!-- 库存管理弹窗 -->
@@ -207,11 +170,9 @@ import { useWorkflowListPage } from './useWorkflowListPage'
 
 const { t } = useI18n()
 const {
-  activeTab,
   cancelDelete,
   confirmDeleteWorkflow,
   confirmExecuteWorkflow,
-  confirmUnpublish,
   deleteWorkflow,
   deleting,
   editWorkflow,
@@ -221,17 +182,11 @@ const {
   fetchWorkflows,
   filteredWorkflows,
   handleCreateDialogClose,
-  handleEditPublish,
   handleExecuteWorkflow,
   handleExportWorkflow,
   handleImportFile,
   handleInventoryUpdated,
   handleManageInventory,
-  handlePublish,
-  handleRepublish,
-  handleShareWorkflow,
-  handleShareStore,
-  handleUnpublish,
   handleWorkflowCreated,
   handleWorkflowUpdated,
   importing,
@@ -239,8 +194,6 @@ const {
   isWorkspaceView,
   loading,
   openImportDialog,
-  openResourceSources,
-  ownershipOptions,
   searchQuery,
   selectedInventoryWorkflow,
   selectedWorkflow,
@@ -251,11 +204,8 @@ const {
   showExecutionResult,
   showHistoryDialog,
   showInventoryModal,
-  showUnpublishConfirm,
   statusFilter,
   statusOptions,
-  unpublishing,
   workflowToDelete,
-  workflowToUnpublish
 } = useWorkflowListPage()
 </script>

@@ -20,14 +20,6 @@
         <HomeIcon class="h-5 w-5 md:hidden" aria-hidden="true" />
         <span class="hidden md:inline">{{ t('pageHeader.workspace') }}</span>
       </router-link>
-      <router-link
-        to="/market"
-        class="inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100 hover:text-primary-700 xl:hidden"
-        :aria-label="t('pageHeader.resourceMarket')"
-        :title="t('pageHeader.resourceMarket')"
-      >
-        <ShoppingCartIcon class="h-5 w-5" />
-      </router-link>
       <PublicNavigation compact />
       <AccountActions />
     </template>
@@ -68,7 +60,7 @@
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { HomeIcon, ShoppingCartIcon, UserIcon } from '@heroicons/vue/24/outline'
+import { HomeIcon, UserIcon } from '@heroicons/vue/24/outline'
 import { useUserStore } from '@/stores/user'
 import SidebarLayout from '@/components/SidebarLayout/index.vue'
 import AccountActions from '@/components/AccountActions/index.vue'
@@ -83,7 +75,8 @@ const { t } = useI18n()
 const userInfo = computed(() => userStore.user)
 const menuSections = computed(() => createWorkspaceMenu(t, {
   publicHome: route.path === '/',
-  guest: !userStore.isAuthenticated
+  guest: !userStore.isAuthenticated,
+  emailReachVisible: userStore.isAuthenticated && Boolean(userInfo.value?.email_reach_visible)
 }))
 const activeMailboxType = computed(() => route.meta.mailboxType)
 const isExternalMailboxPage = computed(() =>
@@ -113,7 +106,6 @@ const currentPageTitle = computed(() => {
   if (route.path.startsWith('/user/automation/browser-workflows'))
     return route.params.workflowId ? '编辑浏览器工作流' : '浏览器工作流'
   if (route.path === '/user/automation/workflows') return t('userLayout.automationWorkflows')
-  if (route.path === '/user/store') return '我的店铺'
   if (route.path === '/user/automation/execution-history') return '执行记录'
   if (route.path === '/user/automation/triggers') return t('userLayout.automationTriggers')
   if (route.path === '/user/automation/plugins') return t('userLayout.myPlugins')
@@ -144,7 +136,6 @@ const currentPageTitle = computed(() => {
     '/user/external-batch-repair': t('userLayout.batchRepair'),
     '/user/external-proxy-management': t('userLayout.proxyManagement'),
     '/user/purchases': t('userLayout.financeCenter'),
-    '/user/resource-orders': t('userLayout.resourceOrders'),
     '/user/finance': t('userLayout.financeCenter'),
     '/user/settings': t('userLayout.personalSettings'),
     '/user/announcements': t('userLayout.announcements')

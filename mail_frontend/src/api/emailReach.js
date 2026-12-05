@@ -117,6 +117,14 @@ export const emailReachApi = {
     return api.get('/email-reach/admin/accounts', { params })
   },
 
+  activateAdminAccount(userId) {
+    return api.post(`/email-reach/admin/accounts/${userId}/activate`)
+  },
+
+  deactivateAdminAccount(userId) {
+    return api.post(`/email-reach/admin/accounts/${userId}/deactivate`)
+  },
+
   updateAdminAccount(userId, data) {
     return api.put(`/email-reach/admin/accounts/${userId}`, data)
   },

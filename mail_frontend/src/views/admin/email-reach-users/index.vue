@@ -70,19 +70,28 @@
           <td class="px-6 py-4 text-right text-sm">
             <div class="flex items-center justify-end gap-1">
               <ActionButton
-                icon="edit"
-                tooltip="绑定发信通道"
-                variant="edit"
-                :disabled="bindingSaving && bindingUser?.user_id === item.user_id"
-                @click="openBindingModal(item)"
+                :icon="item.menu_visible ? 'lock' : 'unlock'"
+                :tooltip="item.menu_visible ? '关闭菜单' : '开通菜单'"
+                :variant="item.menu_visible ? 'disable' : 'enable'"
+                :disabled="Boolean(menuSavingUserId)"
+                @click="toggleMenu(item)"
               />
-              <ActionButton
-                :icon="item.status === 'disabled' ? 'enable' : 'disable'"
-                :tooltip="item.status === 'disabled' ? '启用发信' : '封禁发信'"
-                :variant="item.status === 'disabled' ? 'enable' : 'disable'"
-                :disabled="savingUserId === item.user_id"
-                @click="handleToggleStatus(item)"
-              />
+              <template v-if="item.status !== 'pending'">
+                <ActionButton
+                  icon="edit"
+                  tooltip="绑定发信通道"
+                  variant="edit"
+                  :disabled="bindingSaving && bindingUser?.user_id === item.user_id"
+                  @click="openBindingModal(item)"
+                />
+                <ActionButton
+                  :icon="item.status === 'disabled' ? 'enable' : 'disable'"
+                  :tooltip="item.status === 'disabled' ? '启用发信' : '封禁发信'"
+                  :variant="item.status === 'disabled' ? 'enable' : 'disable'"
+                  :disabled="savingUserId === item.user_id"
+                  @click="handleToggleStatus(item)"
+                />
+              </template>
             </div>
           </td>
         </tr>
@@ -147,6 +156,7 @@ import { showMessage } from '@/utils/message'
 
 const loading = ref(false)
 const savingUserId = ref(0)
+const menuSavingUserId = ref(0)
 const rows = ref([])
 const smtpAccounts = ref([])
 const bindingModalVisible = ref(false)
@@ -169,14 +179,14 @@ const statusOptions = [
   { label: '正常', value: 'approved' },
   { label: '试用中', value: 'trial' },
   { label: '已停用', value: 'disabled' },
-  { label: '待开通', value: 'pending' }
+  { label: '未开通', value: 'pending' }
 ]
 
 const statusLabel = (value) => {
   if (value === 'approved') return '正常'
   if (value === 'trial') return '试用中'
   if (value === 'disabled') return '已停用'
-  return '待开通'
+  return '未开通'
 }
 
 const statusClass = (value) => {
@@ -248,6 +258,24 @@ const loadRows = async (page = pagination.page) => {
 const isBoundToOtherUser = (account) => {
   const boundUserId = Number(account?.bound_user_id || 0)
   return boundUserId > 0 && boundUserId !== Number(bindingUser.value?.user_id || 0)
+}
+
+const toggleMenu = async (item) => {
+  if (!item?.user_id || menuSavingUserId.value) return
+  const visible = !item.menu_visible
+  menuSavingUserId.value = item.user_id
+  try {
+    const res = visible
+      ? await emailReachApi.activateAdminAccount(item.user_id)
+      : await emailReachApi.deactivateAdminAccount(item.user_id)
+    if (res?.code !== 0) throw new Error(res?.message || '操作失败')
+    showMessage(visible ? '邮件触达菜单已开通' : '邮件触达菜单已关闭', 'success')
+    await loadRows(pagination.page)
+  } catch (error) {
+    showMessage(error?.message || '操作失败', 'error')
+  } finally {
+    menuSavingUserId.value = 0
+  }
 }
 
 const openBindingModal = async (item) => {

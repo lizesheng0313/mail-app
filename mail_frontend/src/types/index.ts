@@ -7,6 +7,7 @@ export interface User {
   nick_name?: string
   is_active: boolean
   is_admin?: boolean
+  email_reach_visible?: boolean
   created_at: string
   last_login_at?: string
   daily_mailbox_limit: number

@@ -12,7 +12,6 @@
             <p class="mt-1 text-3xl font-bold tabular-nums tracking-tight text-gray-900 lg:text-4xl">{{ formatCoins(balance.balance) }}</p>
           </div>
         </div>
-        <p class="mt-4 border-t border-gray-100 pt-4 text-xs leading-6 text-gray-500">{{ t('paypalRecharge.noWithdrawal') }}</p>
         <p v-if="balance.paypal_wallet_blocked" role="alert" class="mt-2 text-sm text-red-600">{{ t('paypalRecharge.review') }}</p>
         <p v-if="balanceError" role="alert" class="mt-3 text-sm text-red-600">{{ balanceError }}</p>
       </section>

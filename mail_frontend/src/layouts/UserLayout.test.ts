@@ -94,6 +94,18 @@ describe('User workspace navigation', () => {
     expect(apiGetMock).toHaveBeenCalledWith('/notifications/important/pending')
   })
 
+  it.each([
+    { isAdmin: false, eligible: false },
+    { isAdmin: true, eligible: false },
+    { isAdmin: false, eligible: true }
+  ])('uses existing email reach access for the personal menu, admin=$isAdmin eligible=$eligible', async ({ isAdmin, eligible }) => {
+    userStoreState.user.is_admin = isAdmin
+    userStoreState.user.email_reach_visible = eligible
+    const { wrapper } = await createWorkbench('/user/automation/workflows')
+    const entry = wrapper.findAll('button').find((button) => button.text() === 'userLayout.emailReach')
+    expect(Boolean(entry)).toBe(eligible)
+  })
+
   it('shows the brand as the home link without a duplicate mailbox title', async () => {
     const { wrapper } = await createWorkbench('/user/mailboxes/external')
     expect(wrapper.get('.workspace-content').classes()).toEqual(expect.arrayContaining(['pb-2', 'sm:pb-3']))
@@ -130,10 +142,10 @@ describe('User workspace navigation', () => {
     expect(wrapper.get('a[href="/user"][aria-current="page"] span.hidden').text()).toBe('pageHeader.workspace')
     expect(wrapper.get('a[href="/user"][aria-current="page"]').attributes('aria-label')).toBe('pageHeader.workspace')
     expect(wrapper.get('a[href="/user"][aria-current="page"] svg.md\\:hidden').exists()).toBe(true)
-    for (const path of ['/market', '/open-platform', '/download', '/about']) {
+    for (const path of ['/open-platform', '/download', '/about']) {
       expect(wrapper.find(`a[href="${path}"]`).exists(), path).toBe(true)
     }
-    expect(wrapper.get('a[aria-label="pageHeader.resourceMarket"]').attributes('href')).toBe('/market')
+    expect(wrapper.find('a[href="/market"]').exists()).toBe(false)
   })
 
   it('uses the same mobile drawer for workspace and public links', async () => {
@@ -141,7 +153,7 @@ describe('User workspace navigation', () => {
     await wrapper.get('header button[aria-label="展开菜单"]').trigger('click')
     const drawer = wrapper.get('[role="dialog"]')
     expect(drawer.get('a[href="/user/mailboxes/external"]').exists()).toBe(true)
-    expect(drawer.get('a[href="/market"]').exists()).toBe(true)
+    expect(drawer.find('a[href="/market"]').exists()).toBe(false)
     expect(drawer.get('a[href="/about"]').exists()).toBe(true)
 
     await drawer.get('button[aria-label="pageHeader.closeNavigationMenu"]').trigger('click')
@@ -163,7 +175,7 @@ describe('User workspace navigation', () => {
       .findAll('button')
       .find((button) => button.text() === 'workspace.account')!
     await account.trigger('click')
-    expect(wrapper.find('a[href="/user/resource-orders"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/user/resource-orders"]').exists()).toBe(false)
     expect(wrapper.find('a[href="/user/finance"]').exists()).toBe(true)
     expect(wrapper.find('a[href="/user/earnings"]').exists()).toBe(false)
     expect(wrapper.find('a[href="/user/purchases"]').exists()).toBe(false)
@@ -204,6 +216,7 @@ describe('User workspace navigation', () => {
   })
 
   it('opens the active section when navigating directly to a detail page', async () => {
+    userStoreState.user.email_reach_visible = true
     const { wrapper, router } = await createWorkbench('/user/automation/workflows')
     await router.push('/user/email-reach/templates/25/edit')
     await flushPromises()

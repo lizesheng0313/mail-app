@@ -1,7 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 
-vi.mock('@/api/workflowMarket', () => ({ adminGetWorkflowRefunds: vi.fn(), adminForceWorkflowRefund: vi.fn() }))
 vi.mock('@/utils/message', () => ({ showMessage: vi.fn() }))
 vi.mock('@/utils/dialog', () => ({ showAlert: vi.fn(), showPrompt: vi.fn() }))
 vi.mock('@/services/api', () => ({ extractFetchErrorMessage: vi.fn() }))

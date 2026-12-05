@@ -89,6 +89,7 @@ export const useUserStore = defineStore('user', () => {
         localStorage.setItem('token', response.data.access_token)
         localStorage.setItem('isAuthenticated', 'true')
 
+        await updateUserProfile()
         await claimStoredGuestMailboxes('password_login')
         clearPasswordCooldown(email)
 

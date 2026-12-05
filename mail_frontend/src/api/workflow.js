@@ -49,9 +49,6 @@ export const workflowApi = {
     if (options.count && options.count > 1) {
       payload.count = options.count
     }
-    if (options.shareToken) {
-      payload.share_token = options.shareToken
-    }
     return api.post(`/workflows/${workflowId}/execute`, payload)
   },
 
@@ -113,7 +110,7 @@ export const workflowApi = {
   },
 
   // ============================================
-  // 工作流详情和市场相关API
+  // 工作流详情 API
   // ============================================
 
   // 更新工作流详情说明
@@ -121,21 +118,6 @@ export const workflowApi = {
     return api.put(`/workflows/${workflowId}/description`, {
       long_description: longDescription
     })
-  },
-
-  // 发布工作流到市场（首次发布）
-  publishWorkflowToMarket(workflowId, data) {
-    return api.post(`/workflows/${workflowId}/publish`, data)
-  },
-
-  // 更新工作流市场信息（编辑已发布的）
-  updateWorkflowMarketInfo(workflowId, data) {
-    return api.put(`/workflow-market/workflows/${workflowId}/market-info`, data)
-  },
-
-  // 从市场下架工作流
-  unpublishWorkflowFromMarket(workflowId) {
-    return api.delete(`/workflows/${workflowId}/market`)
   },
 
   // ============================================
@@ -148,10 +130,8 @@ export const workflowApi = {
   },
 
   // 获取库存数量
-  getInventoryCount(workflowId, shareToken) {
-    return api.get(`/workflows/${workflowId}/inventory/count`, {
-      params: shareToken ? { share_token: shareToken } : {}
-    })
+  getInventoryCount(workflowId) {
+    return api.get(`/workflows/${workflowId}/inventory/count`)
   },
 
   // 获取库存列表（仅所有者）

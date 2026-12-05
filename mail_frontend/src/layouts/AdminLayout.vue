@@ -108,53 +108,17 @@
             </div>
           </div>
 
-          <!-- 一级菜单：工作流 -->
           <div class="mb-2">
-            <button
-              @click="toggleMenu('workflow')"
-              class="w-full flex items-center justify-between px-3 py-2 text-sm font-medium text-gray-700 rounded-md hover:bg-gray-50 transition-colors"
+            <router-link
+              to="/admin/outlook-inventory"
+              class="flex items-center rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-gray-50"
+              :class="$route.path === '/admin/outlook-inventory' ? 'bg-primary-50 text-primary-700' : 'text-gray-700 hover:text-gray-900'"
             >
-              <div class="flex items-center">
-                <svg class="mr-3 h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                </svg>
-                <span>工作流</span>
-              </div>
-              <svg class="h-4 w-4 transition-transform" :class="{ 'rotate-90': expandedMenus.workflow }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+              <svg class="mr-3 h-5 w-5 shrink-0" :class="$route.path === '/admin/outlook-inventory' ? 'text-primary-500' : 'text-gray-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
               </svg>
-            </button>
-            
-            <div v-show="expandedMenus.workflow" class="ml-8 mt-1 space-y-1">
-              <router-link
-                to="/workflows/publish"
-                class="block px-3 py-2 text-sm rounded-md hover:bg-gray-50 transition-colors"
-                :class="$route.path === '/workflows/publish' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-gray-900'"
-              >
-                发布到资源市场
-              </router-link>
-              <router-link
-                to="/admin/workflow-review"
-                class="block px-3 py-2 text-sm rounded-md hover:bg-gray-50 transition-colors"
-                :class="$route.path === '/admin/workflow-review' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-gray-900'"
-              >
-                工作流审核
-              </router-link>
-              <router-link
-                to="/admin/store-review"
-                class="block px-3 py-2 text-sm rounded-md hover:bg-gray-50 transition-colors"
-                :class="$route.path === '/admin/store-review' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-gray-900'"
-              >
-                店铺审核
-              </router-link>
-              <router-link
-                to="/admin/resource-sources"
-                class="block px-3 py-2 text-sm rounded-md hover:bg-gray-50 transition-colors"
-                :class="$route.path === '/admin/resource-sources' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-gray-900'"
-              >
-                资源货源
-              </router-link>
-            </div>
+              <span>Outlook 库存</span>
+            </router-link>
           </div>
 
           <!-- 一级菜单：财务管理 -->
@@ -176,11 +140,11 @@
             
             <div v-show="expandedMenus.finance" class="ml-8 mt-1 space-y-1">
               <router-link
-                to="/admin/finance-settlement"
+                to="/admin/paypal-recharges"
                 class="block px-3 py-2 text-sm rounded-md hover:bg-gray-50 transition-colors"
-                :class="$route.path === '/admin/finance-settlement' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-gray-900'"
+                :class="$route.path === '/admin/paypal-recharges' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-gray-900'"
               >
-                财务结算
+                PayPal 充值与核对
               </router-link>
               <router-link
                 to="/admin/transactions"
@@ -216,13 +180,6 @@
                 :class="$route.path === '/admin/miniapp-management' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-gray-900'"
               >
                 小程序管理
-              </router-link>
-              <router-link
-                to="/admin/miniapp-config"
-                class="block px-3 py-2 text-sm rounded-md hover:bg-gray-50 transition-colors"
-                :class="$route.path === '/admin/miniapp-config' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-gray-900'"
-              >
-                视频激励配置
               </router-link>
             </div>
           </div>
@@ -454,11 +411,11 @@ const autoExpandMenu = () => {
     expandedMenus.system = true
   } else if (['/admin/users'].includes(path)) {
     expandedMenus.user = true
-  } else if (['/admin/workflow-review', '/admin/store-review', '/admin/resource-sources'].includes(path)) {
+  } else if (path === '/admin/outlook-inventory') {
     expandedMenus.workflow = true
-  } else if (['/admin/finance-settlement', '/admin/transactions'].includes(path)) {
+  } else if (['/admin/paypal-recharges', '/admin/transactions'].includes(path)) {
     expandedMenus.finance = true
-  } else if (['/admin/miniapp-management', '/admin/miniapp-config'].includes(path)) {
+  } else if (['/admin/miniapp-management'].includes(path)) {
     expandedMenus.miniapp = true
   } else if ([
     '/admin/email-reach-overview',
@@ -500,15 +457,12 @@ const pageTitle = computed(() => {
     '/admin/monitoring/external-mailboxes': '第三方邮箱登录',
     '/admin/proxy': '代理管理',
     '/admin/users': '用户列表',
-    '/admin/workflow-review': '工作流审核',
-    '/admin/store-review': '店铺审核',
-    '/admin/resource-sources': '资源货源',
-    '/admin/finance-settlement': '财务结算',
+    '/admin/outlook-inventory': 'Outlook 库存',
+    '/admin/paypal-recharges': 'PayPal 充值与核对',
     '/admin/announcements': '公告管理',
     '/admin/help-center': '帮助中心',
     '/admin/transactions': '奶片交易',
     '/admin/miniapp-management': '小程序管理',
-    '/admin/miniapp-config': '视频激励配置',
     '/admin/email-reach-overview': '邮件触达运营看板',
     '/admin/email-reach-users': '邮件触达邮箱用户',
     '/admin/email-reach-templates': '邮件触达模板管理',

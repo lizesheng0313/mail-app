@@ -7,24 +7,32 @@ import {
 } from './workspaceNavigation'
 
 const t = (key: string) => key
-const menu = createWorkspaceMenu(t)
+const menu = createWorkspaceMenu(t, { emailReachVisible: true })
 
 describe('Workspace navigation', () => {
   it('shows the same sections to guests while keeping public entries usable', () => {
     const guestMenu = createWorkspaceMenu(t, { publicHome: true, guest: true })
-    expect(guestMenu.map((section) => section.name)).toEqual(menu.map((section) => section.name))
+    expect(guestMenu.map((section) => section.name)).toEqual(
+      menu.filter((section) => section.name !== t('userLayout.emailReach')).map((section) => section.name)
+    )
     expect(guestMenu[0].items[0].path).toBe('/')
     expect(guestMenu[0].items[3].path).toBe('/share-links')
     expect(isMenuItemActive(guestMenu[0].items[0], '/')).toBe(true)
     const account = guestMenu.find((section) => section.name === t('workspace.account'))
     expect(account?.items.map((item) => item.path)).toEqual([
       '/user/settings',
-      '/user/resource-orders',
       '/user/finance'
     ])
-    expect(isMenuItemActive(account!.items[2], '/user/purchases')).toBe(true)
+    expect(isMenuItemActive(account!.items[1], '/user/purchases')).toBe(true)
     expect(guestMenu.flatMap((section) => section.items.map((item) => item.path))).not.toContain('/market')
     expect(guestMenu[guestMenu.length - 1].items[0].path).toBe('/tools/2fa-code')
+  })
+
+  it('shows email reach only when the signed-in account has existing access or usage', () => {
+    expect(createWorkspaceMenu(t).some((section) => section.name === t('userLayout.emailReach'))).toBe(false)
+    expect(menu.some((section) => section.name === t('userLayout.emailReach'))).toBe(true)
+    expect(createWorkspaceMenu(t, { guest: true, emailReachVisible: true })
+      .some((section) => section.name === t('userLayout.emailReach'))).toBe(false)
   })
 
   it('keeps workspace actions reachable through the sidebar and mailbox tabs', () => {
@@ -40,7 +48,6 @@ describe('Workspace navigation', () => {
     for (const path of [
       '/user/automation/triggers',
       '/user/automation/workflows',
-      '/user/resource-orders',
       '/user/automation/plugins',
       '/user/developer/api-keys',
       '/user/email-reach/dashboard',

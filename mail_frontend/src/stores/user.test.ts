@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { authAPI } from '@/api/auth'
 import { mailboxAPI } from '@/api/mailbox'
+import { userAPI } from '@/api/user'
 import { getStoredGuestClaimTokens, upsertStoredGuestMailbox } from '@/utils/guestMailboxes'
 import { useMailboxStore } from './auth'
 import { useUserStore } from './user'
@@ -15,6 +16,7 @@ describe('guest mailboxes after login', () => {
     localStorage.clear()
     sessionStorage.clear()
     setActivePinia(createPinia())
+    vi.spyOn(userAPI, 'getProfile').mockResolvedValue({ code: 0, data: { id: 42 } } as any)
   })
 
   it('claims only this visitor’s stored mailboxes into the signed-in account', async () => {
@@ -42,6 +44,21 @@ describe('guest mailboxes after login', () => {
     expect(mailboxes.guestMailboxes).toEqual([])
     expect(getStoredGuestClaimTokens()).toEqual([])
     expect(localStorage.getItem(`guest_mailboxes_v1:${otherVisitorId}`)).toContain('other-token')
+  })
+
+  it('loads email reach visibility immediately after password login and clears it on logout', async () => {
+    vi.spyOn(authAPI, 'login').mockResolvedValue({
+      code: 0, data: { user: { id: 42 }, access_token: 'account-token' }
+    } as any)
+    vi.mocked(userAPI.getProfile).mockResolvedValue({
+      code: 0, data: { id: 42, email_reach_visible: true }
+    } as any)
+    const user = useUserStore()
+    expect((await user.login('user@example.test', 'password')).success).toBe(true)
+    expect(user.user?.email_reach_visible).toBe(true)
+    expect(userAPI.getProfile).toHaveBeenCalledWith({})
+    user.logout()
+    expect(user.user).toBeNull()
   })
 })
 

@@ -42,7 +42,7 @@ export const externalMailboxTabs = (t: (key: string) => string) => [
 
 export const createWorkspaceMenu = (
   t: (key: string) => string,
-  options: { publicHome?: boolean; guest?: boolean } = {}
+  options: { publicHome?: boolean; guest?: boolean; emailReachVisible?: boolean } = {}
 ) => [
   {
     name: t('workspace.mailboxes'),
@@ -77,11 +77,10 @@ export const createWorkspaceMenu = (
         icon: CubeIcon,
         matchPaths: ['/user/automation/execution-history']
       },
-      { path: '/user/store', label: '我的店铺', icon: ShoppingCartIcon },
       { path: '/user/automation/plugins', label: t('userLayout.myPlugins'), icon: CubeIcon }
     ]
   },
-  {
+  ...(options.emailReachVisible && !options.guest ? [{
     name: t('userLayout.emailReach'),
     items: [
       {
@@ -121,7 +120,7 @@ export const createWorkspaceMenu = (
         icon: BellSlashIcon
       }
     ]
-  },
+  }] : []),
   {
     name: t('workspace.developer'),
     items: [
@@ -132,7 +131,6 @@ export const createWorkspaceMenu = (
     name: t('workspace.account'),
     items: [
       { path: '/user/settings', label: t('userLayout.personalSettings'), icon: Cog6ToothIcon },
-      { path: '/user/resource-orders', label: t('userLayout.resourceOrders'), icon: ShoppingCartIcon },
       {
         path: '/user/finance',
         label: t('userLayout.financeCenter'),

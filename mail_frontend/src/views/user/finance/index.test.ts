@@ -42,7 +42,6 @@ describe('Balance and recharge page', () => {
     expect(wrapper.text()).toContain('20.50')
     expect(wrapper.text()).not.toContain('paypalRecharge.generalBalance')
     expect(wrapper.text()).not.toContain('paypalRecharge.serviceBalance')
-    expect(wrapper.text()).toContain('paypalRecharge.noWithdrawal')
     expect(wrapper.findAll('input')).toHaveLength(1)
     expect(wrapper.find('input#recharge-coins').exists()).toBe(true)
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)

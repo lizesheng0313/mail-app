@@ -9,7 +9,6 @@ const manifest = JSON.parse(readFileSync(resolve(directory, '.vite/manifest.json
 const pages = [
   ['home', 'src/views/portal/home/index.vue', 250],
   ['login', 'src/views/portal/login/index.vue', 180],
-  ['market', 'src/views/market/index.vue', 190],
   ['share', 'src/views/portal/share/index.vue', 200]
 ]
 

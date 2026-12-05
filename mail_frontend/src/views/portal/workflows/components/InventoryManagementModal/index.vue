@@ -26,10 +26,8 @@
       <div class="px-6 py-3 border-b bg-white flex-shrink-0">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
           <div class="text-sm text-gray-600">
-            可售库存
+            可用库存
             <span class="ml-1 font-semibold text-gray-900">{{ stats.available }}</span>
-            <span class="mx-2 text-gray-300">|</span>
-            库存小于等于警戒线时通知
           </div>
           <div class="flex items-center gap-2">
             <label class="text-sm text-gray-700">
@@ -53,8 +51,7 @@
           </div>
         </div>
         <div v-if="inventoryType === 'outlook'" class="mb-3 rounded-md bg-primary-50 p-3 text-sm text-primary-800">
-          Outlook 邮箱库存：导出后会从可售库存扣除，淘宝发货内容为账号原文。
-          <div class="mt-3 flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <label class="text-xs text-primary-900">
               导出数量
               <input
@@ -66,18 +63,18 @@
               />
             </label>
             <button
-              @click="exportTaobaoOutlookAccounts"
+              @click="exportOutlookAccounts"
               :disabled="exportingOutlookAccounts"
               class="rounded-md bg-primary-600 px-3 py-1.5 text-xs text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {{ exportingOutlookAccounts ? '导出中...' : '导出淘宝账号' }}
+              {{ exportingOutlookAccounts ? '导出中...' : '导出账号' }}
             </button>
             <button
               type="button"
               @click="openOutlookRefreshModal"
               class="rounded-md border border-primary-300 bg-white px-3 py-1.5 text-xs text-primary-700 hover:bg-primary-50"
             >
-              更新淘宝卡密
+              更新 Outlook Token
             </button>
           </div>
         </div>
@@ -348,7 +345,6 @@
                 ]"
               >
                 <div class="font-semibold">{{ t('inventoryModal.inputModeSingle') }}</div>
-                <div class="text-xs mt-0.5 opacity-75">{{ t('inventoryModal.inputModeSingleDesc') }}</div>
               </button>
               <button
                 @click="inputMode = 'multiline'"
@@ -360,7 +356,6 @@
                 ]"
               >
                 <div class="font-semibold">{{ t('inventoryModal.inputModeMultiline') }}</div>
-                <div class="text-xs mt-0.5 opacity-75">{{ t('inventoryModal.inputModeMultilineDesc') }}</div>
               </button>
               <button
                 @click="inputMode = 'separator'"
@@ -372,13 +367,8 @@
                 ]"
               >
                 <div class="font-semibold">{{ t('inventoryModal.inputModeSeparator') }}</div>
-                <div class="text-xs mt-0.5 opacity-75">{{ t('inventoryModal.inputModeSeparatorDesc') }}</div>
               </button>
             </div>
-          </div>
-
-          <div v-else class="mb-4 rounded-md border border-primary-200 bg-primary-50 p-3 text-sm text-primary-800">
-            一行一个：邮箱----密码----Client_ID----Refresh_Token。导入后可在库存里导出给淘宝自动发货。
           </div>
 
           <!-- 多行模式配置 -->
@@ -393,9 +383,6 @@
                 class="w-20 px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
               <span class="text-sm text-gray-600">{{ t('inventoryModal.lineUnit') }}</span>
-              <div class="ml-4 text-xs text-gray-500">
-                {{ t('inventoryModal.multilineHint') }}
-              </div>
             </div>
           </div>
 
@@ -409,7 +396,6 @@
                 :placeholder="t('inventoryModal.separatorPlaceholder')"
                 class="flex-1 max-w-xs px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono"
               />
-              <span class="text-xs text-gray-500">{{ t('inventoryModal.separatorHint') }}</span>
             </div>
           </div>
 
@@ -447,7 +433,7 @@
       </div>
     </Teleport>
 
-    <!-- Outlook 淘宝卡密更新弹窗 -->
+    <!-- Outlook Token 更新弹窗 -->
     <Teleport to="body">
       <div
         v-if="showOutlookRefreshModal"
@@ -457,8 +443,7 @@
         <div class="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg bg-white shadow-xl">
           <div class="flex items-center justify-between border-b px-6 py-4">
             <div>
-              <h3 class="text-lg font-semibold text-gray-900">更新 Outlook 淘宝卡密</h3>
-              <p class="mt-1 text-xs text-gray-500">输入旧卡密或长时间未售出的卡密，输出新的 账号----密码----Client_ID----Refresh_Token。</p>
+              <h3 class="text-lg font-semibold text-gray-900">更新 Outlook Token</h3>
             </div>
             <button @click="closeOutlookRefreshModal" class="text-gray-400 hover:text-gray-600">
               <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -472,9 +457,7 @@
               <textarea
                 v-model="outlookRefreshInput"
                 class="min-h-0 flex-1 resize-none rounded-lg border-2 border-gray-200 px-4 py-3 font-mono text-sm text-gray-700 placeholder-gray-400 focus:border-primary-500 focus:outline-none"
-                :placeholder="`每行一个，例如：
-demo@outlook.com----密码----Client_ID----Refresh_Token
-demo@outlook.com----密码----Refresh_Token----Client_ID`"
+                aria-label="待更新账号"
                 style="tab-size: 4; white-space: pre; overflow: auto;"
               ></textarea>
             </div>
@@ -494,7 +477,7 @@ demo@outlook.com----密码----Refresh_Token----Client_ID`"
                 v-model="outlookRefreshOutput"
                 readonly
                 class="min-h-0 flex-1 resize-none rounded-lg border-2 border-gray-200 bg-gray-50 px-4 py-3 font-mono text-sm text-gray-700 focus:outline-none"
-                placeholder="更新后的卡密会显示在这里，行数和输入保持一致"
+                placeholder=""
                 style="tab-size: 4; white-space: pre; overflow: auto;"
               ></textarea>
             </div>
@@ -511,7 +494,7 @@ demo@outlook.com----密码----Refresh_Token----Client_ID`"
             </div>
             <div class="flex gap-2">
               <button
-                @click="refreshOutlookTaobaoAccounts"
+                @click="refreshOutlookTokens"
                 :disabled="refreshingOutlookTokens || !outlookRefreshInput.trim()"
                 class="rounded-md bg-primary-600 px-4 py-2 text-sm text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -702,7 +685,7 @@ const downloadTextFile = (content, filename) => {
   window.URL.revokeObjectURL(url)
 }
 
-const exportTaobaoOutlookAccounts = async () => {
+const exportOutlookAccounts = async () => {
   if (inventoryType.value !== 'outlook') return
   exportingOutlookAccounts.value = true
   try {
@@ -710,7 +693,7 @@ const exportTaobaoOutlookAccounts = async () => {
     const res = await workflowApi.exportOutlookInventoryAccounts(props.workflow.workflow_id, count)
     if (res.code === 0) {
       if (res.data.content) {
-        downloadTextFile(res.data.content, `taobao-outlook-accounts-${props.workflow.workflow_id}.txt`)
+        downloadTextFile(res.data.content, `outlook-accounts-${props.workflow.workflow_id}.txt`)
       }
       showMessage(`已导出 ${res.data.count || 0} 个 Outlook 账号`, 'success')
       await fetchInventoryList()
@@ -726,11 +709,11 @@ const exportTaobaoOutlookAccounts = async () => {
   }
 }
 
-const refreshOutlookTaobaoAccounts = async () => {
+const refreshOutlookTokens = async () => {
   if (inventoryType.value !== 'outlook') return
   const lines = outlookRefreshInput.value.split(/\r?\n/)
   if (!lines.some(line => line.trim())) {
-    showMessage('请先粘贴需要更新的卡密', 'warning')
+    showMessage('请输入待更新账号', 'warning')
     return
   }
 
@@ -747,7 +730,7 @@ const refreshOutlookTaobaoAccounts = async () => {
     )
 
     if (res.code !== 0) {
-      throw new Error(res.message || '更新 Outlook 卡密失败')
+      throw new Error(res.message || '更新 Outlook Token 失败')
     }
 
     outlookRefreshOutput.value = res.data.content || ''
@@ -760,11 +743,11 @@ const refreshOutlookTaobaoAccounts = async () => {
     if (outlookRefreshStats.value.failed > 0) {
       showMessage(`更新完成，失败 ${outlookRefreshStats.value.failed} 行`, 'warning')
     } else {
-      showMessage('Outlook 卡密更新完成', 'success')
+      showMessage('Outlook Token 更新完成', 'success')
     }
   } catch (error) {
-    console.error('更新 Outlook 卡密失败:', error)
-    showMessage(error.message || '更新 Outlook 卡密失败', 'error')
+    console.error('更新 Outlook Token 失败:', error)
+    showMessage(error.message || '更新 Outlook Token 失败', 'error')
   } finally {
     refreshingOutlookTokens.value = false
   }
@@ -776,7 +759,7 @@ const copyOutlookRefreshOutput = async () => {
     await navigator.clipboard.writeText(outlookRefreshOutput.value)
     showMessage('已复制输出内容', 'success')
   } catch (error) {
-    console.error('复制 Outlook 卡密输出失败:', error)
+    console.error('复制 Outlook Token 输出失败:', error)
     showMessage('复制失败', 'error')
   }
 }

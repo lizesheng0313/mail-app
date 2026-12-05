@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('@/services/api', () => ({ default: api }))
-import PayPalFinance from './PayPalFinance.vue'
+import PayPalFinance from './index.vue'
 
 beforeEach(() => {
   vi.resetAllMocks()

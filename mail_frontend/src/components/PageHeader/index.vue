@@ -48,14 +48,6 @@
             >
               <HomeIcon class="h-5 w-5" aria-hidden="true" />
             </router-link>
-            <router-link
-              to="/market"
-              class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100 hover:text-primary-700"
-              :aria-label="t('pageHeader.resourceMarket')"
-              :title="t('pageHeader.resourceMarket')"
-            >
-              <ShoppingCartIcon class="h-5 w-5" aria-hidden="true" />
-            </router-link>
           </div>
           <AccountActions class="shrink-0" />
         </div>
@@ -72,7 +64,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { computed, ref } from 'vue'
-import { HomeIcon, ShoppingCartIcon } from '@heroicons/vue/24/outline'
+import { HomeIcon } from '@heroicons/vue/24/outline'
 import { useUserStore } from '@/stores/user'
 import { createWorkspaceMenu } from '@/config/workspaceNavigation'
 import AccountActions from '@/components/AccountActions/index.vue'
@@ -83,7 +75,8 @@ const userStore = useUserStore()
 const mobileMenuOpen = ref(false)
 const mobileMenuSections = computed(() => createWorkspaceMenu(t, {
   publicHome: !userStore.isAuthenticated,
-  guest: !userStore.isAuthenticated
+  guest: !userStore.isAuthenticated,
+  emailReachVisible: userStore.isAuthenticated && Boolean(userStore.user?.email_reach_visible)
 }))
 </script>
 <style scoped>

@@ -9,7 +9,6 @@ const manifest = {
   'src/views/portal/home/index.vue': { file: 'assets/home.js', imports: ['list'], dynamicImports: ['dialog'], css: ['assets/home.css'] },
   'src/layouts/UserLayout.vue': { file: 'assets/layout.js', imports: ['list'] },
   'src/views/portal/login/index.vue': { file: 'assets/login.js' },
-  'src/views/market/index.vue': { file: 'assets/market.js' },
   'src/views/portal/share/index.vue': { file: 'assets/share.js' }
 }
 
@@ -38,7 +37,6 @@ describe('initial page resource discovery', () => {
 
   it.each([
     ['/login?redirect=/user', '/assets/login.js'],
-    ['/market/', '/assets/market.js'],
     ['/share/public-token/', '/assets/share.js']
   ])('preloads the current route without fetching other pages: %s', (pathname, expected) => {
     start(pathname)

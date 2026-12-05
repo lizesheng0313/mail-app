@@ -35,7 +35,6 @@ const visibleItems = computed(() => {
   }
 
   return [
-    { path: '/market', label: t('pageHeader.resourceMarket') },
     { path: '/open-platform', label: t('pageHeader.openPlatform') },
     ...(!isTauri() ? [{ path: '/download', label: t('pageHeader.downloadClient') }] : []),
     { path: '/about', label: t('pageHeader.about') }

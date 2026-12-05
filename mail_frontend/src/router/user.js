@@ -15,12 +15,6 @@ const userRoutes = [
         component: () => import('@/views/user/purchases/index.vue'),
         meta: { title: '交易记录' }
       },
-      {
-        path: 'resource-orders',
-        name: 'ResourceOrders',
-        component: () => import('@/views/user/resource-orders/index.vue'),
-        meta: { title: '我的订单' }
-      },
       // 财务中心
       {
         path: 'finance',
@@ -37,19 +31,6 @@ const userRoutes = [
       }
     ]
   },
-  // 工作流市场（独立布局）
-  {
-    path: '/market',
-    name: 'WorkflowMarket',
-    component: () => import('@/views/market/index.vue'),
-    meta: { title: '工作流市场' }
-  },
-  {
-    path: '/market/detail/:id',
-    name: 'WorkflowDetail',
-    component: () => import('@/views/market/detail.vue'),
-    meta: { title: '工作流详情' }
-  }
 ]
 
 export default userRoutes

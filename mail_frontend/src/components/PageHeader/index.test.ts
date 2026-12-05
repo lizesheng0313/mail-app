@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const auth = vi.hoisted(() => ({ isAuthenticated: false }))
+const auth = vi.hoisted(() => ({ isAuthenticated: false, user: { email_reach_visible: false } }))
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/stores/user', () => ({ useUserStore: () => auth }))
@@ -21,20 +21,22 @@ const mountHeader = async () => {
       { path: '/user/mailboxes/hosted', component: { template: '<div />' } },
       { path: '/user/mailboxes/external', component: { template: '<div />' } },
       { path: '/share-links', component: { template: '<div />' } },
-      { path: '/market', component: { template: '<div />' } },
       { path: '/download', component: { template: '<div />' } },
       { path: '/open-platform', component: { template: '<div />' } },
       { path: '/about', component: { template: '<div />' } }
     ]
   })
-  await router.push('/market')
+  await router.push('/about')
   await router.isReady()
   const wrapper = mount(PageHeader, { global: { plugins: [router] } })
   return { router, wrapper }
 }
 
 describe('public page workbench entry', () => {
-  beforeEach(() => { auth.isAuthenticated = false })
+  beforeEach(() => {
+    auth.isAuthenticated = false
+    auth.user.email_reach_visible = false
+  })
 
   it('stays visible on public pages and opens the guest mailbox for visitors', async () => {
     const { router, wrapper } = await mountHeader()
@@ -50,7 +52,7 @@ describe('public page workbench entry', () => {
     expect(wrapper.findAll('a[href="/"]')).toHaveLength(3)
     expect(wrapper.get('nav button[aria-label="pageHeader.navigationMenu"]').element.parentElement?.children[0].tagName).toBe('BUTTON')
     expect(wrapper.get('nav a[aria-label="pageHeader.workspace"] svg').exists()).toBe(true)
-    expect(wrapper.get('nav a[aria-label="pageHeader.resourceMarket"] svg').exists()).toBe(true)
+    expect(wrapper.find('a[href="/market"]').exists()).toBe(false)
     expect(wrapper.get('nav h1').element.parentElement?.parentElement?.classList.contains('hidden')).toBe(true)
 
     await router.push('/download')
@@ -59,12 +61,12 @@ describe('public page workbench entry', () => {
     wrapper.unmount()
   })
 
-  it('opens the signed-in workspace from the marketplace', async () => {
+  it('opens the signed-in workspace from public pages', async () => {
     auth.isAuthenticated = true
     const { wrapper } = await mountHeader()
     expect(wrapper.get('a[href="/user"] h1').text()).toBe('pageHeader.siteName')
     expect(wrapper.get('a[href="/user"][class*="whitespace-nowrap"]').text()).toBe('pageHeader.workspace')
-    expect(wrapper.find('a[href="/market"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/market"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -79,10 +81,19 @@ describe('public page workbench entry', () => {
     expect(menuButton.attributes('aria-expanded')).toBe('true')
     expect(wrapper.get('[role="dialog"] a[href="/user/mailboxes/system"]').exists()).toBe(true)
     expect(wrapper.get('[role="dialog"] a[href="/share-links"]').text()).toBe('shareMailbox.managedTitle')
-    expect(wrapper.get('a[href="/market"][class*="rounded-lg"]').text()).toBe('pageHeader.resourceMarket')
+    expect(wrapper.get('[role="dialog"] a[href="/about"]').text()).toBe('pageHeader.about')
 
-    await wrapper.get('a[href="/market"][class*="rounded-lg"]').trigger('click')
+    await wrapper.get('[role="dialog"] a[href="/about"]').trigger('click')
     expect(menuButton.attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it.each([false, true])('uses email reach eligibility in the public mobile menu, eligible=%s', async (eligible) => {
+    auth.isAuthenticated = true
+    auth.user.email_reach_visible = eligible
+    const { wrapper } = await mountHeader()
+    await wrapper.get('button[aria-label="pageHeader.navigationMenu"]').trigger('click')
+    expect(wrapper.get('[role="dialog"]').text().includes('userLayout.emailReach')).toBe(eligible)
     wrapper.unmount()
   })
 })

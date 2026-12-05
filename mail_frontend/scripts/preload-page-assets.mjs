@@ -6,7 +6,6 @@ function preloadCurrentPage(assets) {
   const pathname = location.pathname.replace(/\/+$/, '') || '/'
   const name = pathname === '/' ? 'home'
     : pathname === '/login' ? 'login'
-      : pathname === '/market' ? 'market'
         : /^\/share\/[^/]+$/.test(pathname) ? 'share' : null
   const page = assets[name]
   if (!page) return
@@ -35,7 +34,6 @@ export function createPagePreloadScript(manifest) {
   const pages = {
     home: ['src/views/portal/home/index.vue', 'src/layouts/UserLayout.vue'],
     login: ['src/views/portal/login/index.vue'],
-    market: ['src/views/market/index.vue'],
     share: ['src/views/portal/share/index.vue']
   }
   function collect(keys, visited = new Set()) {

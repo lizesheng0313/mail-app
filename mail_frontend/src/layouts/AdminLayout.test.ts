@@ -71,4 +71,18 @@ describe('Admin mobile navigation', () => {
     await flushPromises()
     expect(wrapper.get('button[aria-label="打开管理菜单"]').attributes('aria-expanded')).toBe('false')
   })
+
+  it('aligns Outlook inventory with the other first-level menu entries', async () => {
+    const { wrapper, router } = await mountAdmin()
+    await router.push('/admin/outlook-inventory')
+    await flushPromises()
+    const entry = wrapper.get('a[href="/admin/outlook-inventory"]')
+    expect(entry.classes()).toEqual(expect.arrayContaining(['flex', 'items-center', 'px-3', 'py-2']))
+    expect(entry.get('svg').classes()).toEqual(
+      expect.arrayContaining(['mr-3', 'h-5', 'w-5', 'text-primary-500'])
+    )
+    expect(entry.get('span').text()).toBe('Outlook 库存')
+    expect(wrapper.get('header h1').text()).toBe('Outlook 库存')
+    expect(wrapper.find('a[href="/admin/email-reach-users"]').exists()).toBe(true)
+  })
 })

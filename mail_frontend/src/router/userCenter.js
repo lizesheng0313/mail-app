@@ -50,15 +50,6 @@ export const userCenterRoutes = [
           icon: 'shopping'
         }
       },
-      {
-        path: 'resource-orders',
-        name: 'ResourceOrders',
-        component: () => import('@/views/user/resource-orders/index.vue'),
-        meta: {
-          title: '我的订单',
-          icon: 'orders'
-        }
-      },
 
       // 财务中心
       {
@@ -106,27 +97,4 @@ export const userCenterRoutes = [
     ]
   },
 
-  // 工作流市场（独立页面）
-  {
-    path: '/market',
-    component: () => import('@/layouts/MarketLayout.vue'),
-    children: [
-      {
-        path: '',
-        name: 'WorkflowMarket',
-        component: () => import('@/views/market/Index.vue'),
-        meta: {
-          title: '工作流市场'
-        }
-      },
-      {
-        path: 'detail/:id',
-        name: 'WorkflowDetail',
-        component: () => import('@/views/market/Detail.vue'),
-        meta: {
-          title: '工作流详情'
-        }
-      }
-    ]
-  }
 ]

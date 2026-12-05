@@ -11,7 +11,7 @@
     "article_key": "help_category_account",
     "parent_key": "",
     "title": "個人中心",
-    "content_html": "<p>新用戶先看“快速開始”。購買訂單記錄買了什麼，財務中心記錄奶片餘額和收支流水。</p>",
+    "content_html": "<p>帳戶設定、奶片餘額、充值和流水。</p>",
     "sort_order": 20,
     "enabled": true
   },
@@ -376,50 +376,10 @@
     "enabled": true
   },
   {
-    "article_key": "help_market",
-    "parent_key": "help_category_account",
-    "title": "訂單與奶片",
-    "content_html": "<p>資源市場是瀏覽和購買資源的入口；購買訂單記錄您的購買及售後事項。奶片賬戶記錄餘額和流水。出售資源相關的管理、收益與退款頁面只與實際發佈或售賣資源的用戶有關。</p>",
-    "sort_order": 70,
-    "enabled": true
-  },
-  {
-    "article_key": "help_market_buy",
-    "parent_key": "help_market",
-    "title": "購買資源",
-    "content_html": "<ol><li>打開<a href=\"/market\">資源市場</a>，查看資源詳情、價格、交付方式及使用條件。</li><li>確認適合自己的需求後按頁面流程下單並完成支付。</li><li>在<a href=\"/user/resource-orders\">購買訂單</a>查看訂單狀態和已獲得的資源。</li></ol><p>付款前請仔細閱讀資源說明；不同商品的交付和售後規則可能不同。</p>",
-    "sort_order": 10,
-    "enabled": true
-  },
-  {
-    "article_key": "help_market_orders",
-    "parent_key": "help_market",
-    "title": "訂單和奶片流水",
-    "content_html": "<p><strong>購買訂單</strong>回答“買了什麼、交付到哪一步、是否申請售後”；<strong>奶片流水</strong>回答“賬戶餘額為何增加或減少”。一次購買可能同時產生訂單記錄和奶片扣款記錄，兩者不是重復訂單。</p><p>購買記錄在<a href=\"/user/resource-orders\">購買訂單</a>，賬戶餘額及流水在<a href=\"/user/finance\">財務中心</a>查看。若訂單與扣款金額不符，保留訂單編號聯繫站內客服。</p>",
-    "sort_order": 20,
-    "enabled": true
-  },
-  {
-    "article_key": "help_market_seller",
-    "parent_key": "help_market",
-    "title": "收益與退款（賣家）",
-    "content_html": "<p>“收益記錄”“退款申請”等賣家相關頁面主要用於已經發佈或售賣資源的用戶。只購買、不售賣資源時，可重點查看“購買訂單”和“奶片流水”；頁面是否展示賣家入口以賬號實際權限和業務記錄為準。</p><p>如需售賣，請先瞭解資源發佈與審核規則，並只發佈自己有權提供的資源。</p>",
-    "sort_order": 30,
-    "enabled": true
-  },
-  {
     "article_key": "help_advanced",
     "parent_key": "help_category_tools",
     "title": "工具概覽",
     "content_html": "<p>網頁端提供兩步驗證碼工具；批量驗號和第三方郵箱 SMTP 發信需使用桌面客戶端。手機可掃碼打開小程序。</p>",
-    "sort_order": 10,
-    "enabled": true
-  },
-  {
-    "article_key": "help_advanced_workflows",
-    "parent_key": "help_category_automation",
-    "title": "工作流與資源",
-    "content_html": "<ol><li>打開<a href=\"/user/automation/workflows\">自動化 → 資源庫</a>，查看自己創建或購買的資源；可按名稱和狀態篩選。</li><li>要做新流程，點擊“新建資源”，在編輯頁配置觸發器和步驟，再保存、測試；確認運行結果後按頁面提供的發佈操作處理。</li><li>只想確認買了什麼、訂單是否完成，去<a href=\"/user/resource-orders\">購買訂單</a>。訂單是交易記錄，資源庫是實際使用和管理資源的地方。</li></ol>",
     "sort_order": 10,
     "enabled": true
   },

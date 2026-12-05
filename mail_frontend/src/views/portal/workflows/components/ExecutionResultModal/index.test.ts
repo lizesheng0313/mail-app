@@ -8,45 +8,35 @@ vi.mock('vue-i18n', async importOriginal => ({
 
 import ExecutionResultModal from './index.vue'
 
-describe('resource order result', () => {
-  it('shows the returned order link and card instead of an empty account notice', () => {
+describe('personal workflow result', () => {
+  it('shows a single inventory account returned by a workflow', () => {
     const wrapper = mount(ExecutionResultModal, {
       props: {
         visible: true,
-        product: true,
         executionData: {
-          order_no: 'WFX-1',
-          result: {
-            order_status: 20,
-            delivery: {
-              order_link: 'https://coffee.example/order/1',
-              cards: [{ cardNo: 'CODE-1', cardPwd: 'PASS-1' }],
-            },
-          },
+          result: { data: { variables: { inventory_account: 'ACCOUNT-1' } } },
         },
       },
       global: { stubs: { ActionButton: true } },
     })
 
-    expect(wrapper.text()).toContain('WFX-1')
-    expect(wrapper.text()).toContain('https://coffee.example/order/1')
-    expect(wrapper.text()).toContain('CODE-1')
+    expect(wrapper.text()).toContain('executionResult.successTitle')
+    expect(wrapper.text()).toContain('ACCOUNT-1')
     expect(wrapper.text()).not.toContain('executionResult.noAccountInfo')
-    expect(wrapper.get('a[href="https://coffee.example/order/1"]').attributes('target')).toBe('_blank')
+    wrapper.unmount()
   })
 
-  it('shows a pending state and order number when the supplier has not delivered', () => {
+  it('shows all accounts returned by a batch inventory execution', () => {
     const wrapper = mount(ExecutionResultModal, {
       props: {
         visible: true,
-        product: true,
-        executionData: { result: { order_status: 10, provider_order_no: 'TP-2' } },
+        executionData: { accounts: [{ account_data: 'ACCOUNT-1' }, { inventory_account: 'ACCOUNT-2' }] },
       },
     })
 
-    expect(wrapper.text()).toContain('executionResult.productProcessingTitle')
-    expect(wrapper.text()).toContain('TP-2')
-    expect(wrapper.text()).toContain('executionResult.processingHint')
-    expect(wrapper.find('a[href^="http"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('ACCOUNT-1')
+    expect(wrapper.text()).toContain('ACCOUNT-2')
+    expect(wrapper.text()).not.toContain('executionResult.noAccountInfo')
+    wrapper.unmount()
   })
 })

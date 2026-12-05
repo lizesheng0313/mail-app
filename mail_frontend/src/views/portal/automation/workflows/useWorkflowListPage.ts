@@ -2,7 +2,6 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { workflowApi } from '@/api/workflow'
-import { createWorkflowShare, republishWorkflow, unpublishWorkflow } from '@/api/workflowMarket'
 import { showMessage } from '@/utils/message'
 
 type WorkflowItem = Record<string, any>
@@ -19,17 +18,12 @@ export function useWorkflowListPage() {
   const showDetailDialog = ref(false)
   const showHistoryDialog = ref(false)
   const showDeleteConfirm = ref(false)
-  const showUnpublishConfirm = ref(false)
   const showInventoryModal = ref(false)
   const showExecuteConfirm = ref(false)
   const showExecutionResult = ref(false)
-
-  const unpublishing = ref(false)
   const executing = ref(false)
   const importing = ref(false)
   const deleting = ref(false)
-
-  const workflowToUnpublish = ref<WorkflowItem | null>(null)
   const executingWorkflow = ref<WorkflowItem | null>(null)
   const selectedWorkflow = ref<WorkflowItem | null>(null)
   const selectedInventoryWorkflow = ref<WorkflowItem | null>(null)
@@ -44,7 +38,6 @@ export function useWorkflowListPage() {
 
   const searchQuery = ref('')
   const statusFilter = ref('')
-  const activeTab = ref('all')
   const workflows = ref<WorkflowItem[]>([])
 
   const statusOptions = computed(() => [
@@ -54,39 +47,14 @@ export function useWorkflowListPage() {
     { label: t('workflowList.statusDraft'), value: 'draft' }
   ])
 
-  const ownershipOptions = computed(() => [
-    { label: t('automationWorkflows.tabAll'), value: 'all' },
-    { label: t('automationWorkflows.tabOwner'), value: 'owner' }
-  ])
-
   const executeConfirmMessage = computed(() => {
     if (!executingWorkflow.value) return t('automationWorkflows.executeConfirmDefault')
 
-    const workflow = executingWorkflow.value
-    const price = workflow.milk_coin_price || 0
-
-    if ((workflow.pricing_model === 'pay_per_use' || workflow.pricing_model === 'per_use') && price > 0) {
-      return t('automationWorkflows.executeConfirmPayPerUse', { price })
-    }
-    if (workflow.pricing_model === 'free' || !workflow.pricing_model) {
-      return t('automationWorkflows.executeConfirmFree', { name: workflow.name })
-    }
-    if (workflow.pricing_model === 'subscription') {
-      return t('automationWorkflows.executeConfirmSubscription', { name: workflow.name })
-    }
-    if (workflow.pricing_model === 'one_time') {
-      return t('automationWorkflows.executeConfirmOneTime', { name: workflow.name })
-    }
-
-    return t('automationWorkflows.executeConfirmFree', { name: workflow.name })
+    return t('automationWorkflows.executeConfirmFree', { name: executingWorkflow.value.name })
   })
 
   const filteredWorkflows = computed(() => {
     let filtered = workflows.value
-
-    if (activeTab.value === 'owner') {
-      filtered = filtered.filter((workflow) => workflow.is_owner === true || workflow.is_owner === 1)
-    }
 
     if (searchQuery.value) {
       const query = searchQuery.value.toLowerCase()
@@ -105,14 +73,7 @@ export function useWorkflowListPage() {
 
   const isWorkflowExecutionBlocked = (workflow: WorkflowItem | null) => {
     if (!workflow) return false
-    return workflow.workflow_deleted === true || workflow.market_status === 'offline' || workflow.market_status === 'unlisted'
-  }
-
-  const getWorkflowExecutionBlockedMessage = (workflow: WorkflowItem | null) => {
-    if (workflow?.workflow_deleted) {
-      return t('workflowList.purchasedDeletedTooltip')
-    }
-    return t('workflowList.purchasedOfflineTooltip')
+    return workflow.status === 'inactive'
   }
 
   const fetchWorkflows = async () => {
@@ -203,109 +164,6 @@ export function useWorkflowListPage() {
     fetchWorkflows()
   }
 
-  const handlePublish = (workflow: WorkflowItem) => {
-    router.push({
-      path: '/workflows/publish',
-      state: {
-        workflow_id: workflow.workflow_id,
-        workflow_name: workflow.name
-      }
-    })
-  }
-
-  const handleEditPublish = (workflow: WorkflowItem) => {
-    router.push({
-      path: '/workflows/publish',
-      state: {
-        workflow_id: workflow.workflow_id,
-        workflow_name: workflow.name,
-        edit_mode: true
-      }
-    })
-  }
-
-  const copyText = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      return
-    } catch {
-      const textarea = document.createElement('textarea')
-      textarea.value = text
-      textarea.style.position = 'fixed'
-      textarea.style.opacity = '0'
-      document.body.appendChild(textarea)
-      textarea.select()
-      const copied = document.execCommand('copy')
-      document.body.removeChild(textarea)
-      if (!copied) throw new Error('copy failed')
-    }
-  }
-
-  const handleShareWorkflow = async (workflow: WorkflowItem) => {
-    if (!workflow.id || workflow.market_status !== 'published') {
-      showMessage(t('workflowList.shareUnavailable'), 'warning')
-      return
-    }
-
-    try {
-      const shareResponse = await createWorkflowShare(workflow.id)
-      if (shareResponse.code !== 0 || !shareResponse.data?.share_token) {
-        throw new Error(shareResponse.message || '分享链接创建失败')
-      }
-      const routeLocation = router.resolve({
-        name: 'workflow-detail',
-        params: { id: workflow.id },
-        query: { share_token: shareResponse.data.share_token }
-      })
-      const shareUrl = new URL(routeLocation.href, window.location.origin).toString()
-      await copyText(shareUrl)
-      showMessage(t('workflowList.shareCopied'), 'success')
-    } catch (error) {
-      console.error('复制资源分享链接失败:', error)
-      showMessage(t('workflowList.shareCopyFailed'), 'error')
-    }
-  }
-
-  const handleShareStore = async () => {
-    await router.push('/user/store')
-  }
-
-  const handleUnpublish = (workflow: WorkflowItem) => {
-    workflowToUnpublish.value = workflow
-    showUnpublishConfirm.value = true
-  }
-
-  const confirmUnpublish = async () => {
-    if (!workflowToUnpublish.value) return
-
-    unpublishing.value = true
-    try {
-      const res = await unpublishWorkflow(workflowToUnpublish.value.workflow_id)
-      if (res.code === 0) {
-        showMessage(res.message || t('automationWorkflows.unpublishSuccess'), 'success')
-        showUnpublishConfirm.value = false
-        fetchWorkflows()
-      }
-    } catch (error) {
-      console.error('下架失败:', error)
-    } finally {
-      unpublishing.value = false
-      workflowToUnpublish.value = null
-    }
-  }
-
-  const handleRepublish = async (workflow: WorkflowItem) => {
-    try {
-      const res = await republishWorkflow(workflow.workflow_id)
-      if (res.code === 0) {
-        showMessage(res.message || t('automationWorkflows.republishSuccess'), 'success')
-        fetchWorkflows()
-      }
-    } catch (error) {
-      console.error('重新上架失败:', error)
-    }
-  }
-
   const handleManageInventory = (workflow: WorkflowItem) => {
     selectedInventoryWorkflow.value = workflow
     showInventoryModal.value = true
@@ -318,10 +176,6 @@ export function useWorkflowListPage() {
   const openImportDialog = () => {
     if (importing.value) return
     importInputRef.value?.click()
-  }
-
-  const openResourceSources = () => {
-    router.push('/admin/resource-sources')
   }
 
   const handleExportWorkflow = async (workflow: WorkflowItem) => {
@@ -389,7 +243,7 @@ export function useWorkflowListPage() {
 
   const handleExecuteWorkflow = (workflow: WorkflowItem) => {
     if (isWorkflowExecutionBlocked(workflow)) {
-      showMessage(getWorkflowExecutionBlockedMessage(workflow), 'warning')
+      showMessage(t('workflowList.statusInactive'), 'warning')
       return
     }
     executingWorkflow.value = workflow
@@ -399,7 +253,7 @@ export function useWorkflowListPage() {
   const confirmExecuteWorkflow = async () => {
     if (!executingWorkflow.value) return
     if (isWorkflowExecutionBlocked(executingWorkflow.value)) {
-      showMessage(getWorkflowExecutionBlockedMessage(executingWorkflow.value), 'warning')
+      showMessage(t('workflowList.statusInactive'), 'warning')
       return
     }
 
@@ -413,11 +267,11 @@ export function useWorkflowListPage() {
         if (status === 'completed') {
           executionResultData.value = response.data
           showExecutionResult.value = true
-          showMessage(response.message || t('marketDetail.executionSuccess'), 'success')
+          showMessage(response.message || t('automationWorkflows.executionSuccess'), 'success')
         } else if (status === 'failed') {
-          showMessage(response.message || t('marketDetail.executionFailed'), 'error')
+          showMessage(response.message || t('automationWorkflows.executionFailed'), 'error')
         } else {
-          showMessage(response.message || t('marketDetail.executionSubmitted'), 'info')
+          showMessage(response.message || t('automationWorkflows.executionSubmitted'), 'info')
         }
       }
     } catch (error) {
@@ -435,11 +289,9 @@ export function useWorkflowListPage() {
   })
 
   return {
-    activeTab,
     cancelDelete,
     confirmDeleteWorkflow,
     confirmExecuteWorkflow,
-    confirmUnpublish,
     deleteWorkflow,
     deleting,
     editWorkflow,
@@ -449,17 +301,11 @@ export function useWorkflowListPage() {
     fetchWorkflows,
     filteredWorkflows,
     handleCreateDialogClose,
-    handleEditPublish,
     handleExecuteWorkflow,
     handleExportWorkflow,
     handleImportFile,
     handleInventoryUpdated,
     handleManageInventory,
-    handlePublish,
-    handleRepublish,
-    handleShareWorkflow,
-    handleShareStore,
-    handleUnpublish,
     handleWorkflowCreated,
     handleWorkflowUpdated,
     importing,
@@ -467,8 +313,6 @@ export function useWorkflowListPage() {
     isWorkspaceView,
     loading,
     openImportDialog,
-    openResourceSources,
-    ownershipOptions,
     searchQuery,
     selectedInventoryWorkflow,
     selectedWorkflow,
@@ -479,12 +323,9 @@ export function useWorkflowListPage() {
     showExecutionResult,
     showHistoryDialog,
     showInventoryModal,
-    showUnpublishConfirm,
     statusFilter,
     statusOptions,
-    unpublishing,
     workflowToDelete,
-    workflowToUnpublish,
     workflows
   }
 }

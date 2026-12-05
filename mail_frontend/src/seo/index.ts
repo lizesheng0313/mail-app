@@ -33,7 +33,6 @@ const ROUTE_SEO_KEY_MAP: Record<string, string> = {
   about: 'about',
   'privacy-policy': 'privacyPolicy',
   'terms-of-service': 'termsOfService',
-  'workflow-market': 'workflowMarket',
   'workflow-detail': 'workflowDetail',
   download: 'download'
 }

@@ -84,17 +84,7 @@
                   >
                     {{ getDisplayStatusText(execution) }}
                   </span>
-                  <HoverTooltip
-                    v-if="execution.refund_status === 'rejected' && getRefundHint(execution)"
-                    :text="getRefundHint(execution)"
-                    placement="top"
-                  >
-                    <span
-                      class="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-red-200 bg-red-50 text-[10px] font-bold leading-none text-red-600"
-                    >
-                      !
-                    </span>
-                  </HoverTooltip>
+
                 </div>
               </td>
               <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
@@ -120,14 +110,7 @@
                     :tooltip="t('executionHistory.detailTooltip')"
                     @click="viewExecutionDetail(execution)"
                   />
-                  <ActionButton
-                    v-if="canShowRefundAction(execution)"
-                    icon="refund"
-                    variant="warning"
-                    size="sm"
-                    tooltip="申请退款"
-                    @click="openRefundConfirm(execution)"
-                  />
+
                 </div>
               </td>
             </tr>
@@ -148,16 +131,7 @@
     @cancel="showRetryConfirm = false"
   />
 
-  <ConfirmDialog
-    v-model:visible="showRefundConfirm"
-    title="确认申请退款"
-    :message="refundConfirmMessage"
-    type="warning"
-    confirm-text="申请退款"
-    :loading="refunding"
-    @confirm="confirmRefund"
-    @cancel="showRefundConfirm = false"
-  />
+
 
   <ExecutionResultModal
     :visible="showAccountDialog"
@@ -170,25 +144,17 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { workflowApi } from '@/api/workflow'
-import { requestWorkflowRefund } from '@/api/workflowMarket'
 import { showMessage } from '@/utils/message'
-import { showPrompt } from '@/utils/dialog'
 import ConfirmDialog from '@/components/ConfirmDialog/index.vue'
 import ActionButton from '@/components/ActionButton/index.vue'
 import AdminDataTable from '@/components/AdminDataTable/index.vue'
-import HoverTooltip from '@/components/HoverTooltip/index.vue'
 import ExecutionResultModal from '../ExecutionResultModal/index.vue'
 import { getCurrentLocale } from '@/i18n'
-import { useUserStore } from '@/stores/user'
 
 const props = defineProps({
   workflowId: {
     type: String,
     required: true
-  },
-  marketStatus: {
-    type: String,
-    default: null
   },
   authorId: {
     type: Number,
@@ -199,7 +165,6 @@ const props = defineProps({
 defineEmits(['close'])
 
 const { t } = useI18n()
-const userStore = useUserStore()
 
 const loading = ref(false)
 const allExecutions = ref([])
@@ -215,18 +180,10 @@ const showRetryConfirm = ref(false)
 const retryLoading = ref(false)
 const showAccountDialog = ref(false)
 const selectedExecution = ref({})
-const showRefundConfirm = ref(false)
-const refunding = ref(false)
-const refundTarget = ref(null)
 const retryConfirmData = ref({
   execution: null,
   price: 0,
   message: ''
-})
-const currentWorkflowIsOwner = computed(() => Number(userStore.user?.id || 0) === Number(props.authorId || 0))
-const refundConfirmMessage = computed(() => {
-  if (!refundTarget.value) return '确定要发起退款申请吗？'
-  return `确定要对订单“${refundTarget.value.order_no || refundTarget.value.purchase_id || refundTarget.value.id}”发起退款申请吗？\n\n提交后会进入退款处理流程，商家会先处理，平台也可以介入强制退款。`
 })
 
 const fetchExecutions = async () => {
@@ -284,20 +241,7 @@ const canRerunExecution = (execution) => {
 
 const retryExecution = async (execution) => {
   try {
-    const workflowDetail = await workflowApi.getWorkflow(props.workflowId)
-    const pricingModel = workflowDetail.data?.pricing_model
-    const price = workflowDetail.data?.price || 0
-
-    if (pricingModel === 'pay_per_use' && price > 0) {
-      retryConfirmData.value = {
-        execution,
-        price,
-        message: t('executionHistory.retryConsume', { price })
-      }
-      showRetryConfirm.value = true
-    } else {
-      await executeRetry(execution)
-    }
+    await executeRetry(execution)
   } catch (error) {
     showMessage(t('executionHistory.retryFailed'), 'error')
   }
@@ -352,68 +296,11 @@ const getStatusClass = (status) => {
 }
 
 const getDisplayStatusText = (execution) => {
-  if (currentWorkflowIsOwner.value) return getStatusText(execution?.status)
-  if (execution?.refund_status === 'pending') return '退款中'
-  if (execution?.refund_status === 'rejected') return '已拒绝'
-  if (execution?.refund_status === 'refunded') return '已退款'
   return getStatusText(execution?.status)
 }
 
 const getDisplayStatusClass = (execution) => {
-  if (currentWorkflowIsOwner.value) return getStatusClass(execution?.status)
-  if (execution?.refund_status === 'pending') return 'bg-amber-100 text-amber-700'
-  if (execution?.refund_status === 'rejected') return 'bg-red-100 text-red-700'
-  if (execution?.refund_status === 'refunded') return 'bg-slate-200 text-slate-700'
   return getStatusClass(execution?.status)
-}
-
-const getRefundHint = (execution) => {
-  if (!execution) return ''
-  return execution.refund_seller_reply || execution.refund_admin_reply || execution.refund_reason || ''
-}
-
-const canShowRefundAction = (execution) => {
-  if (!execution) return false
-  if (currentWorkflowIsOwner.value) return false
-  const startTime = execution.start_time ? new Date(execution.start_time).getTime() : 0
-  if (!startTime || Number.isNaN(startTime)) return false
-  if (Date.now() - startTime > 15 * 24 * 60 * 60 * 1000) return false
-  return Boolean(
-    execution.purchase_id &&
-    execution.refund_status !== 'pending' &&
-    execution.refund_status !== 'refunded'
-  )
-}
-
-const openRefundConfirm = (execution) => {
-  refundTarget.value = execution
-  showRefundConfirm.value = true
-}
-
-const confirmRefund = async () => {
-  const purchaseId = refundTarget.value?.purchase_id || refundTarget.value?.id
-  if (!purchaseId) return
-  const reason = await showPrompt('请输入退款原因', '申请退款')
-  if (!reason) {
-    showMessage('请先填写退款原因', 'warning')
-    return
-  }
-  refunding.value = true
-  try {
-    const response = await requestWorkflowRefund(purchaseId, reason)
-    if (response.code === 0) {
-      showMessage('退款申请已提交', 'success')
-      showRefundConfirm.value = false
-      refundTarget.value = null
-      await fetchExecutions()
-      return
-    }
-    showMessage(response.message, 'error')
-  } catch (error) {
-    console.error('退款申请失败:', error)
-  } finally {
-    refunding.value = false
-  }
 }
 
 const formatTime = (dateString) => {

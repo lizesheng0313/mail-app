@@ -43,7 +43,6 @@
           </div>
         </div>
 
-        <p class="text-xs text-gray-500 ml-32">{{ t('settingsPage.nicknameHint') }}</p>
 
         <!-- 邮箱 -->
         <div class="flex items-center">

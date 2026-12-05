@@ -14,7 +14,6 @@ const AutomationTriggers = () => import('@/views/portal/automation/triggers/inde
 const AutomationWorkflows = () => import('@/views/portal/automation/workflows/index.vue')
 const BrowserWorkflows = () => import('@/views/portal/browser-workflows/index.vue')
 const BrowserWorkflowList = () => import('@/views/portal/browser-workflows/list.vue')
-const PublishWorkflow = () => import('@/views/portal/workflows/publish/index.vue')
 const ExecutionHistory = () => import('@/views/portal/workflows/execution-history/index.vue')
 const ProxyManagement = () => import('@/views/portal/proxy/index.vue')
 const PaymentPage = () => import('@/views/portal/payment/index.vue')
@@ -31,14 +30,12 @@ const MonitoringDashboard = () => import('@/views/admin/monitoring/index.vue')
 const ExternalMailboxMonitoring = () => import('@/views/admin/monitoring/external-mailboxes.vue')
 const AdminProxyManagement = () => import('@/views/admin/proxy-management/index.vue')
 const AdminUserManagement = () => import('@/views/admin/user-management/index.vue')
-const WorkflowReview = () => import('@/views/admin/workflow-review/index.vue')
-const ResourceSources = () => import('@/views/admin/resource-sources/index.vue')
-const FinanceSettlement = () => import('@/views/admin/finance-settlement/index.vue')
+const OutlookInventory = () => import('@/views/admin/outlook-inventory/index.vue')
+const PayPalRecharges = () => import('@/views/admin/paypal-recharges/index.vue')
 const AnnouncementManagement = () => import('@/views/admin/announcement-management/index.vue')
 const HelpCenterManagement = () => import('@/views/admin/help-center/index.vue')
 const TransactionManagement = () => import('@/views/admin/transaction-management/index.vue')
 const MiniappManagement = () => import('@/views/admin/miniapp-management/index.vue')
-const MiniappConfig = () => import('@/views/admin/miniapp-config/index.vue')
 const AdminEmailReachOverview = () => import('@/views/admin/email-reach-overview/index.vue')
 const AdminEmailReachUsers = () => import('@/views/admin/email-reach-users/index.vue')
 const AdminEmailReachTemplates = () => import('@/views/admin/email-reach-templates/index.vue')
@@ -49,11 +46,7 @@ const AdminEmailReachSettings = () => import('@/views/admin/email-reach-settings
 
 // 用户中心组件
 const UserLayout = () => import('@/layouts/UserLayout.vue')
-const UserStore = () => import('@/views/user/store/index.vue')
-const PrivateShop = () => import('@/views/market/private-shop.vue')
-const AdminStoreReview = () => import('@/views/admin/store-review/index.vue')
 const UserPurchases = () => import('@/views/user/purchases/index.vue')
-const UserResourceOrders = () => import('@/views/user/resource-orders/index.vue')
 const UserFinance = () => import('@/views/user/finance/index.vue')
 const UserSettings = () => import('@/views/user/settings/index.vue')
 const UserAnnouncements = () => import('@/views/user/announcements/index.vue')
@@ -77,9 +70,6 @@ const UserEmailReachRecipients = () => import('@/views/user/email-reach/recipien
 const UserEmailReachRecords = () => import('@/views/user/email-reach/records.vue')
 const UserEmailReachUnsubscribes = () => import('@/views/user/email-reach/unsubscribes.vue')
 
-// 工作流市场组件
-const WorkflowMarket = () => import('@/views/market/index.vue')
-const WorkflowDetail = () => import('@/views/market/detail.vue')
 
 // 邮箱分享页面（无需登录）
 const ShareMailbox = () => import('@/views/portal/share/index.vue')
@@ -127,9 +117,9 @@ const router = createRouter({
             seo: {
               title: '肥猫猫 - 邮箱管理、第三方邮箱接入与邮件自动化平台',
               description:
-                '肥猫猫提供邮箱管理、第三方邮箱接入、批量收发、工作流市场和邮件自动化工具，帮助个人和团队更高效地处理多邮箱任务。',
+                '肥猫猫提供邮箱管理、第三方邮箱接入、批量收发和邮件自动化工具，帮助个人和团队更高效地处理多邮箱任务。',
               keywords:
-                '邮箱管理,第三方邮箱,邮件自动化,多邮箱管理,邮件工具,工作流市场,workflow marketplace',
+                '邮箱管理,第三方邮箱,邮件自动化,多邮箱管理,邮件工具',
               canonicalPath: '/'
             }
           }
@@ -204,12 +194,6 @@ const router = createRouter({
       path: '/workflows/execution-history',
       name: 'execution-history',
       component: ExecutionHistory,
-      meta: { requiresAuth: true }
-    },
-    {
-      path: '/workflows/publish',
-      name: 'publish-workflow',
-      component: PublishWorkflow,
       meta: { requiresAuth: true }
     },
 
@@ -296,40 +280,6 @@ const router = createRouter({
         }
       }
     },
-    // 资源市场（无需登录即可浏览，购买时才需要登录）
-    {
-      path: '/market',
-      name: 'workflow-market',
-      component: WorkflowMarket,
-      meta: {
-        seo: {
-          title: '资源市场 - 权益商品与自动化资源',
-          description:
-            '在肥猫猫资源市场浏览餐饮饮品、视频会员、打车券、办公会员、邮箱资源和自动化工具。',
-          keywords: '资源市场, 权益商品, 视频会员, 打车券, 办公会员, 邮箱资源, 工作流',
-          canonicalPath: '/market'
-        }
-      }
-    },
-    {
-      path: '/market/workflow/:id',
-      name: 'workflow-detail',
-      component: WorkflowDetail,
-      meta: {
-        seo: {
-          title: '资源详情 - 权益商品与自动化资源',
-          description:
-            '查看资源的规格、价格、履约方式、作者信息和用户评价。',
-          keywords: '资源详情, 权益商品, 自动化资源, 资源市场, 肥猫猫'
-        }
-      }
-    },
-    {
-      path: '/shop/:token',
-      name: 'private-shop',
-      component: PrivateShop,
-      meta: { seo: { title: '私人店铺', robots: 'noindex, nofollow' } }
-    },
     // 邮箱分享页面（无需登录）
     {
       path: '/share/:token',
@@ -382,11 +332,6 @@ const router = createRouter({
           component: AutomationWorkflows
         },
         {
-          path: 'store',
-          name: 'user-store',
-          component: UserStore
-        },
-        {
           path: 'automation/execution-history',
           name: 'user-automation-execution-history',
           component: ExecutionHistory
@@ -419,11 +364,6 @@ const router = createRouter({
           path: 'purchases',
           name: 'user-purchases',
           component: UserPurchases
-        },
-        {
-          path: 'resource-orders',
-          name: 'user-resource-orders',
-          component: UserResourceOrders
         },
         {
           path: 'finance',
@@ -617,24 +557,14 @@ const router = createRouter({
           component: AdminUserManagement
         },
         {
-          path: 'workflow-review',
-          name: 'admin-workflow-review',
-          component: WorkflowReview
+          path: 'outlook-inventory',
+          name: 'admin-outlook-inventory',
+          component: OutlookInventory
         },
         {
-          path: 'store-review',
-          name: 'admin-store-review',
-          component: AdminStoreReview
-        },
-        {
-          path: 'resource-sources',
-          name: 'admin-resource-sources',
-          component: ResourceSources
-        },
-        {
-          path: 'finance-settlement',
-          name: 'admin-finance-settlement',
-          component: FinanceSettlement
+          path: 'paypal-recharges',
+          name: 'admin-paypal-recharges',
+          component: PayPalRecharges
         },
         {
           path: 'announcements',
@@ -650,11 +580,6 @@ const router = createRouter({
           path: 'miniapp-management',
           name: 'admin-miniapp-management',
           component: MiniappManagement
-        },
-        {
-          path: 'miniapp-config',
-          name: 'admin-miniapp-config',
-          component: MiniappConfig
         },
         {
           path: 'transactions',
