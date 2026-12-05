@@ -513,7 +513,7 @@ pub const HOSTED_MAIL_PROVIDERS: &[HostedMailProvider] = &[
     },
     HostedMailProvider {
         name: "阿里云企业邮箱",
-        mx_patterns: &["qiye.aliyun.com", "mxn.qiye.aliyun"],
+        mx_patterns: &["qiye.aliyun.com", "mxhichina.com"],
         profile: MailServerProfile {
             imap_host: "imap.qiye.aliyun.com",
             imap_port: 993,
@@ -662,6 +662,9 @@ mod tests {
         assert!(find_hosted_provider_by_mx("mx.zoho.com.unrelated.test").is_none());
         for mx in ["mxbiz1.qq.com", "mxbiz2.qq.com"] {
             assert_eq!(find_hosted_provider_by_mx(mx).unwrap().name, "腾讯企业邮箱");
+        }
+        for mx in ["mxn.mxhichina.com", "mxw.mxhichina.com"] {
+            assert_eq!(find_hosted_provider_by_mx(mx).unwrap().name, "阿里云企业邮箱");
         }
     }
 
