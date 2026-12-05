@@ -7,7 +7,7 @@ set -e
 VERSION="${1:?请输入版本号，例如: bash deploy-from-release.sh 1.2.0}"
 
 REPO="lizesheng0313/mail-app"
-SERVER_HOST="8.140.27.159"
+SERVER_HOST="118.178.181.189"
 SERVER_USER="root"
 DOWNLOAD_PATH="/var/www/html/downloads"
 UPDATE_PATH="/var/www/html/desktop-updates"
