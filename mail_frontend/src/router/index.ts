@@ -8,12 +8,8 @@ const Login = () => import('@/views/portal/login/index.vue')
 const GoogleSuccess = () => import('@/views/portal/auth/GoogleSuccess.vue')
 const GoogleChoose = () => import('@/views/portal/auth/GoogleChoose.vue')
 const OpenPlatformPage = () => import('@/views/portal/open-platform/index.vue')
-const PluginManagement = () => import('@/views/portal/plugins/index.vue')
-const PluginStore = () => import('@/views/portal/plugin-store/index.vue')
 const AutomationTriggers = () => import('@/views/portal/automation/triggers/index.vue')
 const AutomationWorkflows = () => import('@/views/portal/automation/workflows/index.vue')
-const BrowserWorkflows = () => import('@/views/portal/browser-workflows/index.vue')
-const BrowserWorkflowList = () => import('@/views/portal/browser-workflows/list.vue')
 const ExecutionHistory = () => import('@/views/portal/workflows/execution-history/index.vue')
 const ProxyManagement = () => import('@/views/portal/proxy/index.vue')
 const PaymentPage = () => import('@/views/portal/payment/index.vue')
@@ -149,18 +145,6 @@ const router = createRouter({
       }
     },
     {
-      path: '/plugins',
-      name: 'plugins',
-      component: PluginManagement,
-      meta: { requiresAuth: true }
-    },
-    {
-      path: '/plugin-store',
-      name: 'plugin-store',
-      component: PluginStore,
-      meta: { requiresAuth: true }
-    },
-    {
       path: '/automation',
       name: 'automation',
       redirect: '/automation/triggers',
@@ -176,18 +160,6 @@ const router = createRouter({
       path: '/automation/workflows',
       name: 'automation-workflows',
       component: AutomationWorkflows,
-      meta: { requiresAuth: true }
-    },
-    {
-      path: '/browser-workflows',
-      name: 'browser-workflows',
-      redirect: '/user/automation/browser-workflows',
-      meta: { requiresAuth: true }
-    },
-    {
-      path: '/browser-workflows/:workflowId',
-      name: 'browser-workflow-editor-fullscreen',
-      component: BrowserWorkflows,
       meta: { requiresAuth: true }
     },
     {
@@ -335,30 +307,6 @@ const router = createRouter({
           path: 'automation/execution-history',
           name: 'user-automation-execution-history',
           component: ExecutionHistory
-        },
-        {
-          path: 'automation/browser-workflows',
-          name: 'user-browser-workflows',
-          component: BrowserWorkflowList
-        },
-        {
-          path: 'automation/browser-workflows/:workflowId',
-          name: 'user-browser-workflow-editor',
-          component: BrowserWorkflows
-        },
-        {
-          path: 'automation/plugins',
-          name: 'user-automation-plugins',
-          component: PluginManagement
-        },
-        {
-          path: 'automation/plugin-store',
-          redirect: '/user/automation/plugins/store'
-        },
-        {
-          path: 'automation/plugins/store',
-          name: 'user-automation-plugin-store',
-          component: PluginStore
         },
         {
           path: 'purchases',

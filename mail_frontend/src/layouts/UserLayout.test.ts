@@ -53,7 +53,6 @@ const createWorkbench = async (path: string) => {
         component: UserLayout,
         children: [
           { path: 'automation/workflows', component: page },
-          { path: 'automation/browser-workflows', component: page },
           { path: 'mailboxes/external', component: page, meta: { mailboxType: 'external' } },
           { path: 'mailboxes/hosted', component: page, meta: { mailboxType: 'hosted' } },
           { path: 'domains', component: page },
@@ -167,7 +166,7 @@ describe('User workspace navigation', () => {
     expect(wrapper.get('a[href="/user"][aria-current="page"] span.hidden').text()).toBe('pageHeader.workspace')
   })
 
-  it('shows the original workflows under automation while the browser workflow transition is hidden', async () => {
+  it('shows personal workflows under automation', async () => {
     const { wrapper } = await createWorkbench('/user/automation/workflows')
     expect(wrapper.find('a[href="/user/automation/workflows"]').exists()).toBe(true)
     expect(wrapper.find('a[href="/user/automation/browser-workflows"]').exists()).toBe(false)

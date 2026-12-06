@@ -76,8 +76,7 @@ export const createWorkspaceMenu = (
         label: t('userLayout.automationWorkflows'),
         icon: CubeIcon,
         matchPaths: ['/user/automation/execution-history']
-      },
-      { path: '/user/automation/plugins', label: t('userLayout.myPlugins'), icon: CubeIcon }
+      }
     ]
   },
   ...(options.emailReachVisible && !options.guest ? [{

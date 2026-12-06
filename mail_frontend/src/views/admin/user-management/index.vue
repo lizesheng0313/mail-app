@@ -188,6 +188,8 @@
     <ProxyPermissionModal
       v-if="showingProxyModal"
       :user="selectedUser"
+      :browser-access-updating="updatingBrowserAccess.includes(selectedUser.id)"
+      @toggle-browser-access="toggleBrowserAccess(selectedUser)"
       @close="hideProxyModal"
       @updated="handleProxyUpdated"
     />
@@ -272,6 +274,7 @@ const updatingStatus = ref(false)
 const selectedUserIds = ref([])
 const showBatchDisableConfirm = ref(false)
 const updatingBatchStatus = ref(false)
+const updatingBrowserAccess = ref([])
 
 // 分页信息
 const pagination = reactive({
@@ -327,6 +330,29 @@ const loadUsers = async () => {
     console.error('加载用户列表失败:', error)
   } finally {
     loading.value = false
+  }
+}
+
+const toggleBrowserAccess = async (user) => {
+  if (updatingBrowserAccess.value.includes(user.id)) return
+  const enabled = !user.web_crawler_authorized
+  updatingBrowserAccess.value.push(user.id)
+  try {
+    const response = await adminUsersApi.updateUserBrowserAccess(user.id, enabled)
+    if (response.code === 0) {
+      const currentUser = users.value.find(item => item.id === user.id)
+      if (currentUser) currentUser.web_crawler_authorized = response.data.web_crawler_authorized
+      if (selectedUser.value?.id === user.id) {
+        selectedUser.value.web_crawler_authorized = response.data.web_crawler_authorized
+      }
+      showMessage(response.message, 'success')
+    } else {
+      showMessage(response.message || '操作失败', 'error')
+    }
+  } catch {
+    showMessage('操作失败', 'error')
+  } finally {
+    updatingBrowserAccess.value = updatingBrowserAccess.value.filter(id => id !== user.id)
   }
 }
 

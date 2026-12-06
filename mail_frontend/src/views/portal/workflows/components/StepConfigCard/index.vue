@@ -115,7 +115,14 @@
             <div class="col-span-3">
               <!-- 支持数组的字符串参数（如 selector）- 使用 textarea -->
               <textarea
-                v-if="isArrayOrStringParam(paramSchema) && paramKey === 'selector'"
+                v-if="paramSchema.type === 'json'"
+                :value="JSON.stringify(step.parameters[paramKey] ?? paramSchema.default, null, 2) || ''"
+                @change="updateJsonParam(paramKey, $event)"
+                class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-primary-500 font-mono"
+                rows="3"
+              />
+              <textarea
+                v-else-if="isArrayOrStringParam(paramSchema) && paramKey === 'selector'"
                 v-model="selectorTextInput"
                 @blur="updateSelectorParam()"
                 :placeholder="paramSchema.hint || t('workflowEditor.selectorPlaceholder')"
@@ -352,6 +359,17 @@ if (props.step.parameters) {
 const isSimpleParam = (schema) => {
   if (!schema || !schema.type) return false
   return schema.type !== 'object' && schema.type !== 'array'
+}
+
+const updateJsonParam = (paramKey, event) => {
+  const input = event.target
+  try {
+    props.step.parameters[paramKey] = input.value.trim() ? JSON.parse(input.value) : undefined
+    input.setCustomValidity('')
+  } catch {
+    input.setCustomValidity(t('workflowEditor.invalidJson'))
+    input.reportValidity()
+  }
 }
 
 // 判断是否为支持数组或字符串的参数

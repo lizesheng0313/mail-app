@@ -5,7 +5,6 @@ Disallow: /user/
 Disallow: /profile
 Disallow: /feedback
 Disallow: /plugins
-Disallow: /plugin-store
 Disallow: /automation/
 Disallow: /workflows/
 Disallow: /proxy

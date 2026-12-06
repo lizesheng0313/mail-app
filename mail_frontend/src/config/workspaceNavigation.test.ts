@@ -48,7 +48,6 @@ describe('Workspace navigation', () => {
     for (const path of [
       '/user/automation/triggers',
       '/user/automation/workflows',
-      '/user/automation/plugins',
       '/user/developer/api-keys',
       '/user/email-reach/dashboard',
       '/user/email-reach/templates',
@@ -70,6 +69,7 @@ describe('Workspace navigation', () => {
     expect(paths.has('/user/external-batch-repair')).toBe(false)
     expect(paths.has('/user/external-group-management')).toBe(false)
     expect(paths.has('/user/automation/browser-workflows')).toBe(false)
+    expect(paths.has('/user/automation/plugins')).toBe(false)
   })
 
   it('selects the third-party mailbox section for each of its original tool routes', () => {

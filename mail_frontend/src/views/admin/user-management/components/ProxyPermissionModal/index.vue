@@ -4,9 +4,10 @@
       <!-- 模态框头部 -->
       <div class="px-6 py-4 border-b border-gray-200">
         <div class="flex items-center justify-between">
-          <h3 class="text-sm font-medium text-black">设置代理权限</h3>
+          <h3 class="text-sm font-medium text-black">编辑用户</h3>
           <button
             @click="$emit('close')"
+            aria-label="关闭"
             class="text-gray-400 hover:text-black"
           >
             <BaseIcon name="close" size="sm" />
@@ -31,6 +32,22 @@
 
         <!-- 代理权限设置 -->
         <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-medium text-black">网页助手</span>
+            <div class="flex items-center gap-2">
+              <span class="text-xs" :class="user.web_crawler_authorized ? 'text-primary-600' : 'text-gray-500'">
+                {{ user.web_crawler_authorized ? '已开通' : '未开通' }}
+              </span>
+              <ActionButton
+                :icon="user.web_crawler_authorized ? 'disable' : 'enable'"
+                :tooltip="user.web_crawler_authorized ? '关闭网页助手' : '开通网页助手'"
+                :variant="user.web_crawler_authorized ? 'disable' : 'enable'"
+                :disabled="browserAccessUpdating || saving"
+                @click="$emit('toggle-browser-access')"
+              />
+            </div>
+          </div>
+
           <!-- 启用代理 -->
           <div class="flex items-center justify-between">
             <div>
@@ -116,7 +133,7 @@
         </button>
         <button
           @click="handleSave"
-          :disabled="saving"
+          :disabled="saving || browserAccessUpdating"
           class="px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 disabled:opacity-50"
         >
           {{ saving ? '保存中...' : '保存' }}
@@ -129,6 +146,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import BaseIcon from '@/components/BaseIcon/index.vue'
+import ActionButton from '@/components/ActionButton/index.vue'
 import { adminUsersApi } from '@/api/adminUsers'
 import { showMessage } from '@/utils/message'
 
@@ -136,10 +154,14 @@ const props = defineProps({
   user: {
     type: Object,
     required: true
+  },
+  browserAccessUpdating: {
+    type: Boolean,
+    default: false
   }
 })
 
-const emit = defineEmits(['close', 'updated'])
+const emit = defineEmits(['close', 'updated', 'toggle-browser-access'])
 
 const saving = ref(false)
 

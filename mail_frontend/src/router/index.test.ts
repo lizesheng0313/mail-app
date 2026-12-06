@@ -18,6 +18,14 @@ beforeEach(async () => {
 })
 
 describe('mailbox entry routes', () => {
+  it('removes independent browser workflows and plugin store routes', () => {
+    const paths = router.getRoutes().map((route) => route.path)
+    expect(paths.some((path) => path.includes('browser-workflow'))).toBe(false)
+    expect(paths.some((path) => path.includes('plugin-store') || path.endsWith('/plugins/store'))).toBe(false)
+    expect(paths).toContain('/user/automation/workflows')
+    expect(paths.some((path) => path.includes('/plugins'))).toBe(false)
+  })
+
   it('keeps the temporary mailbox public for guests', async () => {
     expect(router.currentRoute.value.path).toBe('/')
     expect(router.currentRoute.value.meta.mailboxType).toBe('system')

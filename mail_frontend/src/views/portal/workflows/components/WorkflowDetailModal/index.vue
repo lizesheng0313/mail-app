@@ -158,7 +158,6 @@
                     </div>
                     <div class="flex-1 min-w-0">
                       <p class="text-sm font-medium text-success-800">{{ plugin.name }}</p>
-                      <p class="text-xs text-primary-700">{{ plugin.description || t('workflowDetail.relatedPluginModule') }}</p>
                     </div>
                   </div>
                 </div>
@@ -181,7 +180,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { pluginApi } from '@/api/plugin'
+import { workflowApi } from '@/api/workflow'
 import { getCurrentLocale } from '@/i18n'
 
 const { t } = useI18n()
@@ -219,7 +218,8 @@ const workflowPlugins = computed(() => {
   }
   
   return Array.from(pluginIds).map(pluginId => {
-    const plugin = plugins.value.find(p => p.id === pluginId)
+    const canonicalId = pluginId === 'web_crawler_plugin' ? 'web_crawler' : pluginId
+    const plugin = plugins.value.find(p => p.plugin_id === canonicalId)
     return {
       id: pluginId,
       name: plugin?.name || pluginId,
@@ -244,9 +244,15 @@ const getPluginDisplayText = (pluginId) => {
 // 获取插件信息
 const fetchPlugins = async () => {
   try {
-    const response = await pluginApi.getMyPlugins()
+    const response = await workflowApi.getBuiltinActions()
     if (response.code === 0 && response.data) {
-      plugins.value = response.data.plugins || []
+      plugins.value = [
+        ...(response.data.capabilities || []),
+        ...(response.data.actions || []).map(action => ({
+          ...action,
+          plugin_id: `builtin:${action.id}`
+        }))
+      ]
     }
   } catch (error) {
     // 静默处理获取插件列表失败

@@ -138,7 +138,6 @@ import { useI18n } from 'vue-i18n'
 import BaseInput from '@/components/BaseInput/index.vue'
 import PluginConfigCard from '../PluginConfigCard/index.vue'
 import { workflowApi } from '@/api/workflow'
-import { pluginApi } from '@/api/plugin'
 import { showMessage } from '@/utils/message'
 
 const props = defineProps({
@@ -153,13 +152,14 @@ const { t } = useI18n()
 
 // 响应式数据
 const loading = ref(false)
-const plugins = ref([])
+const capabilities = ref([])
 const builtinActions = ref([])
 const errors = ref({}) // 表单错误状态
 const form = ref({
   name: '',
   description: '',
   plugin_groups: [], // 插件组列表
+  variables: {},
   settings: {}
 })
 
@@ -175,78 +175,29 @@ const isEditMode = computed(() => {
   return props.workflow && props.workflow.workflow_id
 })
 
-// 所有插件都通过插件API管理，不再区分内置和普通插件
-
-//方法
-const fetchPlugins = async () => {
+const fetchCapabilities = async () => {
   try {
-    // 获取用户已安装的插件
-    const response = await pluginApi.getMyPlugins()
-    if (response.code === 0) {
-      plugins.value = Array.isArray(response.data) ? response.data : []
-    } else {
-      plugins.value = response.plugins || []
+    const response = await workflowApi.getBuiltinActions()
+    if (response.code !== 0) {
+      throw new Error(response.message)
     }
-
-    // 为每个插件获取 actions
-    for (const plugin of plugins.value) {
-      if (!plugin.actions) {
-        try {
-          const actionsRes = await pluginApi.getPluginActions(plugin.plugin_id)
-          if (actionsRes.code === 0) {
-            plugin.actions = Array.isArray(actionsRes.data) ? actionsRes.data : []
-          }
-        } catch (err) {
-          console.error(`获取插件 ${plugin.plugin_id} 的 actions 失败:`, err)
-        }
-      }
-    }
-
-    // 获取内置actions
-    try {
-      const builtinRes = await workflowApi.getBuiltinActions()
-      if (builtinRes.code === 0) {
-        builtinActions.value = builtinRes.data.actions || []
-      }
-    } catch (err) {
-      console.error('获取内置actions失败:', err)
-    }
-
-    // 构建选项列表：内置操作作为一个整体，与插件同级
-    const pluginOptionsData = plugins.value.map(plugin => ({
-      label: plugin.name,
-      value: plugin.plugin_id,
-      isBuiltin: false
+    capabilities.value = response.data.capabilities || []
+    builtinActions.value = response.data.actions || []
+    pluginOptions.value = capabilities.value.map(capability => ({
+      label: capability.name,
+      value: capability.plugin_id
     }))
-
-    // 如果有内置actions，添加"内置操作"选项
     if (builtinActions.value.length > 0) {
-      pluginOptions.value = [
-        { label: t('workflowEditor.builtinOption'), value: 'builtin', isBuiltin: true },
-        ...pluginOptionsData
-      ]
-    } else {
-      pluginOptions.value = pluginOptionsData
+      pluginOptions.value.unshift({ label: t('workflowEditor.builtinOption'), value: 'builtin' })
     }
   } catch (error) {
     showMessage(t('workflowEditor.fetchPluginsFailed'), 'error')
   }
 }
 
-
-// 获取插件支持的动作
-const fetchPluginActions = async (pluginId) => {
-  try {
-    const response = await pluginApi.getPluginActions(pluginId)
-    if (response.code === 0) {
-      const actions = Array.isArray(response.data) ? response.data : []
-      return actions
-    } else {
-      return []
-    }
-  } catch (error) {
-    return []
-  }
+const getCapability = (pluginId) => {
+  const canonicalId = pluginId === 'web_crawler_plugin' ? 'web_crawler' : pluginId
+  return capabilities.value.find(capability => capability.plugin_id === canonicalId)
 }
 
 // 获取选中动作的参数schema
@@ -255,111 +206,23 @@ const getSelectedActionSchema = (group, step) => {
     return {}
   }
 
-  // 如果是内置action
-  if (group.plugin_id.startsWith('builtin:')) {
-    const actionId = group.plugin_id.replace('builtin:', '')
-    const builtinAction = builtinActions.value.find(a => a.id === actionId)
+  if (group.plugin_id === 'builtin' || group.plugin_id.startsWith('builtin:')) {
+    const builtinAction = builtinActions.value.find(a => a.id === step.action_key)
     if (builtinAction && builtinAction.params) {
-      // 转换内置action的参数格式为插件参数schema格式
-      const schema = {
-        type: 'object',
-        properties: {},
-        required: []
-      }
-
-      Object.entries(builtinAction.params).forEach(([key, config]) => {
-        schema.properties[key] = {
-          type: config.type === 'select' ? 'string' :
-                config.type === 'number' ? 'number' :
-                config.type === 'json' ? 'object' : 'string',
-          title: key,
-          description: config.description,
-          default: config.default
+      return Object.fromEntries(Object.entries(builtinAction.params).map(([key, config]) => [
+        key,
+        {
+          ...config,
+          type: config.type === 'select' ? 'string' : config.type,
+          enum: config.options
         }
-
-        // 如果是select类型，添加枚举选项
-        if (config.type === 'select' && config.options) {
-          schema.properties[key].enum = config.options
-        }
-
-        // 如果是必填字段
-        if (config.required) {
-          schema.required.push(key)
-        }
-      })
-
-      return schema
+      ]))
     }
     return {}
   }
 
-  // 普通插件
-  const plugin = plugins.value.find(p => p.plugin_id === group.plugin_id)
-  if (plugin && plugin.actions) {
-    const action = plugin.actions.find(a => a.key === step.action_key)
-    return action ? action.parameters_schema : {}
-  }
-  return {}
-}
-const getPluginName = (pluginId) => {
-  // 如果是内置action
-  if (pluginId && pluginId.startsWith('builtin:')) {
-    const actionId = pluginId.replace('builtin:', '')
-    const builtinAction = builtinActions.value.find(a => a.id === actionId)
-    return builtinAction ? `${builtinAction.icon} ${builtinAction.name}` : actionId
-  }
-
-  // 普通插件
-  const plugin = plugins.value.find(p => p.plugin_id === pluginId)
-  return plugin ? plugin.name : pluginId
-}
-
-// 获取动作选项
-const getActionOptions = (step) => {
-  if (step.step_type === 'builtin') {
-    return builtinActions.value
-  } else if (step.step_type === 'plugin') {
-    // 如果步骤选择了插件，使用该插件的动作
-    if (step.plugin_id) {
-      return step.pluginActions || []
-    }
-  }
-  return []
-}
-
-// 步骤类型改变时
-const onStepTypeChange = (step) => {
-  step.action = '' // 清空动作选择
-  step.parameters = {} // 清空参数
-  if (step.step_type !== 'plugin') {
-    step.plugin_id = '' // 清空插件选择
-    step.pluginActions = [] // 清空插件动作缓存
-  }
-}
-
-// 插件改变时
-const onPluginChange = async (step) => {
-  step.action = '' // 清空动作选择
-  if (step.plugin_id) {
-    try {
-      step.pluginActions = await fetchPluginActions(step.plugin_id)
-    } catch (error) {
-      step.pluginActions = []
-    }
-  } else {
-    step.pluginActions = []
-  }
-}
-
-// 动作改变时
-const onActionChange = (step) => {
-  step.parameters = {} // 清空之前的参数
-}
-
-// 添加插件（跳转到插件管理）
-const addPlugin = (step) => {
-  // 这里可以打开插件商店或插件管理页面
-  showMessage(t('workflowEditor.installPluginHint'), 'info')
+  const action = getCapability(group.plugin_id)?.actions.find(a => (a.key || a.id) === step.action_key)
+  return action?.parameters_schema || {}
 }
 
 // 插件组管理方法
@@ -441,7 +304,9 @@ const insertStepBefore = (groupIndex, stepIndex) => {
 
 // 根据组的状态返回不同的选项列表（插件选择）
 const getPluginOptionsForGroup = (group) => {
-  // 始终返回插件列表（包含"内置操作"选项）
+  if (group.plugin_id === 'web_crawler_plugin' && getCapability(group.plugin_id)) {
+    return [...pluginOptions.value, { label: getCapability(group.plugin_id).name, value: group.plugin_id }]
+  }
   return pluginOptions.value
 }
 
@@ -465,7 +330,7 @@ const onGroupPluginChange = async (groupIndex) => {
       }
     } else {
       // 普通插件
-      const plugin = plugins.value.find(p => p.plugin_id === group.plugin_id)
+      const plugin = getCapability(group.plugin_id)
       if (plugin) {
         group.name = plugin.name
       }
@@ -510,8 +375,8 @@ const handleDragStart = (index, event) => {
     text-overflow: ellipsis;
   `
   const group = form.value.plugin_groups[index]
-  const pluginName = pluginOptions.value.find(p => p.value === group.plugin_id)?.label || '插件组'
-  dragImage.textContent = `📦 ${pluginName} (${index + 1})`
+  const pluginName = getPluginOptionsForGroup(group).find(p => p.value === group.plugin_id)?.label || t('workflowEditor.pluginGroup', { index: index + 1 })
+  dragImage.textContent = pluginName
   document.body.appendChild(dragImage)
   event.dataTransfer.setDragImage(dragImage, 0, 0)
   
@@ -572,10 +437,10 @@ const getPluginActionOptions = (pluginId) => {
   }
 
   // 普通插件
-  const plugin = plugins.value.find(p => p.plugin_id === pluginId)
+  const plugin = getCapability(pluginId)
   if (plugin && plugin.actions) {
     return plugin.actions.map(action => ({
-      value: action.key,
+      value: action.key || action.id,
       label: action.name
     }))
   }
@@ -593,13 +458,6 @@ const handleSubmit = async () => {
       errors.value.name = t('workflowEditor.namePlaceholder')
       return
     }
-
-    // 验证插件组数据（允许空工作流）
-    // if (form.value.plugin_groups.length === 0) {
-    //   errors.value.plugins = '请至少添加一个插件'
-    //   showMessage('请至少添加一个插件', 'error')
-    //   return
-    // }
 
     // 验证每个插件组
     let hasError = false
@@ -638,27 +496,11 @@ const handleSubmit = async () => {
       }
 
       group.steps.forEach((step, stepIndex) => {
-        // 清理参数：删除值为 0、空字符串、null、undefined 的字段
+        // 保留数值零和布尔值，清除未填写的参数。
         const cleanedParams = {}
         Object.entries(step.parameters || {}).forEach(([key, value]) => {
-          // 保留有效值：非空、非0（但 false 要保留）
-          if (value !== 0 && value !== '' && value !== null && value !== undefined) {
+          if (value !== '' && value !== null && value !== undefined) {
             cleanedParams[key] = value
-          } else if (typeof value === 'boolean') {
-            // boolean 类型保留，即使是 false
-            cleanedParams[key] = value
-          } else if (typeof value === 'object' && value !== null) {
-            // 对象类型：递归清理空字段
-            const cleanedObj = {}
-            Object.entries(value).forEach(([k, v]) => {
-              if (v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && v.length === 0)) {
-                cleanedObj[k] = v
-              }
-            })
-            // 只有对象不为空才保留
-            if (Object.keys(cleanedObj).length > 0) {
-              cleanedParams[key] = cleanedObj
-            }
           }
         })
         
@@ -668,17 +510,19 @@ const handleSubmit = async () => {
           finalPluginId = `builtin:${step.action_key}`
         }
         
+        const { action_key, ...savedStep } = step
         steps.push({
+          ...savedStep,
           step_id: step.step_id,
           name: step.name || `${group.name || t('workflowEditor.pluginGroup', { index: groupIndex + 1 })} - ${t('workflowEditor.step', { index: stepIndex + 1 })}`,
           description: step.description,
           plugin_id: finalPluginId,
-          action: step.action_key,
+          action: action_key,
           parameters: cleanedParams,
           config: JSON.parse(group.plugin_config || '{}'),
-          timeout: 300,
-          depends_on: [],
-          retry_count: 0,
+          timeout: step.timeout ?? 300,
+          depends_on: step.depends_on || [],
+          retry_count: step.retry_count ?? 0,
           order: stepOrder++,
           group_id: group.group_id,
           group_name: group.name,
@@ -691,7 +535,7 @@ const handleSubmit = async () => {
       name: form.value.name,
       description: form.value.description,
       steps,
-      variables: {}, // 固定为空对象
+      variables: form.value.variables,
       settings: form.value.settings
     }
 
@@ -721,52 +565,39 @@ const convertWorkflowToForm = (workflow) => {
     return
   }
   
-  // 按插件分组步骤
-  const pluginGroups = new Map()
+  const pluginGroups = []
   
   workflow.steps.forEach((step, index) => {
     // 处理 plugin_id，兼容老数据结构（没有 plugin_id 的情况）
-    let groupKey = step.plugin_id || 'legacy'
     let pluginId = step.plugin_id || ''
     let actionKey = step.action
     
     // 如果是内置插件 (builtin:xxx 格式)
     if (step.plugin_id && step.plugin_id.startsWith('builtin:')) {
-      groupKey = 'builtin'
       pluginId = 'builtin'
       actionKey = step.plugin_id.replace('builtin:', '')
     }
     
-    // 老数据没有 plugin_id，按步骤单独分组
-    if (!step.plugin_id) {
-      groupKey = `legacy_${index}`
-    }
-    
-    if (!pluginGroups.has(groupKey)) {
-      let groupName = groupKey
-      
-      if (groupKey === 'builtin') {
-        groupName = t('workflowEditor.builtinOption')
-      } else if (groupKey.startsWith('legacy')) {
-        groupName = step.name || t('workflowEditor.step', { index: index + 1 })
-      } else {
-        // 普通插件
-        const plugin = plugins.value.find(p => p.plugin_id === step.plugin_id)
-        if (plugin) {
-          groupName = plugin.name
-        }
-      }
-      
-      pluginGroups.set(groupKey, {
-        group_id: `group_${groupKey}_${Date.now()}`,
-        name: groupName,
+    // 仅合并相邻且配置相同的步骤，保留已有工作流的执行顺序。
+    const previousGroup = pluginGroups.at(-1)
+    const pluginConfig = JSON.stringify(step.config || {}, null, 2)
+    const sameGroup = previousGroup?.plugin_id === pluginId &&
+      previousGroup.plugin_config === pluginConfig &&
+      (!step.group_id || previousGroup.group_id === step.group_id)
+    if (!sameGroup) {
+      pluginGroups.push({
+        group_id: step.group_id || `group_${index}_${Date.now()}`,
+        name: step.group_name || (pluginId === 'builtin'
+          ? t('workflowEditor.builtinOption')
+          : getCapability(pluginId)?.name || step.name || pluginId),
         plugin_id: pluginId,
-        plugin_config: JSON.stringify(step.config || {}, null, 2),
+        plugin_config: pluginConfig,
         steps: []
       })
     }
     
-    pluginGroups.get(groupKey).steps.push({
+    pluginGroups.at(-1).steps.push({
+      ...step,
       step_id: step.step_id || step.id,
       name: step.name,
       description: step.description || '',
@@ -776,12 +607,11 @@ const convertWorkflowToForm = (workflow) => {
     })
   })
   
-  const convertedGroups = Array.from(pluginGroups.values())
-  
   // 更新表单数据
   form.value.name = workflow.name
   form.value.description = workflow.description
-  form.value.plugin_groups = convertedGroups
+  form.value.plugin_groups = pluginGroups
+  form.value.variables = workflow.variables || {}
   form.value.settings = workflow.settings || {}
 }
 
@@ -797,6 +627,7 @@ watch(() => props.workflow, (newWorkflow) => {
     form.value.name = ''
     form.value.description = ''
     form.value.plugin_groups = []
+    form.value.variables = {}
     form.value.settings = {}
   }
 }, { immediate: true })
@@ -804,7 +635,7 @@ watch(() => props.workflow, (newWorkflow) => {
 // 生命周期
 onMounted(async () => {
   // 获取插件列表
-  await fetchPlugins()
+  await fetchCapabilities()
   pluginsLoaded.value = true
   // 插件加载完成后，如果有工作流数据则回显
   if (props.workflow) {

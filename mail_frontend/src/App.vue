@@ -1,16 +1,16 @@
 <template>
   <div id="app">
     <RouterView />
-    <FloatingLiveChat v-if="userStore.isAuthenticated" :active="showFloatingTools" />
-    <GuestLiveChat v-else-if="showFloatingTools" />
+    <FloatingLiveChat v-if="userStore.isAuthenticated" />
+    <GuestLiveChat v-else />
     <SystemMaintenance ref="maintenanceRef" />
     <AppUpdater ref="updaterRef" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { RouterView, useRoute, useRouter } from 'vue-router'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterView, useRouter } from 'vue-router'
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { usePageTracking } from '@/composables/usePageTracking'
 import { useAuthSessionSync } from '@/composables/useAuthSessionSync'
@@ -28,14 +28,12 @@ const GuestLiveChat = defineAsyncComponent(() => import('@/components/FloatingLi
 const FloatingLiveChat = defineAsyncComponent(() => import('@/components/FloatingLiveChat/index.vue'))
 
 const router = useRouter()
-const route = useRoute()
 const userStore = useUserStore()
 const maintenanceRef = ref<InstanceType<typeof SystemMaintenance>>()
 const updaterRef = ref<InstanceType<typeof AppUpdater>>()
 let unlistenOAuthCallback: null | (() => void) = null
 let unlistenMailboxRecovery: null | (() => void) = null
 const desktopOAuthKeepAlive = useDesktopOAuthKeepAlive()
-const showFloatingTools = computed(() => !route.path.startsWith('/browser-workflows'))
 
 // 启用页面访问统计
 usePageTracking()

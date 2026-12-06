@@ -37,6 +37,10 @@ export const adminUsersApi = {
     return api.put(`/admin/users/${userId}/status`, data)
   },
 
+  updateUserBrowserAccess(userId, enabled) {
+    return api.put(`/admin/users/${userId}/web-crawler`, { enabled })
+  },
+
   /**
    * 批量更新用户账号状态
    * @param {Object} data - 更新数据

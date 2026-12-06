@@ -505,15 +505,15 @@ const executionErrorDetailEntries = computed(() => {
   const detail = latestErrorLog.value?.log_data
   const entries = []
   if (selectedExecution.value?.failed_plugin) {
-    entries.push({ label: '失败插件', value: String(selectedExecution.value.failed_plugin) })
+    entries.push({ label: '失败能力', value: String(selectedExecution.value.failed_plugin) })
   }
 
   if (!detail || typeof detail !== 'object') return entries
 
   if (detail.failed_plugin) {
     const failedPlugin = String(detail.failed_plugin)
-    if (!entries.some((item) => item.label === '失败插件' && item.value === failedPlugin)) {
-      entries.push({ label: '失败插件', value: failedPlugin })
+    if (!entries.some((item) => item.label === '失败能力' && item.value === failedPlugin)) {
+      entries.push({ label: '失败能力', value: failedPlugin })
     }
   }
   if (detail.error) {
