@@ -35,6 +35,9 @@ export const monitoringAPI = {
   getGuestConversionFunnel: (days = 7) =>
     api.get('/monitoring/guest-conversion-funnel', { params: { days } }),
 
+  getCoffeePromotionClicks: (days = 7) =>
+    api.get('/monitoring/coffee-promotion-clicks', { params: { days } }),
+
   // 离开在线会话
   leaveOnlineSession: (payload) => api.post('/monitoring/online-session/leave', payload),
 

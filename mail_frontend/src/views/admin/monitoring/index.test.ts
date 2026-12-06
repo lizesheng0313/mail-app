@@ -11,6 +11,7 @@ const api = vi.hoisted(() =>
       'getGeoDistribution',
       'getBusinessStats',
       'getGuestConversionFunnel',
+      'getCoffeePromotionClicks',
       'getOnlineCount'
     ].map((name) => [name, vi.fn()])
   )
@@ -40,6 +41,60 @@ beforeEach(() => {
 })
 
 afterEach(() => { vi.useRealTimers(); localStorage.clear() })
+
+describe('coffee promotion monitoring', () => {
+  it('shows total people and brand clicks with an independent date selector', async () => {
+    route.meta.monitoringSection = 'business'
+    api.getCoffeePromotionClicks.mockResolvedValue({
+      code: 0,
+      data: {
+        totals: { clicks: 12, visitors: 5 },
+        products: [
+          { provider: 'luckin', label: '瑞幸咖啡', clicks: 7, visitors: 3 },
+          { provider: 'starbucks', label: '星巴克', clicks: 5, visitors: 4 }
+        ]
+      }
+    })
+    const wrapper = mount(Monitoring, {
+      global: { stubs: { CustomSelect: true, DailyTrendChart: true } }
+    })
+    await flushPromises()
+    const panel = wrapper.find('[data-testid="coffee-promotion-clicks"]')
+    expect(panel.text()).toContain('咖啡推广')
+    expect(panel.findAll('tbody tr').map(row => row.text())).toEqual([
+      '瑞幸咖啡73', '星巴克54'
+    ])
+    expect(api.getCoffeePromotionClicks).toHaveBeenCalledWith(7)
+    panel.findComponent(CustomSelect).vm.$emit('update:modelValue', '30')
+    await flushPromises()
+    expect(api.getCoffeePromotionClicks).toHaveBeenLastCalledWith(30)
+    wrapper.unmount()
+  })
+
+  it('keeps the latest selected period when responses arrive out of order', async () => {
+    route.meta.monitoringSection = 'business'
+    const wrapper = mount(Monitoring, {
+      global: { stubs: { CustomSelect: true, DailyTrendChart: true } }
+    })
+    await flushPromises()
+    let resolveOlder!: (value: any) => void
+    api.getCoffeePromotionClicks.mockImplementationOnce(() => new Promise(resolve => { resolveOlder = resolve }))
+    api.getCoffeePromotionClicks.mockResolvedValueOnce({
+      code: 0, data: { totals: { clicks: 99, visitors: 18 }, products: [] }
+    })
+    const selector = wrapper.find('[data-testid="coffee-promotion-clicks"]').findComponent(CustomSelect)
+    selector.vm.$emit('update:modelValue', '30')
+    await flushPromises()
+    selector.vm.$emit('update:modelValue', '14')
+    await flushPromises()
+    resolveOlder({ code: 0, data: { totals: { clicks: 77, visitors: 11 }, products: [] } })
+    await flushPromises()
+    const text = wrapper.find('[data-testid="coffee-promotion-clicks"]').text()
+    expect(text).toContain('99')
+    expect(text).not.toContain('77')
+    wrapper.unmount()
+  })
+})
 
 describe('independent mailbox monitoring dimensions', () => {
   it('separates actual WeChat operations from mailbox ownership and other clients', async () => {

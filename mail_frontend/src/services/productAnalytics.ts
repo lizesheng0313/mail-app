@@ -16,6 +16,7 @@ export type ProductEventName =
   | 'guest_save_prompt_confirmed'
   | 'guest_auth_succeeded'
   | 'guest_mailboxes_claimed'
+  | 'coffee_promotion_click'
 
 type ProductEventProperties = {
   duration_ms?: number

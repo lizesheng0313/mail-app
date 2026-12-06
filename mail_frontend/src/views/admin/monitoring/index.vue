@@ -120,6 +120,41 @@
           />
         </div>
 
+        <section class="monitoring-panel" data-testid="coffee-promotion-clicks">
+          <div class="monitoring-panel-header">
+            <h3 class="monitoring-panel-title">咖啡推广</h3>
+            <CustomSelect
+              v-model="coffeeStatsDays"
+              class="monitoring-period"
+              size="sm"
+              :options="periodOptions"
+              @update:modelValue="loadCoffeePromotionClicks"
+            />
+          </div>
+          <div class="monitoring-metrics monitoring-metrics-compact">
+            <MetricCard label="点击次数" :value="formatNumber(coffeeStats.totals?.clicks)" />
+            <MetricCard label="点击人数" :value="formatNumber(coffeeStats.totals?.visitors)" />
+          </div>
+          <div class="monitoring-subsection overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="border-b border-gray-200 text-gray-500">
+                  <th class="py-3 font-medium">商品</th>
+                  <th class="px-4 py-3 text-right font-medium">点击次数</th>
+                  <th class="py-3 text-right font-medium">点击人数</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="product in coffeeStats.products || []" :key="product.provider" class="border-b border-gray-100">
+                  <td class="py-3">{{ product.label }}</td>
+                  <td class="px-4 py-3 text-right tabular-nums">{{ formatNumber(product.clicks) }}</td>
+                  <td class="py-3 text-right tabular-nums">{{ formatNumber(product.visitors) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         <section class="monitoring-panel">
           <div class="monitoring-panel-header">
             <h3 class="monitoring-panel-title">在线与桌面端使用</h3>
@@ -401,6 +436,7 @@ const pageAnalytics = ref<any>({})
 const geoDistribution = ref<any>({}) // 新增地理分布数据
 const businessStats = ref<any>({ summary: {}, trend: [] })
 const guestConversionFunnel = ref<any>({ stages: [], signals: [], mailbox_create_failures: 0 })
+const coffeeStats = ref<any>({ totals: {}, products: [] })
 const mailboxApplicationKinds = [
   { key: 'system', label: '系统邮箱' },
   { key: 'hosted', label: '域名邮箱' }
@@ -701,6 +737,8 @@ const pageAnalyticsDays = ref('7')
 const geoMode = ref('china') // 默认显示中国地图
 const businessStatsDays = ref('7')
 const guestFunnelDays = ref('7')
+const coffeeStatsDays = ref('7')
+let coffeeStatsRequest = 0
 
 const worldMapChart = ref<HTMLDivElement>()
 let mapChart: echarts.ECharts | null = null
@@ -797,6 +835,23 @@ const loadGuestConversionFunnel = async () => {
   }
 }
 
+const loadCoffeePromotionClicks = async () => {
+  const request = ++coffeeStatsRequest
+  try {
+    const response: any = await monitoringAPI.getCoffeePromotionClicks(parseInt(coffeeStatsDays.value))
+    if (request !== coffeeStatsRequest) return
+    if (response.code === 0) {
+      coffeeStats.value = response.data
+    } else {
+      showMessage(response.message || '获取咖啡推广统计失败', 'error')
+    }
+  } catch (error) {
+    if (request === coffeeStatsRequest) {
+      showMessage('获取咖啡推广统计失败', 'error')
+    }
+  }
+}
+
 // 加载地理分布数据
 const loadGeoDistribution = async () => {
   try {
@@ -846,7 +901,7 @@ const loadCurrentSectionData = async () => {
   loading.value = true
   try {
     if (monitoringSection.value === 'business') {
-      await Promise.all([loadBusinessStats(), loadGuestConversionFunnel()])
+      await Promise.all([loadBusinessStats(), loadGuestConversionFunnel(), loadCoffeePromotionClicks()])
     } else {
       await Promise.all([
         loadOverview(),

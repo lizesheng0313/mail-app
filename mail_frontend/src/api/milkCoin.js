@@ -24,11 +24,3 @@ export function getTransactions(params) {
 export function getRechargeRecords(params) {
   return api.get('/milk-coins/recharge-records', { params })
 }
-
-
-/**
- * 获取奶片统计 (从token自动获取user_id)
- */
-export function getMilkCoinStats() {
-  return api.get('/milk-coins/stats')
-}
