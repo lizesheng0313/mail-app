@@ -46,7 +46,6 @@ describe('Workspace navigation', () => {
     )
     externalMailboxTabs(t).forEach((item) => paths.add(item.path))
     for (const path of [
-      '/user/automation/triggers',
       '/user/automation/workflows',
       '/user/developer/api-keys',
       '/user/email-reach/dashboard',
@@ -70,6 +69,11 @@ describe('Workspace navigation', () => {
     expect(paths.has('/user/external-group-management')).toBe(false)
     expect(paths.has('/user/automation/browser-workflows')).toBe(false)
     expect(paths.has('/user/automation/plugins')).toBe(false)
+    expect(paths.has('/user/automation/triggers')).toBe(false)
+    const automation = menu.find(section => section.name === t('userLayout.automation'))!
+    expect(automation.path).toBe('/user/automation/workflows')
+    expect(automation.items).toHaveLength(1)
+    expect(automation.items[0].label).toBe(t('userLayout.automation'))
   })
 
   it('selects the third-party mailbox section for each of its original tool routes', () => {

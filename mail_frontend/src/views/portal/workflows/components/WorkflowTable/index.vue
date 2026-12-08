@@ -2,14 +2,14 @@
   <AdminDataTable
     :title="t('workflowList.title')"
     :loading="loading"
-    :column-count="6"
+    :column-count="5"
     :scrollable="fillHeight"
     :fill-empty-height="fillHeight && !workflows.length"
   >
     <template #thead>
       <tr>
-        <th v-for="label in ['info', 'status', 'inventory', 'triggers', 'steps', 'actions']" :key="label" class="px-6 py-3 text-left text-xs font-medium">
-          {{ t(`workflowList.${label}`) }}
+        <th v-for="label in ['workflowList.info', 'workflowList.status', 'workflowDetail.createdAt', 'workflowDetail.updatedAt', 'workflowList.actions']" :key="label" class="whitespace-nowrap px-6 py-3 text-left text-xs font-medium">
+          {{ t(label) }}
         </th>
       </tr>
     </template>
@@ -20,20 +20,12 @@
           <div v-if="workflow.description !== workflow.name" class="mt-1 max-w-sm truncate text-sm text-gray-500">{{ workflow.description }}</div>
         </td>
         <td class="px-6 py-4 text-sm">{{ statusLabel(workflow.status) }}</td>
-        <td class="px-6 py-4 text-sm">
-          <button v-if="workflow.inventory_enabled" class="text-primary-600" @click="$emit('manage-inventory', workflow)">
-            {{ workflow.inventory_count || 0 }}
-          </button>
-          <span v-else>—</span>
-        </td>
-        <td class="px-6 py-4 text-sm">{{ workflow.trigger_count || 0 }}</td>
-        <td class="px-6 py-4 text-sm">{{ workflow.steps?.length || 0 }}</td>
+        <td class="whitespace-nowrap px-6 py-4 text-sm tabular-nums text-gray-500">{{ formatTimestamp(workflow.created_at) || '—' }}</td>
+        <td class="whitespace-nowrap px-6 py-4 text-sm tabular-nums text-gray-500">{{ formatTimestamp(workflow.updated_at) || '—' }}</td>
         <td class="px-6 py-4">
           <div class="flex items-center gap-2">
             <ActionButton icon="edit" variant="edit" :tooltip="t('workflowList.edit')" @click="$emit('edit', workflow)" />
-            <ActionButton icon="play" variant="primary" :tooltip="t('workflowList.execute')" @click="$emit('execute', workflow)" />
             <ActionButton icon="clock" :tooltip="t('workflowList.executionHistory')" @click="viewHistory(workflow)" />
-            <ActionButton v-if="!workflow.inventory_enabled" icon="download" :tooltip="t('workflowList.export')" @click="$emit('export', workflow)" />
             <ActionButton icon="delete" variant="delete" :tooltip="t('workflowList.delete')" @click="$emit('delete', workflow)" />
           </div>
         </td>
@@ -47,6 +39,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import ActionButton from '@/components/ActionButton/index.vue'
 import AdminDataTable from '@/components/AdminDataTable/index.vue'
+import { formatTimestamp } from '@/utils/timeUtils'
 
 defineProps({
   workflows: { type: Array, default: () => [] },
@@ -54,7 +47,7 @@ defineProps({
   fillHeight: { type: Boolean, default: false },
   highlightWorkflowId: { type: String, default: null }
 })
-defineEmits(['delete', 'manage-inventory', 'execute', 'edit', 'export'])
+defineEmits(['delete', 'manage-inventory', 'edit'])
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()

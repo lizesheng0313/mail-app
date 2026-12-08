@@ -32,7 +32,13 @@
 
       <nav class="min-h-0 flex-1 overflow-y-auto px-3 py-3" :aria-label="t('pageHeader.navigationMenu')">
         <div v-for="section in menuSections" :key="section.name" class="mb-1">
+          <router-link v-if="section.path" :to="section.path" class="flex w-full items-center rounded-lg px-3 py-2.5 text-sm font-semibold"
+                       :class="sectionActive(section) ? 'bg-primary-50 text-primary-700' : 'text-gray-700 hover:bg-gray-50'" @click="close">
+            <component :is="section.items?.[0]?.icon" class="mr-3 h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{{ section.name }}</span>
+          </router-link>
           <button
+            v-else
             type="button"
             class="flex w-full items-center rounded-lg px-3 py-2.5 text-left text-sm font-semibold"
             :class="sectionActive(section) ? 'bg-primary-50 text-primary-700' : 'text-gray-700 hover:bg-gray-50'"
@@ -44,7 +50,7 @@
             <ChevronRightIcon class="h-4 w-4 shrink-0 transition-transform" :class="isSectionOpen(section.name) ? 'rotate-90' : ''" aria-hidden="true" />
           </button>
 
-          <div v-if="isSectionOpen(section.name)" class="ml-3">
+          <div v-if="!section.path && isSectionOpen(section.name)" class="ml-3">
             <div v-for="item in section.items" :key="item.path || item.label">
               <button
                 v-if="item.children?.length"

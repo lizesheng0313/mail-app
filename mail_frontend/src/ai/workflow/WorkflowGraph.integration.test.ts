@@ -1,0 +1,86 @@
+import { mount, flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import Graph from './WorkflowGraph.vue'
+import { VueFlow, useVueFlow } from '@vue-flow/core'
+import { graphOf, normalizeDraft } from './model'
+
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  delete (SVGElement.prototype as any).getBBox
+})
+
+describe('workflow graph synchronization with Vue Flow', () => {
+  it('keeps every edge when AI replaces an empty draft with nodes and branches', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    })
+    Object.defineProperty(SVGElement.prototype, 'getBBox', {
+      configurable: true, value: () => ({ x: 0, y: 0, width: 0, height: 0 })
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const wrapper = mount(Graph, { props: { draft: normalizeDraft() } })
+    await flushPromises()
+    await wrapper.setProps({ disabled: true })
+
+    const generated = normalizeDraft({
+      steps: [
+        { step_id: 'condition', plugin_id: 'builtin:condition', name: '主题匹配判断' },
+        { step_id: 'notify', plugin_id: 'mail:group_notify', name: '钉钉群通知' }
+      ]
+    })
+    const graph = graphOf(generated)
+    graph.execution = 'graph'
+    graph.edges = [
+      { id: 'start-condition', source: 'start', target: 'step:condition', branch: 'always' },
+      { id: 'condition-notify', source: 'step:condition', target: 'step:notify', branch: 'true' },
+      { id: 'condition-end', source: 'step:condition', target: 'end', branch: 'false' },
+      { id: 'notify-end', source: 'step:notify', target: 'end', branch: 'always' }
+    ]
+    await wrapper.setProps({ draft: generated })
+    await flushPromises()
+
+    const flow = wrapper.getComponent(VueFlow)
+    const store = useVueFlow(flow.props('id'))
+    expect(store.getNodes.value.map(node => node.id)).toEqual(['start', 'step:condition', 'step:notify', 'end'])
+    expect(store.getEdges.value.map(edge => [edge.id, edge.sourceHandle, edge.targetHandle])).toEqual([
+      ['start-condition', 'always', 'input'],
+      ['condition-notify', 'true', 'input'],
+      ['condition-end', 'false', 'input'],
+      ['notify-end', 'always', 'input']
+    ])
+    expect(wrapper.findAll('.vue-flow__edge-path')).toHaveLength(4)
+    flow.vm.$emit('connect', { source: 'start', target: 'step:notify', sourceHandle: 'always' })
+    expect(wrapper.emitted('connect')).toBeUndefined()
+    await wrapper.setProps({ disabled: false, now: 3000, results: {
+      'step:condition': { status: 'success', duration_ms: 0 },
+      'step:notify': { status: 'running', started_at: 1000 }
+    } })
+    expect(wrapper.get('[data-node-duration="step:condition"]').text()).toBe('0 ms')
+    expect(wrapper.get('[data-run-status="success"]').classes()).toContain('run-success')
+    expect(wrapper.get('[data-node-duration="step:notify"]').text()).toBe('2.00 s')
+    expect(wrapper.get('[data-run-status="running"]').classes()).toContain('run-running')
+    await wrapper.setProps({ now: 5000, results: { 'step:notify': { status: 'success', duration_ms: 2500 } } })
+    expect(wrapper.get('[data-node-duration="step:notify"]').text()).toBe('2.50 s')
+    await wrapper.setProps({ now: 9000, results: {
+      'step:notify': { status: 'failed', duration_ms: 2500, error: '通知失败' },
+      'step:condition': { status: 'skipped' }
+    } })
+    expect(wrapper.get('[data-node-duration="step:notify"]').text()).toBe('2.50 s')
+    expect(wrapper.find('[data-node-duration="step:condition"]').exists()).toBe(false)
+    const failed = wrapper.get('[data-run-status="failed"]')
+    expect(failed.classes()).toContain('run-failed')
+    expect(failed.text()).toContain('通知失败')
+    await failed.get('button').trigger('click')
+    expect(wrapper.emitted('select')?.slice(-1)[0]).toEqual(['node', 'step:notify'])
+    expect(wrapper.get('[data-run-status="skipped"]').classes()).toContain('run-inactive')
+    expect(store.getEdges.value).toHaveLength(4)
+    expect(wrapper.findAll('.vue-flow__edge-path')).toHaveLength(4)
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('An edge needs a source and a target')
+    wrapper.unmount()
+    warn.mockRestore()
+  })
+})

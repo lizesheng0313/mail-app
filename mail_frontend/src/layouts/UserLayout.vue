@@ -103,9 +103,8 @@ const currentPageTitle = computed(() => {
     )
   if (isExternalMailboxPage.value) return t('home.externalMailbox')
   if (route.path === '/user/notifications') return t('pageHeader.notices')
-  if (route.path === '/user/automation/workflows') return t('userLayout.automationWorkflows')
+  if (route.path === '/user/automation/workflows') return t('userLayout.automation')
   if (route.path === '/user/automation/execution-history') return '执行记录'
-  if (route.path === '/user/automation/triggers') return t('userLayout.automationTriggers')
   if (route.path.startsWith('/user/developer/api-keys')) return t('userLayout.apiKeys')
   if (route.path === '/user/email-reach/dashboard') return t('userLayout.emailReachDashboard')
   if (route.path === '/user/email-reach/templates') return t('userLayout.emailReachTemplates')

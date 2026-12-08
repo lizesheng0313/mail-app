@@ -151,6 +151,7 @@ describe('compact composer', () => {
     const send = wrapper.findAll('button').find((button) => button.text() === '发送')!
     expect(send.attributes('disabled')).toBeUndefined()
     await send.trigger('click')
+    await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1))
     await flushPromises()
     expect(mocks.invoke).toHaveBeenCalledTimes(1)
     const [command, payload] = mocks.invoke.mock.calls[0]
@@ -188,6 +189,7 @@ describe('compact composer', () => {
     await loadDraft(wrapper)
     mocks.invoke.mockResolvedValueOnce({ success: false, response_code: 550, response_message: '550 User unknown' })
     await wrapper.findAll('button').find(button => button.text() === '发送')!.trigger('click')
+    await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1))
     await flushPromises()
     expect(mocks.save.mock.calls[0][0].records[0]).toMatchObject({ status: 'failed', error_message: '550 User unknown' })
     expect(wrapper.get('.ProseMirror').text()).toContain('Report')

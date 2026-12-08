@@ -69,7 +69,14 @@
       <!-- 菜单列表 -->
       <nav class="min-h-0 flex-1 overflow-y-auto py-4">
         <div v-for="section in menuSections" :key="section.name" class="px-3">
+          <router-link v-if="section.path" :to="section.path" class="mb-2 mt-4 flex w-full items-center rounded-md px-3 py-2 text-sm font-semibold transition-colors"
+                       :class="sectionActive(section) ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'"
+                       :title="sidebarCollapsed ? section.name : ''" @click="closeMobileSidebar">
+            <component :is="getSectionIcon(section)" class="h-5 w-5 shrink-0" :class="sectionActive(section) ? 'text-primary-500' : 'text-gray-400'" />
+            <span v-if="!sidebarCollapsed" class="ml-3">{{ section.name }}</span>
+          </router-link>
           <button
+            v-else
             type="button"
             class="mb-2 flex w-full items-center rounded-md px-3 py-2 text-left transition-colors"
             :class="[
@@ -100,7 +107,7 @@
             </template>
           </button>
 
-          <div v-if="!sidebarCollapsed && isSectionOpen(section.name)" class="mb-1">
+          <div v-if="!section.path && !sidebarCollapsed && isSectionOpen(section.name)" class="mb-1">
             <div v-for="item in section.items" :key="item.path || item.label">
               <button
                 v-if="item.children?.length"

@@ -25,6 +25,14 @@ describe('mailbox entry routes', () => {
     expect(paths).toContain('/user/automation/workflows')
     expect(paths.some((path) => path.includes('/plugins'))).toBe(false)
   })
+  it.each(['/automation', '/automation/triggers', '/automation/workflows', '/user/automation', '/user/automation/triggers'])(
+    'redirects the previous automation entry %s to workflows', async path => {
+      auth.isAuthenticated = true
+      auth.user = { id: 1 }
+      await router.push(path)
+      expect(router.currentRoute.value.path).toBe('/user/automation/workflows')
+    }
+  )
 
   it('keeps the temporary mailbox public for guests', async () => {
     expect(router.currentRoute.value.path).toBe('/')

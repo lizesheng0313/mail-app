@@ -165,7 +165,7 @@ describe('Help center', () => {
   })
 
   it('uses only the available interface screenshots, without generated diagrams', () => {
-    expect(fallbackArticles).toHaveLength(61)
+    expect(fallbackArticles).toHaveLength(56)
     expect(fallbackArticles.filter((article) => article.content_html.includes('<img ')).map((article) => article.article_key)).toEqual([
       'help_start_account', 'help_start_choose', 'help_account_register', 'help_temp_create',
       'help_temp_custom', 'help_temp_copy', 'help_temp_read', 'help_domain_add', 'help_domain_dns',

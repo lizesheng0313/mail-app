@@ -61,11 +61,9 @@
         :fill-height="isWorkspaceView"
         :workflows="filteredWorkflows"
         :loading="loading"
-        @export="handleExportWorkflow"
         @delete="deleteWorkflow"
         @edit="editWorkflow"
         @manage-inventory="handleManageInventory"
-        @execute="handleExecuteWorkflow"
       />
     </div>
 
@@ -121,36 +119,6 @@
       @updated="handleInventoryUpdated"
     />
 
-    <!-- 执行确认对话框 -->
-    <ConfirmDialog
-      :visible="showExecuteConfirm"
-      :title="t('automationWorkflows.executeConfirmTitle')"
-      :message="executeConfirmMessage"
-      type="warning"
-      :confirm-text="t('automationWorkflows.executeConfirmAction')"
-      :loading="executing"
-      @confirm="confirmExecuteWorkflow"
-      @cancel="showExecuteConfirm = false"
-    />
-
-    <!-- 执行结果弹窗 -->
-    <ExecutionResultModal
-      :visible="showExecutionResult"
-      :execution-data="executionResultData"
-      @close="showExecutionResult = false"
-    />
-
-    <!-- 执行中的全局loading -->
-    <div v-if="executing && !showExecuteConfirm" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-      <div class="bg-white rounded-lg p-6 flex flex-col items-center">
-        <svg class="animate-spin h-12 w-12 text-primary-600 mb-4" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-        </svg>
-        <p class="text-lg font-medium text-gray-900">{{ t('automationWorkflows.executingTitle') }}</p>
-        <p class="text-sm text-gray-500 mt-2">{{ t('automationWorkflows.executingSubtitle') }}</p>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -162,7 +130,6 @@ import CreateWorkflowModal from '../../workflows/components/CreateWorkflowModal/
 import WorkflowDetailModal from '../../workflows/components/WorkflowDetailModal/index.vue'
 import ExecutionHistoryModal from '../../workflows/components/ExecutionHistoryModal/index.vue'
 import InventoryManagementModal from '../../workflows/components/InventoryManagementModal/index.vue'
-import ExecutionResultModal from '../../workflows/components/ExecutionResultModal/index.vue'
 import ConfirmDialog from '@/components/ConfirmDialog/index.vue'
 import BaseInput from '@/components/BaseInput/index.vue'
 import CustomSelect from '@/components/CustomSelect/index.vue'
@@ -172,18 +139,12 @@ const { t } = useI18n()
 const {
   cancelDelete,
   confirmDeleteWorkflow,
-  confirmExecuteWorkflow,
   deleteWorkflow,
   deleting,
   editWorkflow,
-  executeConfirmMessage,
-  executing,
-  executionResultData,
   fetchWorkflows,
   filteredWorkflows,
   handleCreateDialogClose,
-  handleExecuteWorkflow,
-  handleExportWorkflow,
   handleImportFile,
   handleInventoryUpdated,
   handleManageInventory,
@@ -200,8 +161,6 @@ const {
   showCreateDialog,
   showDeleteConfirm,
   showDetailDialog,
-  showExecuteConfirm,
-  showExecutionResult,
   showHistoryDialog,
   showInventoryModal,
   statusFilter,

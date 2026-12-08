@@ -3,7 +3,6 @@ import {
   GlobeAltIcon,
   InboxStackIcon,
   BoltIcon,
-  CubeIcon,
   KeyIcon,
   ChartBarIcon,
   DocumentTextIcon,
@@ -12,7 +11,6 @@ import {
   ListBulletIcon,
   NoSymbolIcon,
   BellSlashIcon,
-  ShoppingCartIcon,
   ShieldCheckIcon,
   Cog6ToothIcon,
   WalletIcon,
@@ -65,16 +63,12 @@ export const createWorkspaceMenu = (
   },
   {
     name: t('userLayout.automation'),
+    path: '/user/automation/workflows',
     items: [
       {
-        path: '/user/automation/triggers',
-        label: t('userLayout.automationTriggers'),
-        icon: BoltIcon
-      },
-      {
         path: '/user/automation/workflows',
-        label: t('userLayout.automationWorkflows'),
-        icon: CubeIcon,
+        label: t('userLayout.automation'),
+        icon: BoltIcon,
         matchPaths: ['/user/automation/execution-history']
       }
     ]

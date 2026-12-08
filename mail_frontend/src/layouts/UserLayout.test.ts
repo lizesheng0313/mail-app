@@ -133,7 +133,7 @@ describe('User workspace navigation', () => {
     expect(wrapper.find('header h1').exists()).toBe(false)
     await router.push('/user/automation/workflows')
     await flushPromises()
-    expect(wrapper.get('header h1').text()).toBe('userLayout.automationWorkflows')
+    expect(wrapper.get('header h1').text()).toBe('userLayout.automation')
   })
 
   it('keeps public pages reachable from the workspace header', async () => {
@@ -168,7 +168,9 @@ describe('User workspace navigation', () => {
 
   it('shows personal workflows under automation', async () => {
     const { wrapper } = await createWorkbench('/user/automation/workflows')
-    expect(wrapper.find('a[href="/user/automation/workflows"]').exists()).toBe(true)
+    expect(wrapper.get('a[href="/user/automation/workflows"]').text()).toBe('userLayout.automation')
+    expect(wrapper.find('a[href="/user/automation/triggers"]').exists()).toBe(false)
+    expect(wrapper.findAll('button').some(button => button.text() === 'userLayout.automation')).toBe(false)
     expect(wrapper.find('a[href="/user/automation/browser-workflows"]').exists()).toBe(false)
     const account = wrapper
       .findAll('button')

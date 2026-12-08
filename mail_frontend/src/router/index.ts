@@ -8,7 +8,6 @@ const Login = () => import('@/views/portal/login/index.vue')
 const GoogleSuccess = () => import('@/views/portal/auth/GoogleSuccess.vue')
 const GoogleChoose = () => import('@/views/portal/auth/GoogleChoose.vue')
 const OpenPlatformPage = () => import('@/views/portal/open-platform/index.vue')
-const AutomationTriggers = () => import('@/views/portal/automation/triggers/index.vue')
 const AutomationWorkflows = () => import('@/views/portal/automation/workflows/index.vue')
 const ExecutionHistory = () => import('@/views/portal/workflows/execution-history/index.vue')
 const ProxyManagement = () => import('@/views/portal/proxy/index.vue')
@@ -147,19 +146,19 @@ const router = createRouter({
     {
       path: '/automation',
       name: 'automation',
-      redirect: '/automation/triggers',
+      redirect: '/user/automation/workflows',
       meta: { requiresAuth: true }
     },
     {
       path: '/automation/triggers',
       name: 'automation-triggers',
-      component: AutomationTriggers,
+      redirect: '/user/automation/workflows',
       meta: { requiresAuth: true }
     },
     {
       path: '/automation/workflows',
       name: 'automation-workflows',
-      component: AutomationWorkflows,
+      redirect: '/user/automation/workflows',
       meta: { requiresAuth: true }
     },
     {
@@ -291,12 +290,12 @@ const router = createRouter({
         {
           path: 'automation',
           name: 'user-automation',
-          redirect: '/user/automation/triggers'
+          redirect: '/user/automation/workflows'
         },
         {
           path: 'automation/triggers',
           name: 'user-automation-triggers',
-          component: AutomationTriggers
+          redirect: '/user/automation/workflows'
         },
         {
           path: 'automation/workflows',
