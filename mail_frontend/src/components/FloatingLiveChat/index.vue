@@ -1,9 +1,9 @@
 <template>
-  <div v-show="active" class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6">
+  <div v-show="active" class="pointer-events-none fixed bottom-4 right-4 z-50 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6">
     <Transition name="floating-panel">
       <div
         v-if="visible"
-        class="flex h-[min(78vh,760px)] flex-col overflow-hidden rounded-[28px] border border-primary-100 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.18)]"
+        class="pointer-events-auto flex h-[min(78vh,760px)] flex-col overflow-hidden rounded-[28px] border border-primary-100 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.18)]"
         :class="isAdmin ? 'w-[min(720px,calc(100vw-2rem))]' : 'w-[min(420px,calc(100vw-2rem))]'"
       >
         <div class="border-b border-primary-200 bg-gradient-to-r from-primary-800 via-primary-700 to-primary-500 px-4 py-3 text-white">
@@ -421,7 +421,7 @@
       type="button"
       aria-label="打开在线客服"
       :style="launcherStyle"
-      class="group relative flex h-16 w-16 touch-none select-none items-center justify-center rounded-full bg-primary-600 text-white shadow-[0_18px_40px_rgba(37,99,235,0.32)] transition-colors duration-300 hover:bg-primary-700"
+      class="pointer-events-auto group relative flex h-16 w-16 touch-none select-none items-center justify-center rounded-full bg-primary-600 text-white shadow-[0_18px_40px_rgba(37,99,235,0.32)] transition-colors duration-300 hover:bg-primary-700"
       :class="launcherDragging ? 'cursor-grabbing' : 'cursor-grab'"
       @pointerdown="startLauncherDrag"
       @click="handleLauncherClick"
