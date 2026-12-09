@@ -79,14 +79,29 @@ describe('one assistant entry', () => {
     expect(wrapper.find('[data-testid="created-canvas"]').exists()).toBe(false)
   })
 
-  it('switches to human support and receives a real-time reply in the same panel', async () => {
+  it('requests human support through the conversation and receives a real-time reply without header switches', async () => {
+    mocks.post.mockImplementation(async (path: string, body: any) => {
+      if (path === '/assistant/messages') {
+        state = { ...state, mode: 'human', items: [
+          { id: 'ai:1', role: 'user', content: body.content, created_at_ms: 1 },
+          { id: 'ai:2', role: 'assistant', content: '已转人工，客服会在这里回复。', created_at_ms: 2 },
+        ] }
+        return { code: 0, data: { mode: 'human', action: null } }
+      }
+      return { code: 0 }
+    })
     const wrapper = mountAssistant()
     await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
     await flushPromises()
-    await wrapper.get('[data-testid="assistant-mode"]').trigger('click')
+    expect(wrapper.find('[data-testid="assistant-mode"]').exists()).toBe(false)
+    expect(wrapper.get('header').text()).not.toContain('unifiedAssistant.transfer')
+    await wrapper.get('textarea').setValue('请转人工')
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(mocks.post).toHaveBeenCalledWith('/assistant/mode', expect.objectContaining({ mode: 'human' }), expect.anything())
-    expect(wrapper.text()).toContain('unifiedAssistant.backToAi')
+    expect(mocks.post).toHaveBeenCalledWith('/assistant/messages', expect.objectContaining({ content: '请转人工' }), expect.anything())
+    expect(mocks.post.mock.calls.some(([path]) => path === '/assistant/mode')).toBe(false)
+    expect(wrapper.get('header').text()).not.toContain('unifiedAssistant.backToAi')
+    expect(wrapper.get('header').findAll('button')).toHaveLength(1)
     state.items = [{ id: 'human:12', role: 'human', human_id: 12, content: '我来帮你处理', created_at_ms: 3 }]
     await mocks.realtime?.()
     await flushPromises()

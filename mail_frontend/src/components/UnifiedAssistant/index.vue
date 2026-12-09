@@ -13,27 +13,28 @@
         <span v-if="unread" class="assistant-unread">{{ unread > 99 ? '99+' : unread }}</span>
       </button>
     </div>
-    <section v-if="visible" class="unified-panel fixed z-[3601] flex flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl"
+    <section v-if="visible" class="unified-panel fixed z-[3601] flex flex-col overflow-hidden"
              :style="panelStyle" role="dialog" :aria-label="t('unifiedAssistant.title')" @keydown.esc.stop="minimize">
-      <header class="flex shrink-0 items-center gap-3 border-b border-gray-100 px-4 py-3">
-        <span class="h-10 w-10 shrink-0"><CatAvatar /></span>
+      <header class="assistant-header">
+        <span class="assistant-header-avatar"><CatAvatar /><span class="assistant-online-dot" /></span>
         <div class="min-w-0 flex-1">
-          <h2 class="text-sm font-semibold text-gray-900">{{ t('unifiedAssistant.title') }}</h2>
-          <p class="mt-0.5 truncate text-xs text-gray-500">{{ mode === 'human' ? t('unifiedAssistant.human') : workflow?.name.value || 'AI' }}</p>
+          <h2 class="assistant-title">{{ t('unifiedAssistant.title') }}</h2>
+          <p v-if="mode === 'human' || workflow?.name.value" class="assistant-subtitle">
+            {{ mode === 'human' ? t('unifiedAssistant.human') : workflow?.name.value }}
+          </p>
         </div>
-        <button v-if="!isAdmin" type="button" class="assistant-text-button" :disabled="busy"
-                data-testid="assistant-mode" @click="setMode(mode === 'human' ? 'ai' : 'human')">
-          {{ t(mode === 'human' ? 'unifiedAssistant.backToAi' : 'unifiedAssistant.transfer') }}
-        </button>
         <button type="button" class="assistant-icon-button" :aria-label="t('unifiedAssistant.minimize')" @click="minimize"><MinusIcon class="h-5 w-5" /></button>
       </header>
-      <div ref="scrollArea" class="assistant-messages min-h-0 flex-1 overflow-y-auto px-4 py-4" @scroll="markRead">
+      <div ref="scrollArea" class="assistant-messages min-h-0 flex-1 overflow-y-auto" @scroll="markRead">
         <p v-if="loading" role="status" class="py-4 text-center text-xs text-gray-400">{{ t('common.loading') }}</p>
-        <p v-else-if="!timeline.length" class="my-3 text-sm text-gray-600">{{ t('unifiedAssistant.greeting') }}</p>
-        <article v-for="item in timeline" :key="item.id" class="mb-4 flex flex-col" :class="item.role === 'user' ? 'items-end' : 'items-start'"
+        <div v-else-if="!timeline.length" class="assistant-message">
+          <span class="assistant-message-avatar"><CatAvatar /></span>
+          <div class="assistant-bubble">{{ t('unifiedAssistant.greeting') }}</div>
+        </div>
+        <article v-for="item in timeline" :key="item.id" class="assistant-message" :class="{ 'is-user': item.role === 'user' }"
                  :data-message-role="item.role">
-          <span class="mb-1 px-1 text-[10px] text-gray-400">{{ item.role === 'user' ? t('unifiedAssistant.me') : item.role === 'human' ? t('unifiedAssistant.human') : 'AI' }}</span>
-          <div class="max-w-[94%] min-w-0">
+          <span v-if="item.role !== 'user'" class="assistant-message-avatar"><CatAvatar /></span>
+          <div class="assistant-message-body">
             <details v-if="item.tools?.length" class="mb-2 overflow-hidden rounded-xl border border-gray-200 text-xs" :open="busy && item.id === lastMessage?.id">
               <summary class="cursor-pointer px-3 py-2 text-gray-500">{{ t('unifiedAssistant.activities') }} · {{ item.tools.length }}</summary>
               <div v-for="tool in item.tools" :key="tool.id" class="flex items-center gap-2 px-3 py-1.5 text-gray-500">
@@ -43,8 +44,7 @@
               </div>
               <p v-for="tool in item.tools.filter(activity => activity.error)" :key="`${tool.id}:error`" class="px-3 pb-2 text-red-600">{{ tool.error }}</p>
             </details>
-            <div v-if="item.content || item.attachments?.length" class="rounded-2xl px-3.5 py-2.5 text-[13px] leading-6"
-                 :class="item.role === 'user' ? 'rounded-tr-md bg-primary-600 text-white' : 'rounded-tl-md bg-gray-50 text-gray-800'">
+            <div v-if="item.content || item.attachments?.length" class="assistant-bubble">
               <p v-if="item.content" class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{ item.content }}</p>
               <a v-for="image in item.attachments || []" :key="image.url" :href="image.url" target="_blank" rel="noopener noreferrer">
                 <img :src="image.url" :alt="image.filename || image.name || ''" class="mt-2 max-h-44 max-w-full rounded-xl" />
@@ -52,41 +52,48 @@
             </div>
             <div v-if="item.sources?.length" class="mt-2 flex flex-wrap gap-2">
               <RouterLink v-for="source in item.sources" :key="source.key" :to="{ path: '/about', query: { help: source.key } }"
-                          class="rounded-lg border border-gray-200 px-2 py-1 text-[11px] text-gray-500">{{ source.title }}</RouterLink>
+                          class="assistant-source">{{ source.title }}<ArrowUpRightIcon class="h-3 w-3" /></RouterLink>
             </div>
             <button v-if="item.action?.type === 'login'" type="button" class="assistant-text-button mt-2" @click="router.push('/login')">{{ t('unifiedAssistant.login') }}</button>
             <button v-if="item.action?.workflow_id" type="button" class="assistant-text-button mt-2" @click="openWorkflow(item.action)">{{ t('unifiedAssistant.openWorkflow') }}</button>
+            <div v-if="item.created_at_ms || item.human_id" class="assistant-message-meta">
+              <span v-if="item.role === 'human'">{{ t('unifiedAssistant.human') }}</span>
+              <time v-if="item.created_at_ms">{{ messageTime(item.created_at_ms) }}</time>
+              <span v-if="item.role === 'user' && item.human_id">{{ t(item.is_read ? 'unifiedAssistant.read' : 'unifiedAssistant.unread') }}</span>
+            </div>
           </div>
-          <span v-if="item.role === 'user' && item.human_id" class="mt-1 text-[10px] text-gray-400">{{ t(item.is_read ? 'unifiedAssistant.read' : 'unifiedAssistant.unread') }}</span>
         </article>
-        <p v-if="sending || (workflow?.busy.value && !lastMessage?.content)" role="status" class="flex items-center gap-2 px-1 text-xs text-gray-400">
-          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-500" />{{ t('unifiedAssistant.working') }}
-        </p>
+        <div v-if="sending || (workflow?.busy.value && !lastMessage?.content)" role="status" class="assistant-message assistant-pending">
+          <span class="assistant-message-avatar"><CatAvatar /></span>
+          <span class="assistant-bubble assistant-typing"><i /><i /><i /><span class="sr-only">{{ t('unifiedAssistant.working') }}</span></span>
+        </div>
       </div>
       <div v-if="error || workflow?.errors.value.length" role="alert" class="max-h-24 overflow-y-auto px-4 pb-2 text-xs text-red-600">
         {{ error || workflow?.errors.value.join('；') }}
       </div>
-      <form class="shrink-0 border-t border-gray-100 p-3" @submit.prevent="send">
-        <div v-if="attachments.length" class="mb-2 flex gap-2">
+      <form class="assistant-footer" @submit.prevent="send">
+        <div class="assistant-composer">
+        <div v-if="attachments.length" class="mb-2 flex gap-2 px-1 pt-1">
           <div v-for="(image, index) in attachments" :key="image.url" class="relative h-12 w-12">
             <img :src="image.url" alt="" class="h-full w-full rounded-lg object-cover" />
             <button type="button" class="absolute -right-1 -top-1 rounded-full bg-white px-1 text-xs" :aria-label="t('common.delete')" @click="attachments.splice(index, 1)">×</button>
           </div>
         </div>
         <textarea ref="input" v-model="draft" rows="2" maxlength="1000" :aria-label="t('unifiedAssistant.message')"
-                  :placeholder="t('unifiedAssistant.message')" class="w-full resize-none border-0 bg-transparent px-1 text-[13px] leading-6 text-gray-800 outline-none"
+                  :placeholder="t('unifiedAssistant.message')" class="assistant-input"
                   @keydown.enter.exact="onEnter" />
-        <div class="mt-1 flex items-center justify-between">
+        <div class="assistant-composer-actions">
           <div>
             <button v-if="userStore.isAuthenticated && !isAdmin" type="button" class="assistant-icon-button"
                     :aria-label="t('unifiedAssistant.image')" :disabled="busy || uploading || attachments.length >= 4" @click="imageInput?.click()"><PhotoIcon class="h-5 w-5" /></button>
             <input ref="imageInput" type="file" accept="image/*" multiple class="hidden" @change="upload" />
           </div>
           <button v-if="workflow?.busy.value" type="button" class="assistant-text-button" @click="workflow.stop">{{ t('workflowCanvas.stop') }}</button>
-          <button v-else type="submit" class="rounded-xl bg-primary-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-40"
+          <button v-else type="submit" class="assistant-send"
                   :disabled="busy || uploading || (!draft.trim() && !attachments.length)" data-testid="assistant-send">
-            {{ t('unifiedAssistant.send') }}
+            {{ t('unifiedAssistant.send') }}<ArrowUpIcon class="h-3.5 w-3.5" />
           </button>
+        </div>
         </div>
       </form>
     </section>
@@ -97,7 +104,7 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { MinusIcon, PhotoIcon } from '@heroicons/vue/24/outline'
+import { ArrowUpIcon, ArrowUpRightIcon, MinusIcon, PhotoIcon } from '@heroicons/vue/24/outline'
 import { useUserStore } from '@/stores/user'
 import api, { extractApiErrorMessage } from '@/services/api'
 import { workflowApi } from '@/api/workflow'
@@ -178,6 +185,7 @@ const options = () => ({
 })
 const toolLabel = (name: string) => te(`workflowCanvas.activity_${name}`) ? t(`workflowCanvas.activity_${name}`) : name
 const messageError = (cause: any) => extractApiErrorMessage(cause?.response?.data, cause?.message || t('unifiedAssistant.failed'))
+const messageTime = (value: number) => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 const atBottom = () => !scrollArea.value || scrollArea.value.scrollHeight - scrollArea.value.scrollTop - scrollArea.value.clientHeight < 48
 const follow = async () => { await nextTick(); if (scrollArea.value) scrollArea.value.scrollTop = scrollArea.value.scrollHeight }
 function minimize() { visible.value = false; launcher.interact() }
@@ -217,17 +225,6 @@ async function markRead() {
       { last_read_message_id: latest }, options())
     if (response.code === 0) { readThrough = latest; unread.value = 0 }
   } catch {} finally { markingRead = false }
-}
-
-async function setMode(next: string) {
-  if (busy.value) return
-  sending.value = true; error.value = ''
-  try {
-    const response: any = await api.post('/assistant/mode', { mode: next, request_id: crypto.randomUUID() }, options())
-    if (response.code !== 0) throw new Error(response.message)
-    mode.value = response.data.mode
-    await load()
-  } catch (cause) { error.value = messageError(cause) } finally { sending.value = false }
 }
 
 async function send() {
@@ -321,17 +318,51 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.unified-panel { border: 1px solid #e4ebe6; border-radius: 24px; background: white; box-shadow: 0 20px 64px #16382424, 0 3px 12px #1638240a; isolation: isolate; animation: assistant-open .18s ease-out; }
+.assistant-header { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 17px 18px; border-bottom: 1px solid #edf1ee; background: linear-gradient(110deg, #f4faf5, white 75%); }
+.assistant-header-avatar { position: relative; width: 42px; height: 42px; flex-shrink: 0; border: 2px solid white; border-radius: 50%; box-shadow: 0 2px 6px #1838250a; }
+.assistant-online-dot { position: absolute; right: -1px; bottom: 0; width: 10px; height: 10px; border: 2px solid white; border-radius: 50%; background: theme('colors.primary.500'); }
+.assistant-title { margin: 0; color: #24392b; font-size: 15px; font-weight: 650; letter-spacing: .02em; }
+.assistant-subtitle { overflow: hidden; margin-top: 3px; color: #819087; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-messages { padding: 20px 16px 8px; background: linear-gradient(180deg, #f3f8f4, #f8faf9 160px); scrollbar-width: thin; scrollbar-color: #d6dfd9 transparent; overscroll-behavior: contain; }
+.assistant-message { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 18px; }
+.assistant-message.is-user { justify-content: flex-end; padding-left: 28px; }
+.assistant-message-avatar { width: 28px; height: 28px; margin-top: 3px; flex-shrink: 0; border: 1px solid white; border-radius: 50%; }
+.assistant-message-body { min-width: 0; max-width: calc(100% - 36px); }
+.is-user .assistant-message-body { max-width: 100%; }
+.assistant-bubble { min-width: 0; padding: 10px 13px; border: 1px solid #e9eeea; border-radius: 6px 18px 18px; background: white; box-shadow: 0 2px 3px #1a392504; color: #34443a; font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
+.is-user .assistant-bubble { border-color: transparent; border-radius: 18px 6px 18px 18px; background: linear-gradient(135deg, theme('colors.primary.600'), theme('colors.primary.700')); box-shadow: 0 3px 8px #15803d14; color: white; }
+.assistant-message-meta { display: flex; gap: 7px; margin: 5px 3px 0; color: #9aa89f; font-size: 10px; line-height: 1.4; }
+.is-user .assistant-message-meta { justify-content: flex-end; }
+.assistant-source { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid #e1eae3; border-radius: 8px; background: #ffffffb3; color: #63826c; font-size: 11px; transition: background .15s; }
+.assistant-source:hover { background: theme('colors.primary.50'); color: theme('colors.primary.700'); }
+.assistant-footer { flex-shrink: 0; padding: 10px 12px 12px; background: white; }
+.assistant-composer { padding: 8px; border: 1px solid #e6ece8; border-radius: 17px; background: #f9fbfa; transition: border-color .15s, box-shadow .15s; }
+.assistant-composer:focus-within { border-color: #a8d7b9; background: white; box-shadow: 0 0 0 3px #16a34a08; }
+.unified-panel .assistant-input, .unified-panel .assistant-input:focus { display: block; width: 100%; min-height: 54px; max-height: 130px; margin: 0; padding: 4px 6px; resize: none; border: 0; border-radius: 0; outline: 0; background: transparent; box-shadow: none; color: #34443a; font-size: 13px; line-height: 23px; -webkit-appearance: none; }
+.assistant-input::placeholder { color: #a0ada5; }
+.assistant-composer-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.assistant-send { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; padding: 7px 12px; border-radius: 11px; background: theme('colors.primary.600'); color: white; font-size: 12px; font-weight: 500; transition: background .15s, transform .15s; }
+.assistant-send:hover:enabled { background: theme('colors.primary.700'); }
+.assistant-send:active:enabled { transform: scale(.97); }
+.assistant-send:disabled { background: #e6ece8; color: #a1afa6; }
+.assistant-typing { display: inline-flex; align-items: center; gap: 4px; min-height: 38px; padding: 13px 15px; }
+.assistant-typing i { width: 5px; height: 5px; border-radius: 50%; background: #99b6a2; animation: assistant-dot 1.2s ease-in-out infinite; }
+.assistant-typing i:nth-child(2) { animation-delay: .15s; }
+.assistant-typing i:nth-child(3) { animation-delay: .3s; }
 .assistant-cat-button { position: relative; display: block; width: 64px; height: 64px; border: 2px solid white; border-radius: 50%; box-shadow: 0 5px 22px #5a38262b, 0 1px 3px #5a38261a; cursor: grab; touch-action: none; user-select: none; }
 .assistant-cat-button:active { cursor: grabbing; }
 .assistant-cat-button:focus-visible { outline: 3px solid #86efac; outline-offset: 3px; }
 .assistant-unread { position: absolute; top: -3px; right: -3px; display: grid; min-width: 19px; height: 19px; place-items: center; padding: 0 4px; border: 2px solid white; border-radius: 12px; background: #ef4444; color: white; font-size: 10px; }
 .assistant-greeting { position: absolute; bottom: 76px; right: 0; width: max-content; max-width: min(240px, calc(100vw - 30px)); border: 1px solid #ede6dc; border-radius: 16px 16px 4px 16px; padding: 11px 12px; background: white; box-shadow: 0 4px 18px #0f172a0c; color: #57534e; font-size: 12px; }
 .assistant-greeting button { margin-left: 10px; color: #a8a29e; }
-.assistant-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9px; color: #9ca3af; }
-.assistant-icon-button:hover { background: #f3f4f6; color: #4b5563; }
+.assistant-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 11px; color: #8c9e92; transition: background .15s, color .15s; }
+.assistant-icon-button:hover { background: #edf5ef; color: #456d51; }
+.assistant-icon-button:focus-visible, .assistant-send:focus-visible, .assistant-text-button:focus-visible { outline: 2px solid theme('colors.primary.400'); outline-offset: 2px; }
 .assistant-text-button { padding: 5px 8px; border-radius: 8px; color: #6b7280; font-size: 11px; }
 .assistant-text-button:hover { background: #f0fdf4; color: #15803d; }
 .assistant-text-button:disabled, .assistant-icon-button:disabled { opacity: .4; }
-.assistant-messages { scrollbar-width: thin; }
-@media (prefers-reduced-motion: reduce) { .animate-pulse { animation: none; } }
+@keyframes assistant-open { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes assistant-dot { 0%, 70%, 100% { opacity: .4; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .unified-panel, .assistant-typing i, .animate-pulse { animation: none; } }
 </style>
