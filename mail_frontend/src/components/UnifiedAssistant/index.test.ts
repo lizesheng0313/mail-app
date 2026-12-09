@@ -1,0 +1,255 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick, ref } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { assistantVisible, registerWorkflowAssistant, workflowAssistant } from '@/services/unifiedAssistant'
+import Assistant from './index.vue'
+
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(), post: vi.fn(), put: vi.fn(), push: vi.fn(),
+  user: { isAuthenticated: true, user: { id: 41, is_admin: false } },
+  realtime: null as null | (() => unknown),
+}))
+vi.mock('@/services/api', () => ({
+  default: { get: mocks.get, post: mocks.post, put: mocks.put },
+  extractApiErrorMessage: (_data: unknown, fallback: string) => fallback,
+}))
+vi.mock('@/stores/user', () => ({ useUserStore: () => mocks.user }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }), RouterLink: { props: ['to'], template: '<a><slot /></a>' } }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, te: () => true, locale: { value: 'zh-CN' } }) }))
+vi.mock('@/services/realtimeClient', () => ({
+  registerRealtimeScope: vi.fn(() => vi.fn()),
+  subscribeRealtime: (_events: unknown, callback: () => unknown) => { mocks.realtime = callback; return vi.fn() },
+}))
+vi.mock('@/ai/workflow/WorkflowCanvasEditor.vue', () => ({
+  default: { name: 'WorkflowCanvasEditor', props: { workflow: Object, initialPrompt: String, unified: Boolean, autoSave: Boolean }, emits: ['saved', 'close'], template: '<div data-testid="created-canvas" />' },
+}))
+
+const wrappers: ReturnType<typeof mount>[] = []
+const mountAssistant = () => {
+  const wrapper = mount(Assistant, { attachTo: document.body, global: { stubs: { Teleport: true } } })
+  wrappers.push(wrapper)
+  return wrapper
+}
+let state: any
+beforeEach(() => {
+  vi.clearAllMocks()
+  localStorage.clear(); sessionStorage.clear()
+  assistantVisible.value = false; workflowAssistant.value = null
+  state = { mode: 'ai', items: [], unread_count: 0 }
+  mocks.get.mockImplementation(async () => ({ code: 0, data: state }))
+  mocks.post.mockImplementation(async (path: string, body: any) => {
+    if (path === '/assistant/mode') {
+      state = { ...state, mode: body.mode }
+      return { code: 0, data: { mode: body.mode } }
+    }
+    if (path === '/assistant/messages') {
+      state = { ...state, items: [
+        { id: 'ai:1', request_id: body.request_id, role: 'user', content: body.content, created_at_ms: 1 },
+        { id: 'ai:2', request_id: body.request_id, role: 'assistant', content: '使用 465 端口。', created_at_ms: 2, sources: [{ key: 'smtp', title: 'SMTP 配置' }] },
+      ] }
+      return { code: 0, data: { mode: 'ai', text: '使用 465 端口。', action: null } }
+    }
+    return { code: 0 }
+  })
+  mocks.put.mockResolvedValue({ code: 0 })
+})
+afterEach(() => {
+  for (const wrapper of wrappers.splice(0)) wrapper.unmount()
+  document.body.innerHTML = ''
+  vi.useRealTimers()
+  assistantVisible.value = false; workflowAssistant.value = null
+})
+
+describe('one assistant entry', () => {
+  it('uses the supplied cat and answers product questions with help links without creating a canvas', async () => {
+    const wrapper = mountAssistant()
+    await flushPromises()
+    expect(wrapper.get('img').attributes('src')).toBe('/assistant-cat.png')
+    expect(wrapper.findAll('[data-testid="assistant-launcher"]')).toHaveLength(1)
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('textarea').setValue('SMTP 发件端口是多少')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post).toHaveBeenCalledWith('/assistant/messages', expect.objectContaining({
+      content: 'SMTP 发件端口是多少', canvas_open: false, locale: 'zh-CN',
+    }), expect.anything())
+    expect(wrapper.text()).toContain('使用 465 端口。')
+    expect(wrapper.text()).toContain('SMTP 配置')
+    expect(wrapper.find('[data-testid="created-canvas"]').exists()).toBe(false)
+  })
+
+  it('switches to human support and receives a real-time reply in the same panel', async () => {
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-mode"]').trigger('click')
+    await flushPromises()
+    expect(mocks.post).toHaveBeenCalledWith('/assistant/mode', expect.objectContaining({ mode: 'human' }), expect.anything())
+    expect(wrapper.text()).toContain('unifiedAssistant.backToAi')
+    state.items = [{ id: 'human:12', role: 'human', human_id: 12, content: '我来帮你处理', created_at_ms: 3 }]
+    await mocks.realtime?.()
+    await flushPromises()
+    expect(wrapper.text()).toContain('我来帮你处理')
+    expect(mocks.post).toHaveBeenCalledWith('/live-chat/read', { last_read_message_id: 12 }, expect.anything())
+  })
+
+  it('opens a new canvas from a short request using the existing generator', async () => {
+    mocks.post.mockResolvedValue({ code: 0, data: { mode: 'ai', action: {
+      type: 'workflow', message: '收到广告邮件就通知我', request_id: 'request_workflow_1',
+    } } })
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('textarea').setValue('收到广告邮件就通知我')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    const canvas = wrapper.getComponent({ name: 'WorkflowCanvasEditor' })
+    expect(canvas.props()).toMatchObject({ workflow: null, initialPrompt: '收到广告邮件就通知我', unified: true, autoSave: true })
+    expect(wrapper.findAll('[data-testid="assistant-launcher"]')).toHaveLength(1)
+  })
+
+  it('edits the current canvas through the shared context and separates activities from answers', async () => {
+    const messages = ref<any[]>([])
+    const submit = vi.fn(async (text: string) => {
+      messages.value.push({ role: 'user', text, created_at_ms: 4 }, {
+        role: 'assistant', text: '已修改。', created_at_ms: 5,
+        tools: [{ id: 'apply', tool: 'workflow_apply', status: 'completed' }],
+      })
+    })
+    registerWorkflowAssistant({ name: ref('广告提醒'), messages, busy: ref(false), ready: ref(true), errors: ref([]), submit, stop: vi.fn() })
+    mocks.post.mockImplementation(async (_path: string, body: any) => {
+      state.items = [
+        { id: 'ai:1', request_id: body.request_id, role: 'user', content: body.content, created_at_ms: 1 },
+        { id: 'ai:2', request_id: body.request_id, role: 'assistant', content: '好，我来编排。', action: { type: 'workflow' }, created_at_ms: 2 },
+      ]
+      return { code: 0, data: { mode: 'ai', action: { type: 'workflow', message: body.content } } }
+    })
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('textarea').setValue('再加一个归档')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(submit).toHaveBeenCalledWith('再加一个归档')
+    expect(wrapper.findAll('[data-message-role="user"]')).toHaveLength(1)
+    expect(wrapper.get('details').text()).toContain('workflowCanvas.activity_workflow_apply')
+    expect(wrapper.text()).toContain('已修改。')
+    expect(wrapper.find('[data-testid="created-canvas"]').exists()).toBe(false)
+    expect(mocks.post.mock.calls[0][1].canvas_open).toBe(true)
+  })
+
+  it('keeps the same request id when retrying a failed submission', async () => {
+    mocks.post.mockRejectedValueOnce(new Error('断线'))
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('textarea').setValue('怎么添加邮箱')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('断线')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const requests = mocks.post.mock.calls.filter(([path]) => path === '/assistant/messages')
+    expect(requests).toHaveLength(2)
+    expect(requests[0][1].request_id).toBe(requests[1][1].request_id)
+  })
+
+  it('does not send when an IME is composing', async () => {
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('textarea').setValue('收邮件')
+    await wrapper.get('textarea').trigger('keydown', { key: 'Enter', isComposing: true })
+    expect(mocks.post).not.toHaveBeenCalled()
+  })
+
+  it('opens the image picker from the image button', async () => {
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    const picker = wrapper.get('input[type="file"]')
+    const click = vi.spyOn(picker.element as HTMLInputElement, 'click').mockImplementation(() => {})
+    await wrapper.get('button[aria-label="unifiedAssistant.image"]').trigger('click')
+    expect(click).toHaveBeenCalledOnce()
+    click.mockRestore()
+  })
+
+  it('loads the selected saved workflow when opening another conversation result', async () => {
+    state.items = ['first', 'second'].map((id, index) => ({
+      id, content: '流程已创建。', role: 'assistant', created_at_ms: index,
+      action: { type: 'workflow', workflow_id: id, request_id: `request_${id}` },
+    }))
+    mocks.get.mockImplementation(async (path: string) => path.startsWith('/workflows/')
+      ? { code: 0, data: { workflow_id: path.split('/').pop(), name: path.split('/').pop() } }
+      : { code: 0, data: state })
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(item => item.text() === 'unifiedAssistant.openWorkflow')!.trigger('click')
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    const first = wrapper.getComponent({ name: 'WorkflowCanvasEditor' })
+    expect(first.props('workflow').workflow_id).toBe('first')
+    await wrapper.findAll('button').filter(item => item.text() === 'unifiedAssistant.openWorkflow')[1].trigger('click')
+    await flushPromises()
+    const second = wrapper.getComponent({ name: 'WorkflowCanvasEditor' })
+    expect(second.props('workflow').workflow_id).toBe('second')
+    expect((second.vm as any).$.uid).not.toBe((first.vm as any).$.uid)
+  })
+})
+
+describe('cat launcher', () => {
+  it('greets once after a delay and dismisses without repeating', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountAssistant()
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(19999)
+    expect(wrapper.find('.assistant-greeting').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(wrapper.find('.assistant-greeting').exists()).toBe(true)
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(wrapper.find('.assistant-greeting').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(wrapper.find('.assistant-greeting').exists()).toBe(false)
+  })
+
+  it('clamps a saved position and keeps the panel inside a narrow viewport', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 760 })
+    localStorage.setItem('unified_assistant_position', '{"x":9999,"y":-500}')
+    const wrapper = mountAssistant()
+    await flushPromises()
+    expect(wrapper.get('.unified-assistant').attributes('style')).toContain('left: 314px')
+    expect(wrapper.get('.unified-assistant').attributes('style')).toContain('top: 12px')
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    const panel = wrapper.get('.unified-panel')
+    expect(panel.attributes('style')).toContain('width: 366px')
+    expect(panel.attributes('style')).toContain('left: 12px')
+    expect(panel.attributes('style')).toContain('top: 12px')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
+  })
+
+  it('drags and persists position without opening on the resulting click', async () => {
+    const wrapper = mountAssistant()
+    await flushPromises()
+    const launcher = wrapper.get('[data-testid="assistant-launcher"]')
+    const pointer = (target: EventTarget, name: string, x: number, y: number) => {
+      const event = new MouseEvent(name, { bubbles: true, button: 0, clientX: x, clientY: y })
+      Object.defineProperty(event, 'pointerId', { value: 1 })
+      target.dispatchEvent(event)
+    }
+    pointer(launcher.element, 'pointerdown', 20, 20)
+    pointer(window, 'pointermove', 110, 100)
+    pointer(window, 'pointerup', 110, 100)
+    await launcher.trigger('click')
+    await nextTick()
+    expect(assistantVisible.value).toBe(false)
+    expect(JSON.parse(localStorage.getItem('unified_assistant_position') || '{}')).toEqual({ x: 90, y: 80 })
+    await launcher.trigger('click')
+    expect(assistantVisible.value).toBe(true)
+  })
+})

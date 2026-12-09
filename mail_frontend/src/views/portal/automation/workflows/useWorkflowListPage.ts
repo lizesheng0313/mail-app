@@ -1,4 +1,4 @@
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { workflowApi } from '@/api/workflow'
@@ -192,11 +192,13 @@ export function useWorkflowListPage() {
   }
 
   onMounted(() => {
+    window.addEventListener('assistant-workflow-saved', fetchWorkflows)
     fetchWorkflows()
     if (route.query.template) {
       handleTemplateCreation(route.query.template)
     }
   })
+  onBeforeUnmount(() => window.removeEventListener('assistant-workflow-saved', fetchWorkflows))
 
   return {
     cancelDelete,

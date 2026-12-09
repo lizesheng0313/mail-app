@@ -11,6 +11,7 @@
         <span v-if="dirty" class="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" :aria-label="t('workflowCanvas.unsaved')" />
       </div>
       <div class="flex shrink-0 items-center gap-2">
+        <button v-if="isTauri()" type="button" class="canvas-button" :disabled="locked" @click="directoriesOpen = true">{{ t('workflowCanvas.localDirectories') }}</button>
         <button type="button" class="canvas-button lg:hidden" :aria-expanded="paletteOpen" @click="paletteOpen = !paletteOpen">{{ t('workflowCanvas.tools') }}</button>
         <button v-if="running" type="button" class="canvas-button canvas-button-danger" @click="stopRun">{{ t('workflowCanvas.stop') }}</button>
         <button v-else type="button" class="canvas-button" :disabled="locked" @click="run">{{ t('workflowCanvas.run') }}</button>
@@ -25,6 +26,7 @@
         </span>
       </div>
     </header>
+    <LocalDirectories v-if="directoriesOpen" @close="directoriesOpen = false" />
     <div ref="workspaceArea" class="relative flex min-h-0 flex-1">
       <aside class="workflow-palette hidden shrink-0 flex-col border-r border-gray-200 bg-white lg:flex" :class="{ 'palette-open': paletteOpen }">
         <div class="flex items-center justify-between px-4 pb-2 pt-5">
@@ -55,10 +57,12 @@
             </button>
             <div v-show="search || !collapsedCategories.has(group.id)" class="palette-grid grid grid-cols-2 gap-2">
               <button v-for="item in group.items" :key="item.name || item.id" type="button"
-                      class="palette-tile flex min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white p-2 text-left transition-colors hover:border-primary-300 hover:bg-primary-50 disabled:opacity-50"
-                      :draggable="!locked" :disabled="locked" @click="insertItem(item)" @dragstart="dragItem($event, item)">
-                <span class="grid h-6 w-6 shrink-0 place-items-center rounded-md" :class="group.tone"><component :is="group.icon" class="h-3.5 w-3.5" /></span>
-                <span class="min-w-0 line-clamp-2 text-[11px] leading-4 text-gray-700">{{ item.title }}</span>
+                      class="palette-tile flex min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white p-2 text-left transition-colors disabled:opacity-50"
+                      :class="desktopUnavailable(item) ? 'palette-tile-unavailable cursor-not-allowed opacity-50' : 'hover:border-primary-300 hover:bg-primary-50'"
+                      :aria-disabled="locked || desktopUnavailable(item)" :draggable="!locked && !desktopUnavailable(item)"
+                      :disabled="locked" @click="insertItem(item)" @dragstart="dragItem($event, item)">
+                <span class="grid h-6 w-6 shrink-0 place-items-center rounded-md" :class="desktopUnavailable(item) ? 'bg-gray-100 text-gray-400' : group.tone"><component :is="group.icon" class="h-3.5 w-3.5" /></span>
+                <span class="min-w-0 line-clamp-2 text-[11px] leading-4" :class="desktopUnavailable(item) ? 'text-gray-400' : 'text-gray-700'">{{ item.title }}</span>
               </button>
             </div>
           </section>
@@ -175,6 +179,7 @@
         </section>
       </main>
 
+        <template v-if="!unified">
         <button v-show="!aiOpen" type="button" class="assistant-launcher absolute bottom-5 right-5 z-30 flex items-center gap-2.5 rounded-2xl bg-primary-600 px-4 py-3 text-sm font-medium text-white shadow-lg hover:bg-primary-700"
                 :aria-label="t('workflowCanvas.openAssistant')" :aria-expanded="aiOpen" @click="openAssistant">
           <SparklesIcon class="h-5 w-5" />
@@ -253,6 +258,7 @@
             </div>
           </form>
         </section>
+        </template>
     </div>
   </div>
 </template>
@@ -269,6 +275,8 @@ import {
 import { workflowApi } from '@/api/workflow'
 import { showMessage } from '@/utils/message'
 import api from '@/services/api'
+import { isTauri } from '@/services/clientPlatform'
+import LocalDirectories from './LocalDirectories.vue'
 import WorkflowGraph from './WorkflowGraph.vue'
 import WorkflowNodeConfig from './WorkflowNodeConfig.vue'
 import WorkflowTriggers from './WorkflowTriggers.vue'
@@ -277,12 +285,14 @@ import { elapsed, formatDuration, type NodeRun, type RunLog } from './execution'
 import { authoringApi, streamChat, streamRun } from './api'
 import { arrange, clone, findInsertionPosition, graphOf, normalizeDraft, savePayload, type Draft } from './model'
 import { fieldId, fieldValue, findActionTool, parseField, type ConfigField } from './configuration'
-import { addDraftTrigger, removeDraftTrigger, scheduleOf, triggersOf, triggerTypes, updateDraftTrigger, type WorkflowTrigger } from './triggers'
+import { addDraftTrigger, managedTriggers, removeDraftTrigger, scheduleOf, triggersOf, triggerTypes, updateDraftTrigger, type WorkflowTrigger } from './triggers'
+import { containsDesktopTool, desktopOnly } from './availability'
+import { assistantVisible, registerWorkflowAssistant } from '@/services/unifiedAssistant'
 
-const props = defineProps<{ workflow?: Record<string, any> | null }>()
+const props = defineProps<{ workflow?: Record<string, any> | null; unified?: boolean; initialPrompt?: string; autoSave?: boolean }>()
 const emit = defineEmits<{ close: []; saved: [workflow: Draft] }>()
 type ToolActivity = { id: string; tool: string; status: 'running' | 'completed' | 'failed' | 'stopped'; error?: string }
-type ChatMessage = { role: string; text: string; tools?: ToolActivity[] }
+type ChatMessage = { role: string; text: string; tools?: ToolActivity[]; created_at_ms?: number }
 const { t, te } = useI18n()
 const draft = ref<Draft>(normalizeDraft(props.workflow || {}))
 const initial = ref(JSON.stringify(draft.value))
@@ -290,6 +300,7 @@ const tools = ref<any[]>([])
 const agentReady = ref(false)
 const paletteTab = ref('tools')
 const paletteOpen = ref(false)
+const directoriesOpen = ref(false)
 const collapsedCategories = ref(new Set<string>())
 const appearanceOpen = ref(false)
 const aiOpen = ref(false)
@@ -367,6 +378,7 @@ let runController: AbortController | null = null
 let clockTimer: ReturnType<typeof setInterval> | undefined
 let disposed = false
 let stopAssistantDrag = () => {}
+let unregisterAssistant: (() => void) | undefined
 
 const selectedObject = computed<any>(() => selectedKind.value === 'node'
   ? graphOf(draft.value).nodes.find(node => node.id === selectedId.value)
@@ -391,6 +403,8 @@ const appearanceName = computed(() => selectedObject.value?.title ?? draft.value
 const appearanceTitle = computed(() => t(`workflowCanvas.${triggerSelected.value ? 'triggers' : selectedKind.value === 'node' ? 'nodeAppearance'
   : selectedKind.value === 'edge' ? 'edgeAppearance' : selectedKind.value === 'group' ? 'groupAppearance' : 'workflowAppearance'}`))
 const toolSource = (item: any) => item.source || (/^(mail:|platform:)/.test(item.plugin_id || '') ? 'platform' : 'builtin')
+const desktopUnavailable = (item: any) => !isTauri() && desktopOnly(item)
+const requireDesktop = () => showMessage(t('workflowCanvas.desktopRequired'), 'info')
 const paletteItems = computed(() => (paletteTab.value === 'triggers' ? triggerPalette.value : tools.value.filter(item =>
   item.workflow_visible !== false && toolSource(item) === (paletteTab.value === 'platformCapabilities' ? 'platform' : 'builtin')))
   .filter(item => item.title.toLowerCase().includes(search.value.toLowerCase())))
@@ -647,7 +661,9 @@ const onCanvasKeydown = (event: KeyboardEvent) => {
   event.preventDefault(); removeSelection()
 }
 const insertItem = async (item: any, position?: { x: number; y: number }) => {
-  if (locked.value || !checkConfiguration()) return
+  if (locked.value) return
+  if (desktopUnavailable(item)) { requireDesktop(); return }
+  if (!checkConfiguration()) return
   if (item.trigger_type) { addTrigger(item.trigger_type); return }
   mutating.value = true
   try {
@@ -679,6 +695,7 @@ const insertItem = async (item: any, position?: { x: number; y: number }) => {
   } catch (error) { reportError(error) } finally { mutating.value = false }
 }
 const dragItem = (event: DragEvent, item: any) => {
+  if (locked.value || desktopUnavailable(item)) { event.preventDefault(); return }
   event.dataTransfer?.setData('application/x-workflow-tool', JSON.stringify(item))
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
 }
@@ -775,7 +792,9 @@ const followRun = (execution: number) => {
   }).finally(() => { if (runController === connection) runController = null })
 }
 const run = async () => {
-  if (locked.value || !checkConfiguration()) return
+  if (locked.value) return
+  if (!isTauri() && containsDesktopTool(draft.value.steps, tools.value)) { requireDesktop(); return }
+  if (!checkConfiguration()) return
   if ((!draft.value.workflow_id || dirty.value) && !await save()) return
   mutating.value = true
   try {
@@ -801,10 +820,13 @@ const stopRun = async () => {
 }
 const sendMessage = async () => {
   const message = prompt.value.trim()
-  if (!message || locked.value || !agentReady.value || !checkConfiguration()) return
+  if (!message || locked.value) return
+  if (!agentReady.value) { errors.value = [t('workflowCanvas.agentUnavailable')]; return }
+  if (!checkConfiguration()) return
   const before = JSON.stringify(draft.value)
   const history = messages.value.slice(-20).map(({ role, text }) => ({ role, text }))
-  messages.value.push({ role: 'user', text: message }, { role: 'assistant', text: '' })
+  messages.value.push({ role: 'user', text: message, created_at_ms: Date.now() },
+    { role: 'assistant', text: '', created_at_ms: Date.now() + 1 })
   const reply = messages.value[messages.value.length - 1]
   prompt.value = ''; busy.value = true; errors.value = []
   controller = new AbortController()
@@ -850,6 +872,13 @@ const sendMessage = async () => {
         arrange(draft.value)
         await nextTick(); graphRef.value?.readable?.()
       }
+    }
+    if (props.autoSave && changed && !failed && !stopped && draft.value.steps.length) {
+      if (triggersOf(draft.value).length) {
+        const previous = new Map(triggersOf(JSON.parse(before)).map(item => [item.id, item.is_enabled]))
+        for (const trigger of managedTriggers(draft.value).items) trigger.is_enabled = previous.get(trigger.id) ?? false
+      }
+      await save()
     }
   }
 }
@@ -910,8 +939,21 @@ onMounted(async () => {
       tools.value = response.data.tools; agentReady.value = response.data.agent_ready
     }
   } catch (error) { reportError(error) }
+  if (props.unified && !disposed) {
+    unregisterAssistant = registerWorkflowAssistant({
+      name: computed(() => draft.value.name), messages, busy: locked, ready: agentReady, errors,
+      submit: async (message: string) => { prompt.value = message; await sendMessage() },
+      stop: () => controller?.abort(),
+    })
+    if (props.initialPrompt) {
+      assistantVisible.value = true
+      prompt.value = props.initialPrompt
+      await sendMessage()
+    }
+  }
 })
 onBeforeUnmount(() => {
+  unregisterAssistant?.()
   clearInterval(clockTimer)
   disposed = true; controller?.abort(); runController?.abort(); stopAssistantDrag()
   window.removeEventListener('resize', onResize)

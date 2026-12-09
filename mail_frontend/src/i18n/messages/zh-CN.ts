@@ -1,4 +1,24 @@
 const zhCN = {
+  unifiedAssistant: {
+      "title": "肥猫猫",
+      "open": "打开肥猫猫",
+      "minimize": "收起助手",
+      "greeting": "我在，今天想做点什么？",
+      "human": "人工客服",
+      "transfer": "转人工",
+      "backToAi": "返回 AI",
+      "me": "我",
+      "activities": "处理进度",
+      "message": "发消息",
+      "send": "发送",
+      "working": "处理中…",
+      "failed": "处理失败，请重试",
+      "login": "登录",
+      "openWorkflow": "打开流程",
+      "image": "发送图片",
+      "read": "已读",
+      "unread": "未读"
+  },
   dnsDiagnosis: {
     "addRecord": "添加 {type} 记录",
     "changeHost": "主机记录改为",
@@ -2069,6 +2089,12 @@ const zhCN = {
     deleteSuccess: '工作流已删除',
   },
   workflowCanvas: {
+    localDirectories: '保存文件夹',
+    chooseDirectory: '选择文件夹',
+    removeDirectory: '移除文件夹',
+    noDirectories: '暂无文件夹',
+    directoryOffline: '文件夹未连接',
+    desktopRequired: '需要在桌面端使用',
     "export": "导出",
     "triggers": "触发器",
     "category_triggers": "触发方式",

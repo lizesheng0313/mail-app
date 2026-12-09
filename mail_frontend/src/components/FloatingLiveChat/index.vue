@@ -980,6 +980,22 @@ const toggleVisible = async () => {
 
 defineExpose({ open: () => visible.value ? undefined : toggleVisible() })
 
+watch(() => router.currentRoute?.value?.query, async query => {
+  if (!isAdmin.value || !query) return
+  const userId = Number(query.support_user || 0)
+  const guestId = Number(query.support_guest || 0)
+  if (!(Number.isSafeInteger(userId) && userId > 0) && !(Number.isSafeInteger(guestId) && guestId > 0)) return
+  if (!visible.value) await toggleVisible()
+  else await loadConversations()
+  const target = conversationItems.value.find(item => guestId
+    ? item.is_guest && item.guest_id === guestId
+    : !item.is_guest && item.user.id === userId)
+  if (target) await selectConversation(target)
+  const remaining = { ...query }
+  delete remaining.support_user; delete remaining.support_guest
+  await router.replace?.({ query: remaining })
+}, { immediate: true })
+
 const backToConversationList = () => {
   if (!isAdmin.value) return
   mobileShowConversation.value = false

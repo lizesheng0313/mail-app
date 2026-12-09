@@ -1,8 +1,8 @@
 <template>
   <div id="app">
     <RouterView />
-    <FloatingLiveChat v-if="userStore.isAuthenticated" />
-    <GuestLiveChat v-else />
+    <FloatingLiveChat v-if="userStore.isAuthenticated && userStore.user?.is_admin" v-show="!workflowAssistant" />
+    <UnifiedAssistant v-if="!userStore.user?.is_admin || workflowAssistant" />
     <SystemMaintenance ref="maintenanceRef" />
     <AppUpdater ref="updaterRef" />
   </div>
@@ -23,8 +23,9 @@ import { stopDesktopMailboxCache } from '@/services/desktopMailboxCache'
 import { desktopExternalMailSync } from '@/services/desktopExternalMailSync'
 import { setRealtimeIdentity, stopRealtime } from '@/services/realtimeClient'
 import { dispatchMailboxChange } from '@/services/mailboxChanges'
+import { workflowAssistant } from '@/services/unifiedAssistant'
 
-const GuestLiveChat = defineAsyncComponent(() => import('@/components/FloatingLiveChat/GuestLiveChat.vue'))
+const UnifiedAssistant = defineAsyncComponent(() => import('@/components/UnifiedAssistant/index.vue'))
 const FloatingLiveChat = defineAsyncComponent(() => import('@/components/FloatingLiveChat/index.vue'))
 
 const router = useRouter()

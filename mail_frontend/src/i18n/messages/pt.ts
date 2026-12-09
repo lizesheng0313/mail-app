@@ -1,6 +1,32 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
+  unifiedAssistant: {
+      "title": "Feimaomao",
+      "open": "Abrir Feimaomao",
+      "minimize": "Minimizar",
+      "greeting": "Olá, o que deseja fazer?",
+      "human": "Atendente",
+      "transfer": "Falar com uma pessoa",
+      "backToAi": "Voltar à IA",
+      "me": "Eu",
+      "activities": "Atividade",
+      "message": "Mensagem",
+      "send": "Enviar",
+      "working": "Processando…",
+      "failed": "Falha. Tente novamente.",
+      "login": "Entrar",
+      "openWorkflow": "Abrir fluxo",
+      "image": "Enviar imagem",
+      "read": "Lida",
+      "unread": "Não lida"
+  },
   workflowCanvas: {
+    localDirectories: 'Pastas de salvamento',
+    chooseDirectory: 'Escolher pasta',
+    removeDirectory: 'Remover pasta',
+    noDirectories: 'Nenhuma pasta',
+    directoryOffline: 'Pasta desconectada',
+    desktopRequired: 'Use o aplicativo de desktop',
     "export": "Exportar",
     "triggers": "Gatilhos",
     "category_triggers": "Tipos de gatilho",

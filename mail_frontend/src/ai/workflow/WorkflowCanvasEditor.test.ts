@@ -6,16 +6,18 @@ import WorkflowNodeConfig from './WorkflowNodeConfig.vue'
 import WorkflowTriggers from './WorkflowTriggers.vue'
 import WorkflowRunLog from './WorkflowRunLog.vue'
 import { findInsertionPosition, normalizeDraft, savePayload } from './model'
+import { workflowAssistant } from '@/services/unifiedAssistant'
 
 const mocks = vi.hoisted(() => ({
   catalog: vi.fn(), apply: vi.fn(), validate: vi.fn(), preview: vi.fn(), versions: vi.fn(), version: vi.fn(),
   createWorkflow: vi.fn(), updateWorkflow: vi.fn(), getWorkflow: vi.fn(), executeWorkflow: vi.fn(), exportWorkflow: vi.fn(), streamChat: vi.fn(), streamRun: vi.fn(),
-  message: vi.fn(), get: vi.fn(), post: vi.fn()
+  message: vi.fn(), get: vi.fn(), post: vi.fn(), desktop: vi.fn()
 }))
 vi.mock('./api', () => ({ authoringApi: mocks, streamChat: mocks.streamChat, streamRun: mocks.streamRun }))
 vi.mock('@/api/workflow', () => ({ workflowApi: mocks }))
 vi.mock('@/utils/message', () => ({ showMessage: mocks.message }))
 vi.mock('@/services/api', () => ({ default: { get: mocks.get, post: mocks.post } }))
+vi.mock('@/services/clientPlatform', () => ({ isTauri: mocks.desktop }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: { value: 'zh-CN' } }) }))
 
 const legacy = {
@@ -34,6 +36,7 @@ const legacy = {
 const button = (wrapper: any, label: string) => wrapper.findAll('button').find((item: any) => item.text() === label)!
 beforeEach(() => {
   vi.resetAllMocks()
+  mocks.desktop.mockReturnValue(false)
   mocks.catalog.mockResolvedValue({ code: 0, data: {
     tools: [{ name: 'extract', title: '邮件提取', plugin_id: 'email_content_extractor', action: 'extract_urls_from_email' }],
     skills: [], agent_ready: true
@@ -45,6 +48,43 @@ beforeEach(() => {
 })
 
 describe('canvas workflow migration', () => {
+  it('reports an unavailable model through the shared assistant without saving an empty workflow', async () => {
+    mocks.catalog.mockResolvedValue({ code: 0, data: { tools: [], skills: [], agent_ready: false } })
+    const wrapper = shallowMount(Editor, { props: { unified: true, autoSave: true, initialPrompt: '收到邮件就归档' } })
+    await flushPromises()
+    expect(workflowAssistant.value?.errors.value).toEqual(['workflowCanvas.agentUnavailable'])
+    expect(mocks.streamChat).not.toHaveBeenCalled()
+    expect(mocks.createWorkflow).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('shares one assistant with the global panel and automatically saves an AI-generated flow with triggers paused', async () => {
+    const generated = normalizeDraft({ name: '广告提醒', steps: [legacy.steps[0]] })
+    generated.settings.workflow_canvas.execution = 'graph'
+    generated.settings.workflow_triggers = { managed: true, dirty: true, items: [{
+      id: 'new_trigger', name: '广告邮件', trigger_type: 'email', is_enabled: true,
+      trigger_config: { match_type: 'subject_contains', match_content: '广告' },
+    }] }
+    mocks.streamChat.mockImplementation(async (_draft, _message, _history, _signal, event) => {
+      event({ type: 'draft', draft: generated })
+      event({ type: 'text', text: '已生成流程。' })
+    })
+    mocks.createWorkflow.mockResolvedValue({ code: 0, data: { workflow_id: 'created' } })
+    mocks.getWorkflow.mockResolvedValue({ code: 0, data: { ...generated, workflow_id: 'created', updated_at: 1 } })
+    const wrapper = shallowMount(Editor, { props: { unified: true, autoSave: true, initialPrompt: '收到广告邮件就提醒我' } })
+    await flushPromises()
+    expect(wrapper.find('.assistant-launcher').exists()).toBe(false)
+    expect(wrapper.find('.assistant-panel').exists()).toBe(false)
+    expect(workflowAssistant.value?.name.value).toBe('广告提醒')
+    expect(mocks.streamChat.mock.calls[0][1]).toBe('收到广告邮件就提醒我')
+    expect(mocks.createWorkflow).toHaveBeenCalledTimes(1)
+    expect(mocks.createWorkflow.mock.calls[0][0].settings.workflow_triggers.items[0].is_enabled).toBe(false)
+    expect(mocks.executeWorkflow).not.toHaveBeenCalled()
+    expect(wrapper.emitted('saved')?.[0][0]).toMatchObject({ workflow_id: 'created' })
+    wrapper.unmount()
+    expect(workflowAssistant.value).toBeNull()
+  })
+
   it('starts a new blank canvas without prewired terminals and preserves existing inventory-only flows', () => {
     expect(normalizeDraft().settings.workflow_canvas.edges).toEqual([])
     expect(normalizeDraft({ workflow_id: 'inventory', inventory_enabled: true }).settings.workflow_canvas.edges)
@@ -389,6 +429,91 @@ describe('canvas workflow migration', () => {
     expect(wrapper.find('[data-category="browser"]').exists()).toBe(authorized)
     expect(wrapper.getComponent(WorkflowGraph).props('draft').steps).toEqual(legacy.steps)
     expect(wrapper.findAll('.palette-tile').some(item => item.text().includes('打开网页'))).toBe(authorized)
+    wrapper.unmount()
+  })
+
+  it('keeps local saving gray and clickable on the web and rejects both drag and drop', async () => {
+    const local = { name: 'local-save', title: '保存到本地硬盘', plugin_id: 'platform:local-save',
+      action: 'local-save', source: 'builtin', category: 'file', desktop_only: true }
+    mocks.catalog.mockResolvedValue({ code: 0, data: { tools: [local], skills: [], agent_ready: true } })
+    const wrapper = shallowMount(Editor, { props: { workflow: legacy } })
+    await flushPromises()
+    const tile = wrapper.get('.palette-tile')
+    expect(tile.text()).toBe('保存到本地硬盘')
+    expect(tile.attributes('aria-disabled')).toBe('true')
+    expect(tile.attributes('disabled')).toBeUndefined()
+    expect(tile.attributes('draggable')).toBe('false')
+    expect(tile.classes()).toContain('palette-tile-unavailable')
+    expect(tile.classes()).toContain('opacity-50')
+    await tile.trigger('click')
+    tile.element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+    expect(mocks.message).toHaveBeenCalledTimes(2)
+    expect(mocks.message).toHaveBeenLastCalledWith('workflowCanvas.desktopRequired', 'info')
+    const transfer = { setData: vi.fn(), getData: () => JSON.stringify({ name: local.name }) }
+    const drag = new Event('dragstart', { bubbles: true, cancelable: true })
+    Object.defineProperty(drag, 'dataTransfer', { value: transfer })
+    tile.element.dispatchEvent(drag)
+    expect(drag.defaultPrevented).toBe(true)
+    expect(transfer.setData).not.toHaveBeenCalled()
+    await wrapper.get('main').trigger('drop', { dataTransfer: transfer })
+    expect(mocks.apply).not.toHaveBeenCalled()
+    expect(wrapper.getComponent(WorkflowGraph).props('draft').steps).toEqual(legacy.steps)
+    wrapper.unmount()
+  })
+
+  it('allows local saving on desktop and leaves ordinary file exports available on the web', async () => {
+    const local = { name: 'local-save', title: '保存到本地硬盘', plugin_id: 'platform:local-save',
+      action: 'local-save', source: 'builtin', category: 'file', desktop_only: true }
+    const exportFile = { name: 'export-file', title: '导出文件', plugin_id: 'platform:export-file',
+      action: 'export-file', source: 'builtin', category: 'file' }
+    mocks.catalog.mockResolvedValue({ code: 0, data: { tools: [local, exportFile], skills: [], agent_ready: true } })
+    mocks.apply.mockResolvedValue({ code: 0, data: normalizeDraft(legacy) })
+    const web = shallowMount(Editor, { props: { workflow: legacy } })
+    await flushPromises()
+    const exportTile = web.findAll('.palette-tile').find(item => item.text() === '导出文件')!
+    expect(exportTile.attributes('aria-disabled')).toBe('false')
+    await exportTile.trigger('click')
+    await flushPromises()
+    expect(mocks.apply).toHaveBeenCalledTimes(1)
+    web.unmount()
+    mocks.apply.mockClear()
+    mocks.desktop.mockReturnValue(true)
+    const desktop = shallowMount(Editor, { props: { workflow: legacy } })
+    await flushPromises()
+    const tile = desktop.findAll('.palette-tile').find(item => item.text() === local.title)!
+    expect(tile.attributes('aria-disabled')).toBe('false')
+    expect(tile.attributes('draggable')).toBe('true')
+    expect(tile.classes()).not.toContain('palette-tile-unavailable')
+    const transfer = { setData: vi.fn(), effectAllowed: '' }
+    await tile.trigger('dragstart', { dataTransfer: transfer })
+    expect(transfer.setData).toHaveBeenCalledWith('application/x-workflow-tool', JSON.stringify(local))
+    await tile.trigger('click')
+    await flushPromises()
+    expect(mocks.apply).toHaveBeenCalledTimes(1)
+    expect(mocks.message).not.toHaveBeenCalledWith('workflowCanvas.desktopRequired', 'info')
+    desktop.unmount()
+  })
+
+  it.each([false, true])('checks the client before manually running an existing local-save workflow: desktop=%s', async desktop => {
+    const action = 'platform_save_local_files_post_0123456789'
+    const tool = { name: action, title: '保存到本地硬盘', plugin_id: 'platform:' + action, action,
+      source: 'builtin', category: 'file', _meta: { desktop_only: true, path: '/open/v1/files/save-local' } }
+    const stored = { ...legacy, steps: [{ step_id: 'save', name: tool.title, plugin_id: tool.plugin_id,
+      action, parameters: { body: { directory_id: 'a'.repeat(32), file_ids: [`file_${'b'.repeat(32)}`] } } }] }
+    mocks.desktop.mockReturnValue(desktop)
+    mocks.catalog.mockResolvedValue({ code: 0, data: { tools: [tool], skills: [], agent_ready: true } })
+    mocks.executeWorkflow.mockResolvedValue({ code: 0, data: { status: 'completed' } })
+    const wrapper = shallowMount(Editor, { props: { workflow: stored } })
+    await flushPromises()
+    expect(wrapper.getComponent(WorkflowGraph).props('draft').steps).toEqual(stored.steps)
+    await button(wrapper, 'workflowCanvas.run').trigger('click')
+    await flushPromises()
+    if (desktop) expect(mocks.executeWorkflow).toHaveBeenCalledWith('existing', {})
+    else {
+      expect(mocks.message).toHaveBeenCalledWith('workflowCanvas.desktopRequired', 'info')
+      expect(mocks.executeWorkflow).not.toHaveBeenCalled()
+      expect(mocks.updateWorkflow).not.toHaveBeenCalled()
+    }
     wrapper.unmount()
   })
 

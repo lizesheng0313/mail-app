@@ -6,7 +6,13 @@
         <label :for="inputId(field)" class="mb-1.5 block text-xs text-gray-600">
           {{ label(field) }}<span v-if="field.required" class="ml-1 text-red-500">*</span>
         </label>
-        <select v-if="kind(field) === 'select'" :id="inputId(field)" :value="text(field)" :disabled="disabled" class="config-input"
+        <select v-if="field.key === 'directory_id'" :id="inputId(field)" :value="text(field)" :disabled="disabled" class="config-input"
+                @focus="loadDirectories(); emit('begin')" @blur="emit('end')" @change="edit(field, ($event.target as HTMLSelectElement).value)">
+          <option value="">{{ t('workflowCanvas.chooseDirectory') }}</option>
+          <option v-if="text(field) && !directories.some(item => item.id === text(field))" :value="text(field)">{{ t('workflowCanvas.directoryOffline') }}</option>
+          <option v-for="directory in directories" :key="directory.id" :value="directory.id">{{ directory.name }}</option>
+        </select>
+        <select v-else-if="kind(field) === 'select'" :id="inputId(field)" :value="text(field)" :disabled="disabled" class="config-input"
                 :aria-invalid="!!errors[fieldId(field)]" @focus="emit('begin')" @blur="emit('end')"
                 @change="edit(field, ($event.target as HTMLSelectElement).value)">
           <option value="" />
@@ -46,8 +52,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import api from '@/services/api'
+import { openPlatformRoot } from '@/services/desktopWorkflowFiles'
 import { fieldId, fieldKind, fieldValue, formatField, hasExpression, parameterFields, runtimeFields, type ConfigField } from './configuration'
 const props = defineProps<{
   step: Record<string, any>; tool?: any; disabled?: boolean; edits: Record<string, string>; errors: Record<string, string>
@@ -55,6 +63,15 @@ const props = defineProps<{
 const emit = defineEmits<{ edit: [field: ConfigField, raw: string]; begin: []; end: [] }>()
 const { t, te } = useI18n()
 const fields = computed(() => parameterFields(props.step, props.tool))
+const directories = ref<{ id: string; name: string }[]>([])
+async function loadDirectories() {
+  if (!fields.value.some(field => field.key === 'directory_id')) return
+  try {
+    const result: any = await api.get(`${openPlatformRoot()}/open/v1/files/local-directories`, { suppressErrorMessage: true } as any)
+    if (result.code === 0) directories.value = result.data?.items || []
+  } catch { directories.value = [] }
+}
+onMounted(loadDirectories)
 const text = (field: ConfigField) => props.edits[fieldId(field)] ?? formatField(fieldValue(props.step, field), field.schema)
 const kind = (field: ConfigField) => fieldKind(field, text(field))
 const inputId = (field: ConfigField) => `node-${props.step.step_id}-${fieldId(field)}`

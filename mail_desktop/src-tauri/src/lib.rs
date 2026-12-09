@@ -5,6 +5,7 @@ mod desktop_sync_store;
 mod local_api_server;
 mod mail;
 mod oauth_callback_server;
+mod workflow_files;
 
 use commands::{add_external_mailbox, check_for_update, download_and_install_update, download_attachment, fetch_emails, get_attachment_path, is_tauri, open_external_url, open_local_attachment, recover_and_fetch_external_mailbox, recover_external_mailbox_session, refresh_oauth2_token_locally, send_smtp_email};
 use local_api_server::start_local_api_server;
@@ -53,6 +54,10 @@ pub fn run() {
             download_attachment,
             open_external_url,
             send_smtp_email,
+            workflow_files::workflow_directories,
+            workflow_files::add_workflow_directory,
+            workflow_files::remove_workflow_directory,
+            workflow_files::save_workflow_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

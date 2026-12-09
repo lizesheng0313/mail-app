@@ -1,6 +1,32 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
+  unifiedAssistant: {
+      "title": "Feimaomao",
+      "open": "Feimaomao 열기",
+      "minimize": "최소화",
+      "greeting": "오늘은 무엇을 도와드릴까요?",
+      "human": "상담원",
+      "transfer": "상담원 연결",
+      "backToAi": "AI로 돌아가기",
+      "me": "나",
+      "activities": "처리 상태",
+      "message": "메시지",
+      "send": "보내기",
+      "working": "처리 중…",
+      "failed": "실패했습니다. 다시 시도해 주세요.",
+      "login": "로그인",
+      "openWorkflow": "워크플로 열기",
+      "image": "이미지 보내기",
+      "read": "읽음",
+      "unread": "읽지 않음"
+  },
   workflowCanvas: {
+    localDirectories: '저장 폴더',
+    chooseDirectory: '폴더 선택',
+    removeDirectory: '폴더 제거',
+    noDirectories: '폴더 없음',
+    directoryOffline: '폴더 연결 안 됨',
+    desktopRequired: '데스크톱 앱에서 사용해 주세요',
     "export": "내보내기",
     "triggers": "트리거",
     "category_triggers": "트리거 유형",

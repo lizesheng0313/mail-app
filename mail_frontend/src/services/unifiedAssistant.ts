@@ -1,0 +1,18 @@
+import { ref, shallowRef, type Ref } from 'vue'
+
+export type AssistantActivity = {
+  id: string; tool: string; status: 'running' | 'completed' | 'failed' | 'stopped'; error?: string
+}
+export type AuthoringMessage = { role: string; text: string; tools?: AssistantActivity[]; created_at_ms?: number }
+export type WorkflowAssistantContext = {
+  name: Ref<string>; messages: Ref<AuthoringMessage[]>; busy: Ref<boolean>; ready: Ref<boolean>
+  errors: Ref<string[]>; submit: (message: string) => Promise<void>; stop: () => void
+}
+
+export const assistantVisible = ref(false)
+export const workflowAssistant = shallowRef<WorkflowAssistantContext | null>(null)
+
+export function registerWorkflowAssistant(context: WorkflowAssistantContext) {
+  workflowAssistant.value = context
+  return () => { if (workflowAssistant.value === context) workflowAssistant.value = null }
+}

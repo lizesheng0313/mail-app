@@ -1,6 +1,32 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
+  unifiedAssistant: {
+      "title": "Feimaomao",
+      "open": "Abrir Feimaomao",
+      "minimize": "Minimizar",
+      "greeting": "Hola, ¿qué quieres hacer?",
+      "human": "Agente",
+      "transfer": "Hablar con una persona",
+      "backToAi": "Volver a la IA",
+      "me": "Yo",
+      "activities": "Actividad",
+      "message": "Mensaje",
+      "send": "Enviar",
+      "working": "Procesando…",
+      "failed": "Error. Inténtalo de nuevo.",
+      "login": "Iniciar sesión",
+      "openWorkflow": "Abrir flujo",
+      "image": "Enviar imagen",
+      "read": "Leído",
+      "unread": "No leído"
+  },
   workflowCanvas: {
+    localDirectories: 'Carpetas de guardado',
+    chooseDirectory: 'Elegir carpeta',
+    removeDirectory: 'Quitar carpeta',
+    noDirectories: 'Sin carpetas',
+    directoryOffline: 'Carpeta sin conexión',
+    desktopRequired: 'Usa la aplicación de escritorio',
     "export": "Exportar",
     "triggers": "Desencadenantes",
     "category_triggers": "Tipos de activador",

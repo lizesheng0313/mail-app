@@ -128,6 +128,13 @@ function connect() {
     syncRetry = undefined
     needsSnapshot = true
     void sync()
+    if (identity.userId && getClientPlatform() === 'desktop') {
+      const userId = identity.userId
+      void import('./desktopWorkflowFiles').then(module => {
+        if (socket === current) return module.bindDesktopFiles(current, userId,
+          () => socket === current && identity.userId === userId && current.connected)
+      }).catch(() => { /* A save request reports unavailable directories explicitly. */ })
+    }
     for (const listener of rawListeners.get('connect') || []) listener()
   })
   current.on('disconnect', (reason: string) => {

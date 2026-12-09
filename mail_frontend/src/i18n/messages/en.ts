@@ -1,4 +1,24 @@
 const en = {
+  unifiedAssistant: {
+      "title": "Feimaomao",
+      "open": "Open Feimaomao",
+      "minimize": "Minimize assistant",
+      "greeting": "Hi, what would you like to do?",
+      "human": "Support agent",
+      "transfer": "Talk to a person",
+      "backToAi": "Back to AI",
+      "me": "Me",
+      "activities": "Activity",
+      "message": "Message",
+      "send": "Send",
+      "working": "Working…",
+      "failed": "Something went wrong. Try again.",
+      "login": "Log in",
+      "openWorkflow": "Open workflow",
+      "image": "Send image",
+      "read": "Read",
+      "unread": "Unread"
+  },
   dnsDiagnosis: {
     "addRecord": "Add {type} record",
     "changeHost": "Change host to",
@@ -2124,6 +2144,12 @@ const en = {
     deleteSuccess: 'Workflow deleted',
   },
   workflowCanvas: {
+    localDirectories: 'Save folders',
+    chooseDirectory: 'Choose folder',
+    removeDirectory: 'Remove folder',
+    noDirectories: 'No folders',
+    directoryOffline: 'Folder offline',
+    desktopRequired: 'Please use the desktop app',
     "export": "Export",
     "triggers": "Triggers",
     "category_triggers": "Trigger types",

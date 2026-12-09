@@ -1,5 +1,5 @@
 <template>
-  <WorkflowCanvasEditor :workflow="workflow" @close="$emit('close')" @saved="value => $emit('created', value)" />
+  <WorkflowCanvasEditor :workflow="workflow" unified @close="$emit('close')" @saved="value => $emit('created', value)" />
 </template>
 
 <script setup>
