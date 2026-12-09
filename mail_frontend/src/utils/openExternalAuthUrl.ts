@@ -1,7 +1,13 @@
 import { isTauri } from '@/services/api'
+import { isAndroidApp } from '@/services/clientPlatform'
+import { invokeMobile } from '@/services/mobileBridge'
 
 export const openExternalAuthUrl = async (url: string) => {
   if (!url) return
+  if (isAndroidApp()) {
+    await invokeMobile('open_external_url', { url })
+    return
+  }
 
   if (isTauri()) {
     try {

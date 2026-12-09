@@ -7,6 +7,10 @@ import { isTauri } from '@/services/api'
 import { setupSeo } from '@/seo'
 import { i18n } from '@/i18n'
 import { useLocaleStore } from '@/stores/locale'
+import { isAndroidApp } from '@/services/clientPlatform'
+import { openMobileSession } from '@/services/mobileSession'
+import { useUserStore } from '@/stores/user'
+import { installMobileDownloads } from '@/services/mobileDownloads'
 
 // 桌面端添加标识 class
 if (isTauri()) {
@@ -19,6 +23,17 @@ async function bootstrap() {
 
   app.use(pinia)
   app.use(i18n)
+
+  if (isAndroidApp()) {
+    document.body.classList.add('is-android-app')
+    installMobileDownloads()
+    const session = await openMobileSession()
+    const user = useUserStore(pinia)
+    if (session) {
+      user.isAuthenticated = true
+      user.user = session.user
+    }
+  }
 
   const localeStore = useLocaleStore(pinia)
   try {
@@ -33,4 +48,27 @@ async function bootstrap() {
   app.mount('#app')
 }
 
-void bootstrap()
+void bootstrap().catch(() => {
+  const root = document.getElementById('app')
+  if (!root) return
+  const status = document.createElement('p')
+  status.textContent = '手机端连接失败'
+  const retry = document.createElement('button')
+  retry.textContent = '重试'
+  retry.onclick = () => window.location.reload()
+  root.replaceChildren(status, retry)
+  if (isAndroidApp() && localStorage.getItem('app_has_bound') === 'true') {
+    const guest = document.createElement('button')
+    guest.textContent = '访客空间'
+    guest.onclick = async () => {
+      guest.disabled = true
+      try {
+        await openMobileSession('guest')
+        window.location.assign('/')
+      } catch {
+        guest.disabled = false
+      }
+    }
+    root.append(guest)
+  }
+})

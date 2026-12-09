@@ -136,6 +136,8 @@
 import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isTauri } from '@/services/api'
+import { hasNativeMail, nativeMailInvoke, buildNativeSmtpAccountMap } from '@/services/nativeMail'
+import { isAndroidApp } from '@/services/clientPlatform'
 import BaseModal from '@/components/BaseModal/index.vue'
 import mailboxProxyApi from '@/api/mailboxProxy'
 import smtpAccountsAPI from '@/api/smtpAccounts'
@@ -144,16 +146,11 @@ import { showMessage } from '@/utils/message'
 import { buildDesktopSendableSmtpAccountMap } from '@/utils/smtpCapability'
 
 async function getTauriInvoke() {
-  if (!isTauri()) return null
-  try {
-    const { invoke } = await import('@tauri-apps/api/core')
-    return invoke
-  } catch {
-    return null
-  }
+  return nativeMailInvoke()
 }
 
 const previewRuntimeProxy = async (email) => {
+  if (isAndroidApp()) return null
   try {
     const response = await mailboxProxyApi.previewRuntimeProxy({ email })
     if (response.code !== 0) return null
@@ -193,7 +190,7 @@ const props = defineProps({
 const emit = defineEmits(['update:visible', 'sent'])
 const { t } = useI18n()
 
-const isDesktop = computed(() => isTauri())
+const isDesktop = computed(() => hasNativeMail())
 
 // 本地 visible 值，用于 v-model
 const localVisible = computed({
@@ -204,7 +201,7 @@ const localVisible = computed({
 const smtpAccounts = ref([])
 
 const activeSmtpAccountMap = computed(() => {
-  return buildDesktopSendableSmtpAccountMap(smtpAccounts.value)
+  return buildNativeSmtpAccountMap(smtpAccounts.value)
 })
 
 const availableMailboxes = computed(() => {
@@ -334,6 +331,9 @@ const handleSend = async () => {
 
     attemptedSender = { mailbox: selectedMailbox, smtp: smtpAccount }
     const sendResult = await tauriInvoke('send_smtp_email', {
+      smtpAccountId: smtpAccount.id,
+      authType: smtpAccount.auth_type,
+      smtpUsername: smtpAccount.smtp_username || selectedMailbox.email,
       fromEmail: selectedMailbox.email,
       password: smtpAccount.password || selectedMailbox.password || '',
       smtpHost: smtpAccount.smtp_host || '',

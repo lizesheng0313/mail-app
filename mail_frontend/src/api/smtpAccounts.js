@@ -3,6 +3,8 @@
  */
 
 import api from '@/services/api'
+import { isAndroidApp } from '@/services/clientPlatform'
+import { invokeMobile } from '@/services/mobileBridge'
 
 export const smtpAccountsAPI = {
     // 获取 SMTP 发件账号列表
@@ -18,8 +20,13 @@ export const smtpAccountsAPI = {
         api.post('/smtp-accounts/sent-emails', data),
 
     // 添加 SMTP 发件账号
-    addAccount: (accountData) =>
-        api.post('/smtp-accounts', accountData),
+    addAccount: async (accountData) => {
+        if (isAndroidApp() && !accountData.skip_verify) {
+            const verified = await invokeMobile('verify_smtp_account', accountData)
+            accountData = { ...accountData, ...verified, skip_verify: true }
+        }
+        return api.post('/smtp-accounts', accountData)
+    },
 
     // 删除 SMTP 发件账号
     deleteAccount: (accountId) =>

@@ -1,12 +1,14 @@
 import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+import { isAndroidApp } from '@/services/clientPlatform'
 
 const POSITION_KEY = 'unified_assistant_position'
 const GREETING_KEY = 'unified_assistant_greeted'
 const SIZE = 64
 
 export function useAssistantLauncher(visible: Ref<boolean>) {
+  const bottomInset = isAndroidApp() ? 64 : 0
   const position = ref<{ x: number; y: number } | null>(null)
-  const viewport = ref({ width: window.innerWidth, height: window.innerHeight })
+  const viewport = ref({ width: window.innerWidth, height: window.innerHeight - bottomInset })
   const greeting = ref(false)
   let moved = false
   let stopDrag = () => {}
@@ -14,11 +16,11 @@ export function useAssistantLauncher(visible: Ref<boolean>) {
   let dismissTimer: ReturnType<typeof setTimeout> | undefined
   const bounded = (x: number, y: number) => ({
     x: Math.max(12, Math.min(x, window.innerWidth - SIZE - 12)),
-    y: Math.max(12, Math.min(y, window.innerHeight - SIZE - 12)),
+    y: Math.max(12, Math.min(y, window.innerHeight - bottomInset - SIZE - 12)),
   })
   const style = computed(() => position.value
     ? { left: `${position.value.x}px`, top: `${position.value.y}px` }
-    : { right: '24px', bottom: '24px' })
+    : { right: '24px', bottom: `${24 + bottomInset}px` })
   function interact() {
     greeting.value = false
     clearTimeout(greetTimer); clearTimeout(dismissTimer)
@@ -59,7 +61,7 @@ export function useAssistantLauncher(visible: Ref<boolean>) {
     window.addEventListener('pointercancel', end)
   }
   const resize = () => {
-    viewport.value = { width: window.innerWidth, height: window.innerHeight }
+    viewport.value = { width: window.innerWidth, height: window.innerHeight - bottomInset }
     if (position.value) position.value = bounded(position.value.x, position.value.y)
   }
   const hideGreeting = () => { if (document.visibilityState === 'hidden') greeting.value = false }

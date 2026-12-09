@@ -137,6 +137,7 @@ import { ArrowsPointingOutIcon } from '@heroicons/vue/24/solid'
 import { useI18n } from 'vue-i18n'
 import { formatTimestamp } from '@/utils/timeUtils'
 import { isTauri } from '@/services/api'
+import { isAndroidApp } from '@/services/clientPlatform'
 import { batchLoginAPI } from '@/api/batchLogin'
 import { runDesktopOAuthMailboxAction } from '@/services/desktopOAuthMailbox'
 import { showMessage } from '@/utils/message'
@@ -200,7 +201,7 @@ const isExternalEmail = computed(() => {
 })
 
 const canDownloadExternalAttachment = computed(() => {
-  return isExternalEmail.value && isTauri()
+  return isExternalEmail.value && (isTauri() || isAndroidApp())
 })
 
 const canReplyWithMailbox = computed(() => {
@@ -335,6 +336,13 @@ const downloadAttachment = async (att: { id: number; filename: string }) => {
 }
 
 const handleAttachmentClick = async (att: { id: number; filename: string }) => {
+  if (isAndroidApp() && isExternalEmail.value && props.email?.message_id) {
+    try {
+      const { downloadMobileAttachment } = await import('@/services/mobileMailSync')
+      await downloadMobileAttachment(Number(props.email.mailbox_id), props.email.message_id, att.filename)
+    } catch (error: any) { showMessage(error?.message || '附件下载失败', 'error') }
+    return
+  }
   if (!isExternalEmail.value) {
     showMessage(t('emailDetail.tempAttachmentUnsupported'), 'warning')
     return

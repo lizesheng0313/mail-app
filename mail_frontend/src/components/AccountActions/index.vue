@@ -481,8 +481,14 @@ const formatTime = (timestamp: number) => {
 }
 
 // 处理退出登录
-const handleLogout = () => {
+const handleLogout = async () => {
   showUserMenu.value = false
+  const { isAndroidApp } = await import('@/services/clientPlatform')
+  if (isAndroidApp()) {
+    const { switchMobileAccount } = await import('@/services/mobileSession')
+    await switchMobileAccount('guest')
+    return
+  }
   userStore.logout()
   // 直接跳转到登录页
   window.location.href = '/login'

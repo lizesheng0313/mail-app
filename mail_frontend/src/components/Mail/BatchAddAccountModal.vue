@@ -204,7 +204,7 @@
                 <span class="ml-2">{{ t('batchAdd.enableSmtp') }}</span>
               </label>
 
-              <div class="flex items-center gap-3">
+              <div v-if="!isAndroidApp()" class="flex items-center gap-3">
                 <span class="text-sm font-medium text-slate-700">代理</span>
                 <div class="w-[220px]">
                   <CustomSelect
@@ -278,6 +278,8 @@ import batchLoginAPI from '@/api/batchLogin'
 import mailboxProxyApi from '@/api/mailboxProxy'
 import CustomSelect from '@/components/CustomSelect/index.vue'
 import { isTauri } from '@/services/api'
+import { isAndroidApp } from '@/services/clientPlatform'
+import { invokeMobile } from '@/services/mobileBridge'
 import { dispatchMailboxChange } from '@/services/mailboxChanges'
 import { resolveOAuthProviderByDomain } from '@/utils/externalMailboxRules'
 import { showMessage } from '@/utils/message'
@@ -701,6 +703,10 @@ const exportResults = async () => {
 // ===== OAuth 方法 =====
 
 async function openExternal(url: string): Promise<OpenExternalResult> {
+  if (isAndroidApp()) {
+    await invokeMobile('open_external_url', { url })
+    return { opened: true, popup: null }
+  }
   if (isTauri()) {
     try {
       const { open } = await import('@tauri-apps/plugin-shell')

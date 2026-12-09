@@ -1,4 +1,8 @@
-export type ClientPlatform = 'web' | 'desktop'
+export type ClientPlatform = 'web' | 'desktop' | 'android'
+
+export const isAndroidApp = () =>
+  typeof window !== 'undefined' && /FeiMaoMobile\//.test(navigator.userAgent) &&
+  typeof (window as any).FeiMaoMobile?.postMessage === 'function'
 
 export const isTauri = () => {
   const hasTauriGlobal = '__TAURI__' in window || '__TAURI_INTERNALS__' in window
@@ -8,4 +12,4 @@ export const isTauri = () => {
   return hasTauriGlobal || isTauriProtocol
 }
 
-export const getClientPlatform = (): ClientPlatform => (isTauri() ? 'desktop' : 'web')
+export const getClientPlatform = (): ClientPlatform => isAndroidApp() ? 'android' : isTauri() ? 'desktop' : 'web'

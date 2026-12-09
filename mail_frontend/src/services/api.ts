@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { showMessage } from '@/utils/message'
 import { getCurrentLocale, i18n } from '@/i18n'
-import { getClientPlatform, isTauri } from '@/services/clientPlatform'
+import { getClientPlatform, isTauri, isAndroidApp } from '@/services/clientPlatform'
 import { classifySessionError } from '@/services/sessionAuth'
 import { getBrowserInstanceId } from '@/services/sessionIdentity'
 import { applyMailboxMutationResponse } from './mailboxChanges'
@@ -73,7 +73,7 @@ export const handleSessionUnauthorized = (payload: any, tokenSnapshot: string) =
   localStorage.removeItem('user')
   localStorage.removeItem('isAuthenticated')
   showMessage(message, 'error')
-  setTimeout(() => { window.location.href = '/login' }, 500)
+  setTimeout(() => { window.location.href = isAndroidApp() ? '/' : '/login' }, 500)
   return message
 }
 

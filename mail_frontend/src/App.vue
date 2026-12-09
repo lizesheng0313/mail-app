@@ -1,6 +1,7 @@
 <template>
   <div id="app">
     <RouterView />
+    <MobileNavigation />
     <FloatingLiveChat v-if="userStore.isAuthenticated && userStore.user?.is_admin" v-show="!workflowAssistant" />
     <UnifiedAssistant v-if="!userStore.user?.is_admin || workflowAssistant" />
     <SystemMaintenance ref="maintenanceRef" />
@@ -24,6 +25,8 @@ import { desktopExternalMailSync } from '@/services/desktopExternalMailSync'
 import { setRealtimeIdentity, stopRealtime } from '@/services/realtimeClient'
 import { dispatchMailboxChange } from '@/services/mailboxChanges'
 import { workflowAssistant } from '@/services/unifiedAssistant'
+import { startMobileHeartbeat } from '@/services/mobileSession'
+import MobileNavigation from '@/components/MobileNavigation/index.vue'
 
 const UnifiedAssistant = defineAsyncComponent(() => import('@/components/UnifiedAssistant/index.vue'))
 const FloatingLiveChat = defineAsyncComponent(() => import('@/components/FloatingLiveChat/index.vue'))
@@ -35,6 +38,8 @@ const updaterRef = ref<InstanceType<typeof AppUpdater>>()
 let unlistenOAuthCallback: null | (() => void) = null
 let unlistenMailboxRecovery: null | (() => void) = null
 const desktopOAuthKeepAlive = useDesktopOAuthKeepAlive()
+const stopMobileHeartbeat = startMobileHeartbeat()
+onBeforeUnmount(stopMobileHeartbeat)
 
 // 启用页面访问统计
 usePageTracking()

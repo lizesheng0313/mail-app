@@ -1,5 +1,6 @@
 <template>
   <SidebarLayout
+    class="app-user-shell"
     :title="t('pageHeader.siteName')"
     :logo-icon="UserIcon"
     :hide-brand-icon="true"
@@ -138,7 +139,13 @@ const currentPageTitle = computed(() => {
   return titles[route.path] || t('pageHeader.siteName')
 })
 
-const logout = () => {
+const logout = async () => {
+  const { isAndroidApp } = await import('@/services/clientPlatform')
+  if (isAndroidApp()) {
+    const { switchMobileAccount } = await import('@/services/mobileSession')
+    await switchMobileAccount('guest')
+    return
+  }
   userStore.logout()
   router.push('/login')
 }

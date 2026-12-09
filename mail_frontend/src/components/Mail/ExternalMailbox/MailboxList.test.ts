@@ -2,6 +2,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ getAccounts: vi.fn(), refresh: null as any, unsubscribe: vi.fn() }))
+const platform = vi.hoisted(() => ({ android: false }))
+vi.mock('@/services/clientPlatform', () => ({ isAndroidApp: () => platform.android, isTauri: () => false, getClientPlatform: () => platform.android ? 'android' : 'web' }))
 vi.mock('vue-i18n', async (original) => ({
   ...await original<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string) => key })
@@ -23,9 +25,22 @@ const response = (id: number, email: string) => ({ code: 0, data: {
 const open = () => mount(ExternalMailboxList, {
   global: { stubs: { MailboxTags: true, Pagination: true, ConfirmDialog: true } }
 })
-afterEach(() => { vi.restoreAllMocks(); mocks.getAccounts.mockReset(); mocks.unsubscribe.mockReset() })
+afterEach(() => { platform.android = false; vi.restoreAllMocks(); mocks.getAccounts.mockReset(); mocks.unsubscribe.mockReset() })
 
 describe('external mailbox configuration delivery', () => {
+  it('lets the Android device collect accounts that do not support server collection', async () => {
+    platform.android = true
+    mocks.getAccounts.mockResolvedValue({ code: 0, data: { accounts: [
+      { id: 1, email: 'inbox@gmail.com', auth_type: 'oauth2', status: 'active', online_fetch_supported: false },
+      { id: 2, email: 'custom@example.test', protocol: 'imap', status: 'active', online_fetch_supported: false },
+      { id: 3, email: 'off@example.test', status: 'disabled', online_fetch_supported: false },
+    ], pagination: { total: 3 } } })
+    const wrapper = open()
+    try {
+      await (wrapper.vm as any).loadAccounts()
+      expect((wrapper.vm as any).getOnlineFetchSupportedIds()).toEqual([1, 2])
+    } finally { wrapper.unmount() }
+  })
   it('keeps history collection in the header menu and removes the duplicate per-mailbox collection action', async () => {
     mocks.getAccounts.mockResolvedValue(response(1, 'inbox@example.test'))
     const wrapper = open()

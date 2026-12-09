@@ -262,6 +262,8 @@ import smtpAccountsAPI from '@/api/smtpAccounts'
 import { assertSmtpSubmission } from '@/utils/smtpDelivery'
 import { showMessage } from '@/utils/message'
 import { isTauri } from '@/services/api'
+import { hasNativeMail, nativeMailInvoke, buildNativeSmtpAccountMap } from '@/services/nativeMail'
+import { isAndroidApp } from '@/services/clientPlatform'
 import { buildDesktopSendableSmtpAccountMap, normalizeSmtpEmail } from '@/utils/smtpCapability'
 
 const { t } = useI18n()
@@ -272,16 +274,11 @@ const te = (key: string, params: Record<string, unknown> = {}) =>
   t(`sendEmail.editor.${key}`, params)
 
 async function getTauriInvoke() {
-  if (!isTauri()) return null
-  try {
-    const { invoke } = await import('@tauri-apps/api/core')
-    return invoke
-  } catch {
-    return null
-  }
+  return nativeMailInvoke()
 }
 
 const previewRuntimeProxy = async (email: string) => {
+  if (isAndroidApp()) return null
   try {
     const response: any = await mailboxProxyApi.previewRuntimeProxy({ email })
     if (response.code !== 0) return null
@@ -298,6 +295,8 @@ interface SmtpAccount {
   smtp_host?: string
   smtp_port?: number
   status: string
+  auth_type?: string
+  smtp_username?: string
 }
 
 interface ExternalAccount {
@@ -308,6 +307,8 @@ interface ExternalAccount {
 }
 
 interface ActiveSmtpAccount extends ExternalAccount {
+  smtp_auth_type?: string
+  smtp_username?: string
   smtp_host?: string
   smtp_port?: number
   smtp_password?: string
@@ -378,14 +379,14 @@ const htmlTextareaClass = computed(() => 'h-full min-h-0 flex-1 resize-none')
 const composeGridClass = computed(() => 'relative flex min-h-0 flex-1 overflow-hidden')
 
 const selectedAccountIds = computed(() => props.selectedMailboxIds || [])
-const isDesktop = computed(() => isTauri())
+const isDesktop = computed(() => hasNativeMail())
 const normalizeMailboxId = (value: unknown) => {
   const id = Number(value)
   return Number.isFinite(id) && id > 0 ? id : 0
 }
 
 const activeSmtpEmailMap = computed(() => {
-  return buildDesktopSendableSmtpAccountMap(smtpAccounts.value)
+  return buildNativeSmtpAccountMap(smtpAccounts.value)
 })
 
 const externalAccountMap = computed(() => {
@@ -412,6 +413,8 @@ const activeSmtpAccounts = computed<ActiveSmtpAccount[]>(() => {
         smtp_host: smtp.smtp_host,
         smtp_port: smtp.smtp_port,
         smtp_password: smtp.password,
+        smtp_auth_type: smtp.auth_type,
+        smtp_username: smtp.smtp_username,
         smtp_id: smtp.id
       }
     })
@@ -809,6 +812,9 @@ const sendEmail = async () => {
       try {
         const runtimeProxy = await previewRuntimeProxy(account.email)
         const sendResult: any = await tauriInvoke('send_smtp_email', {
+          smtpAccountId: account.smtp_id,
+          authType: account.smtp_auth_type,
+          smtpUsername: account.smtp_username || account.email,
           fromEmail: account.email,
           password: account.smtp_password || account.password,
           smtpHost: account.smtp_host || '',

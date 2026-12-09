@@ -11,6 +11,7 @@ import {
 } from '@/utils/guestMailboxes'
 import { trackProductEvent } from '@/services/productAnalytics'
 import { clearPasswordCooldown, getPasswordRetryAfter } from '@/services/passwordCooldown'
+import { isAndroidApp } from '@/services/clientPlatform'
 
 export const useUserStore = defineStore('user', () => {
   const user = ref<User | null>(null)
@@ -82,6 +83,10 @@ export const useUserStore = defineStore('user', () => {
 
       // 处理后端 {code: 0, message: "", data: {}} 格式
       if (response.code === 0 && response.data) {
+        if (isAndroidApp()) {
+          const { bindMobileAccount } = await import('@/services/mobileSession')
+          await bindMobileAccount(response.data.access_token)
+        }
         user.value = response.data.user
         isAuthenticated.value = true
 
@@ -114,6 +119,14 @@ export const useUserStore = defineStore('user', () => {
       return { success: false, error: '未获取到登录凭证' }
     }
 
+    if (isAndroidApp() && provider !== 'app_session') {
+      try {
+        const { bindMobileAccount } = await import('@/services/mobileSession')
+        await bindMobileAccount(token)
+      } catch (error: any) {
+        return { success: false, error: error?.message || '绑定失败' }
+      }
+    }
     loading.value = true
     try {
       localStorage.setItem('token', token)
@@ -145,6 +158,10 @@ export const useUserStore = defineStore('user', () => {
 
       // 处理后端 {code: 0, message: "", data: {}} 格式
       if (response.code === 0 && response.data) {
+        if (isAndroidApp()) {
+          const { bindMobileAccount } = await import('@/services/mobileSession')
+          await bindMobileAccount(response.data.access_token)
+        }
         user.value = response.data.user
         isAuthenticated.value = true
         verificationCodeSent.value = false

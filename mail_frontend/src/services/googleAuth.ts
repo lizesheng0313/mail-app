@@ -1,4 +1,5 @@
 import authAPI from '@/api/auth'
+import { isAndroidApp } from './clientPlatform'
 
 const PREFIX = 'google-oauth:'
 const TTL_MS = 10 * 60 * 1000
@@ -17,7 +18,9 @@ export const beginGoogleAuth = async (params: { is_bind?: boolean; is_desktop?: 
     } catch { /* 删除无效的旧流程 */ }
     sessionStorage.removeItem(key)
   }
-  const result = await authAPI.getGoogleLoginUrl({ ...params, client_challenge: challenge })
+  const result = await authAPI.getGoogleLoginUrl({
+    ...params, client_challenge: challenge, ...(isAndroidApp() ? { is_mobile: true } : {}),
+  })
   if (result.code === 0 && result.data?.state) {
     sessionStorage.setItem(PREFIX + result.data.state, JSON.stringify({ verifier, createdAt: Date.now() }))
   }

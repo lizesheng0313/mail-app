@@ -24,7 +24,7 @@ export default defineConfig({
         timeout: 120000,
         proxyTimeout: 120000
       },
-      '/open': {
+      '/open/v1': {
         target: 'http://localhost:8088',
         changeOrigin: true,
         secure: false,

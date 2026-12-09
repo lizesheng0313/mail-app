@@ -103,6 +103,8 @@
 import { ref, computed, watch } from 'vue'
 import batchLoginAPI from '@/api/batchLogin'
 import { isTauri } from '@/services/api'
+import { isAndroidApp } from '@/services/clientPlatform'
+import { invokeMobile } from '@/services/mobileBridge'
 import { dispatchMailboxChange } from '@/services/mailboxChanges'
 
 interface OpenExternalResult {
@@ -115,6 +117,10 @@ type AuthPhase = 'idle' | 'preparing' | 'waiting'
 
 // 动态获取 Tauri shell API
 async function openExternal(url: string): Promise<OpenExternalResult> {
+  if (isAndroidApp()) {
+    await invokeMobile('open_external_url', { url })
+    return { opened: true, popup: null }
+  }
   if (isTauri()) {
     try {
       const { open } = await import('@tauri-apps/plugin-shell')

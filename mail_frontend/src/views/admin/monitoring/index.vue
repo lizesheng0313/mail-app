@@ -50,6 +50,7 @@
           </section>
         </div>
 
+        <AppUsageMonitor />
         <CrawlerMonitor />
         <section class="monitoring-panel">
           <div class="monitoring-panel-header">
@@ -405,6 +406,7 @@ import * as echarts from 'echarts'
 
 import CustomSelect from '@/components/CustomSelect/index.vue'
 import CrawlerMonitor from '@/components/Monitoring/CrawlerMonitor.vue'
+import AppUsageMonitor from '@/components/Monitoring/AppUsageMonitor.vue'
 import MetricCard from '@/components/Monitoring/MetricCard.vue'
 import './monitoring.css'
 import { showMessage } from '@/utils/message'

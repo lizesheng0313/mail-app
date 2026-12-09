@@ -539,6 +539,8 @@ import EmailRefreshButton from '@/components/Mail/EmailList/EmailRefreshButton.v
 import EmailItem from '@/components/Mail/EmailItem.vue'
 import BatchAddAccountModal from '@/components/Mail/BatchAddAccountModal.vue'
 import batchLoginAPI from '@/api/batchLogin'
+import { isAndroidApp } from '@/services/clientPlatform'
+import { invokeMobile } from '@/services/mobileBridge'
 import mailboxProxyApi from '@/api/mailboxProxy'
 import smtpAccountsAPI from '@/api/smtpAccounts'
 import { mailboxAPI } from '@/api/mailbox'
@@ -589,6 +591,7 @@ const CustomGenerateModal = defineAsyncComponent(() => import('@/components/Mail
 
 // 获取 Tauri invoke（按需加载，避免竞态）
 async function getTauriInvoke() {
+  if (isAndroidApp()) return invokeMobile
   try {
     const { invoke } = await import('@tauri-apps/api/core')
     if (typeof invoke !== 'function') return null
@@ -1684,7 +1687,9 @@ const handleOAuth2Login = async (provider: string) => {
     const res = await batchLoginAPI.getOAuth2AuthUrl(provider)
     if (res.code === 0 && res.data?.auth_url) {
       // 打开授权页面（桌面端优先系统浏览器）
-      if (isTauri()) {
+      if (isAndroidApp()) {
+        await invokeMobile('open_external_url', { url: res.data.auth_url })
+      } else if (isTauri()) {
         try {
           const { open } = await import('@tauri-apps/plugin-shell')
           await open(res.data.auth_url)
@@ -2031,13 +2036,13 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
           accountData.imap_port = account.imap_port
         }
 
-        if (isTauri()) {
+        if (isTauri() || isAndroidApp()) {
           try {
             const tauriInvoke = await getTauriInvoke()
             if (!tauriInvoke) {
               throw new Error(t('home.desktopApiNotReady'))
             }
-            const previewRuntimeProxy = await previewMailboxRuntimeProxy(
+            const previewRuntimeProxy = isAndroidApp() ? null : await previewMailboxRuntimeProxy(
               accountData.email,
               oauthProvider,
               Number(account.proxy_id || 0) || null
@@ -2073,7 +2078,7 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
                 localVerifyFailure = error
                 localVerifyError = resolveErrorMessage(error)
                 if (
-                  !supportsExternalMailboxRelay(accountData.email) ||
+                  isAndroidApp() || !supportsExternalMailboxRelay(accountData.email) ||
                   !isExternalMailboxNetworkFailure(error)
                 ) {
                   throw error
@@ -2084,6 +2089,7 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
             }
 
             const shouldUseRelay =
+              !isAndroidApp() &&
               !result?.success &&
               supportsExternalMailboxRelay(accountData.email) &&
               isExternalMailboxNetworkFailure(result || localVerifyFailure)
@@ -2135,7 +2141,8 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
                     email: accountData.email,
                     password: accountData.password,
                     smtp_host: result.smtp_host,
-                    smtp_port: result.smtp_port
+                    smtp_port: result.smtp_port,
+                    skip_verify: isAndroidApp()
                   })
                 } catch (error) {}
               }

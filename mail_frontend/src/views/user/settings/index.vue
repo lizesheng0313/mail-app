@@ -1,5 +1,6 @@
 <template>
   <div class="max-w-4xl">
+    <MobileAccount />
     <!-- 个人信息卡片 -->
     <div class="bg-white rounded-lg shadow p-6 mb-4">
       <h3 class="text-lg font-semibold text-gray-900 mb-4">{{ t('settingsPage.personalInfo') }}</h3>
@@ -155,6 +156,7 @@
 </template>
 
 <script setup>
+import MobileAccount from '@/components/MobileAccount/index.vue'
 import { ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { getWorkspaceHome } from '@/config/workspaceNavigation'
+import { isAndroidApp } from '@/services/clientPlatform'
 
 // 普通用户页面组件 - 懒加载
 const Dashboard = () => import('@/views/portal/home/index.vue')
@@ -589,7 +590,7 @@ router.beforeEach(async (to, _from, next) => {
   }
 
   // 如果要访问登录页面且用户已认证，重定向到首页
-  if (to.path === '/login' && userStore.isAuthenticated) {
+  if (to.path === '/login' && userStore.isAuthenticated && !(isAndroidApp() && to.query.bind === 'app')) {
     const redirectPath = typeof to.query.redirect === 'string' && to.query.redirect.startsWith('/')
       ? to.query.redirect
       : '/user'

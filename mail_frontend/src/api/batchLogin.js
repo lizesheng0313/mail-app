@@ -4,6 +4,7 @@
 
 import api from '@/services/api'
 import { collectMailbox } from '@/services/mailboxCollection'
+import { isAndroidApp } from '@/services/clientPlatform'
 
 export const batchLoginAPI = {
   // 添加邮箱账号
@@ -85,19 +86,27 @@ export const batchLoginAPI = {
 
   // 服务端在线收取全部外部邮箱
   fetchAllExternalMailboxesOnline: () =>
-    api.post('/unified-emails/external-mailboxes/fetch-all'),
+    isAndroidApp()
+      ? import('@/services/mobileMailSync').then(service => service.fetchAllMobileMailboxes())
+      : api.post('/unified-emails/external-mailboxes/fetch-all'),
 
   // 停止服务端全历史收取任务
   cancelExternalMailFetchAll: () =>
-    api.post('/unified-emails/external-mailboxes/fetch-all/cancel'),
+    isAndroidApp()
+      ? import('@/services/mobileMailSync').then(service => { service.cancelMobileCollection(); return { code: 0 } })
+      : api.post('/unified-emails/external-mailboxes/fetch-all/cancel'),
 
   // 获取服务端全历史收取任务状态
   getExternalMailFetchAllStatus: () =>
-    api.get('/unified-emails/external-mailboxes/fetch-all/status', { timeout: 15000 }),
+    isAndroidApp()
+      ? import('@/services/mobileMailSync').then(service => service.mobileCollectionStatus())
+      : api.get('/unified-emails/external-mailboxes/fetch-all/status', { timeout: 15000 }),
 
   // 服务端在线收取单个外部邮箱
   fetchExternalMailboxOnline: (mailboxId, requestConfig = {}) =>
-    collectMailbox(mailboxId, 'relay', () =>
+    isAndroidApp()
+      ? import('@/services/mobileMailSync').then(service => service.fetchMobileMailbox(mailboxId))
+      : collectMailbox(mailboxId, 'relay', () =>
       api.post(`/unified-emails/external-mailboxes/${mailboxId}/fetch`, {}, requestConfig)),
 
   // 记录桌面端账号是否固定使用国内服务端收信
@@ -138,6 +147,7 @@ export const batchLoginAPI = {
   // 获取 OAuth2 授权 URL
   getOAuth2AuthUrl: (provider, isDesktop = false, email = null) => {
     const params = { is_desktop: isDesktop }
+    if (isAndroidApp()) params.is_mobile = true
     if (email) {
       params.email = email
     }

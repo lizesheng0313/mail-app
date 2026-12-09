@@ -273,8 +273,10 @@ import { showMessage } from '@/utils/message'
 import { normalizeOAuthRecoveryErrorMessage } from '@/utils/oauthRecovery'
 import { formatTimestamp } from '@/utils/timeUtils'
 import { isTauri, getServerUrl } from '@/services/api'
+import { isAndroidApp } from '@/services/clientPlatform'
+import { buildNativeSmtpAccountMap } from '@/services/nativeMail'
 import { runDesktopOAuthMailboxAction } from '@/services/desktopOAuthMailbox'
-import { canDesktopSmtpSend, normalizeSmtpEmail } from '@/utils/smtpCapability'
+import { normalizeSmtpEmail } from '@/utils/smtpCapability'
 import {
   runExternalMailboxWithRelayFallback,
 } from '@/utils/externalMailboxRelay'
@@ -325,13 +327,7 @@ const historyFetchProgressText = computed(() => {
 
 // SMTP 状态查询
 const smtpEmailSet = computed(() => {
-  const set = new Set<string>()
-  if (props.smtpAccounts) {
-    for (const a of props.smtpAccounts) {
-      if (canDesktopSmtpSend(a)) set.add(normalizeSmtpEmail(a.email))
-    }
-  }
-  return set
+  return new Set(buildNativeSmtpAccountMap(props.smtpAccounts || []).keys())
 })
 
 const hasSmtp = (email: string) => smtpEmailSet.value.has(normalizeSmtpEmail(email))
@@ -454,6 +450,7 @@ const displayAccounts = computed(() => {
 })
 
 const isOnlineFetchSupported = (account: any) => {
+  if (isAndroidApp()) return !['disabled', 'deleted'].includes(String(account?.status || '').toLowerCase())
   if (account?.online_fetch_supported === true) return true
 
   const provider = String(account?.oauth_provider || account?.provider || '').toLowerCase()
