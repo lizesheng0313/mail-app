@@ -16,6 +16,67 @@ const mountModal = () => mount(BatchAddAccountModal, {
 })
 
 describe('Batch add external mailbox input', () => {
+  it('starts with automatic collection and only shows customize and add actions', async () => {
+    const wrapper = mountModal()
+    expect(wrapper.findAll('.batch-add-footer button').map(button => button.text())).toEqual([
+      'batchAdd.customMode', 'batchAdd.startAdd'
+    ])
+    expect(wrapper.find('input[type="radio"]').exists()).toBe(false)
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
+    await wrapper.get('textarea').setValue('owner@example.test----fixture-only')
+    await wrapper.find('.batch-add-actions button').trigger('click')
+    expect(wrapper.emitted('submit')?.[0]?.[0]).toEqual([
+      expect.objectContaining({ email: 'owner@example.test', protocol: 'auto', verify_smtp: true })
+    ])
+    wrapper.unmount()
+  })
+
+  it('saves custom settings in a separate dialog and returns to the unchanged account input', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('textarea').setValue('owner@example.test----fixture-only')
+    await wrapper.find('.batch-add-footer button').trigger('click')
+    expect((wrapper.get('input[aria-label="端口"]').element as HTMLInputElement).value).toBe('993')
+    await wrapper.get('input[aria-label="收信服务器"]').setValue('imap.fixture.test')
+    await wrapper.get('input[aria-label="端口"]').setValue(993)
+    await wrapper.get('input[type="checkbox"]').setValue(false)
+    await wrapper.findAll('button').find(button => button.text() === 'common.save')!.trigger('click')
+    expect(wrapper.find('input[aria-label="收信服务器"]').exists()).toBe(false)
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('owner@example.test----fixture-only')
+    await wrapper.find('.batch-add-actions button').trigger('click')
+    expect(wrapper.emitted('submit')?.[0]?.[0]).toEqual([
+      expect.objectContaining({ protocol: 'imap', imap_host: 'imap.fixture.test', imap_port: 993, verify_smtp: false })
+    ])
+    wrapper.unmount()
+  })
+
+  it('discards cancelled custom edits and preserves automatic addition', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('textarea').setValue('owner@example.test----fixture-only')
+    await wrapper.find('.batch-add-footer button').trigger('click')
+    await wrapper.get('input[aria-label="收信服务器"]').setValue('unsaved.fixture.test')
+    await wrapper.get('input[type="checkbox"]').setValue(false)
+    await wrapper.findAll('button').find(button => button.text() === 'common.cancel')!.trigger('click')
+    await wrapper.find('.batch-add-actions button').trigger('click')
+    const [account] = wrapper.emitted('submit')?.[0]?.[0] as any[]
+    expect(account.protocol).toBe('auto')
+    expect(account.verify_smtp).toBe(true)
+    expect(account.imap_host).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('rejects missing servers and invalid ports before applying settings', async () => {
+    const wrapper = mountModal()
+    await wrapper.find('.batch-add-footer button').trigger('click')
+    const save = () => wrapper.findAll('button').find(button => button.text() === 'common.save')!.trigger('click')
+    await save()
+    expect(wrapper.get('[role="alert"]').text()).toBe('请填写收信服务器')
+    await wrapper.get('input[aria-label="收信服务器"]').setValue('pop.fixture.test')
+    await wrapper.get('input[aria-label="端口"]').setValue(70000)
+    await save()
+    expect(wrapper.get('[role="alert"]').text()).toContain('65535')
+    wrapper.unmount()
+  })
+
   it('accepts an OAuth mailbox address without requesting its web password', async () => {
     const wrapper = mountModal()
     await wrapper.get('textarea').setValue('owner@gmail.com\nowner@outlook.com')

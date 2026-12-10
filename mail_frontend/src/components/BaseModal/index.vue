@@ -4,6 +4,7 @@
       <div
         v-if="modelValue"
         class="app-dialog-overlay fixed inset-0 flex items-center justify-center overflow-hidden px-3 py-3 sm:px-4 sm:py-6"
+        :style="{ zIndex }"
         @click.self="handleBackdropClick"
       >
         <!-- 背景遮罩 -->
@@ -70,6 +71,10 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 
 const props = defineProps({
+  zIndex: {
+    type: Number,
+    default: 11000
+  },
   modelValue: {
     type: Boolean,
     default: false

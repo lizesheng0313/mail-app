@@ -2,7 +2,7 @@
   <Teleport to="body">
     <div v-if="props.visible" class="app-dialog-overlay fixed inset-0 bg-black/20 p-3 sm:p-6">
       <div class="mx-auto flex h-full w-full max-w-5xl items-center justify-center">
-        <div role="dialog" aria-modal="true" :aria-label="t('batchAdd.title')" class="app-dialog-panel flex h-full w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 lg:h-auto">
+        <div role="dialog" aria-modal="true" :aria-label="t('batchAdd.title')" class="app-dialog-panel flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5">
           <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
             <h3 class="text-lg font-semibold text-slate-900">{{ t('batchAdd.title') }}</h3>
             <button @click="handleClose" :aria-label="t('common.close')" class="shrink-0 p-2 text-slate-400 transition hover:text-slate-600">
@@ -34,7 +34,6 @@
                 <div class="min-h-0 flex-1 p-3 sm:p-5">
                   <textarea
                     v-model="accountsText"
-                    :placeholder="t('batchAdd.inputPlaceholder')"
                     :aria-label="t('batchAdd.inputLabel')"
                     class="block h-44 min-h-24 w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 font-mono text-sm leading-6 text-slate-900 outline-none transition focus:border-primary-300 focus:bg-white focus:ring-2 focus:ring-primary-100 sm:h-64 lg:h-full lg:min-h-[320px]"
                   ></textarea>
@@ -50,6 +49,7 @@
                     <h2 class="text-base font-semibold text-slate-900">
                       {{ showLivePanel ? t('batchAdd.resultLabel') : '格式异常' }}
                     </h2>
+                    <button v-if="exportRows.length" type="button" class="shrink-0 text-sm font-medium text-primary-700 hover:text-primary-800" @click="exportResults">导出结果</button>
                     <span
                       v-if="showLivePanel"
                       class="inline-flex items-center rounded-full bg-primary-50 px-3 py-1 text-xs font-medium text-primary-700"
@@ -185,78 +185,15 @@
             </template>
           </div>
 
-          <div class="batch-add-footer shrink-0 border-t border-slate-200 bg-slate-50 px-3 py-3 sm:px-6 sm:py-4">
-            <div class="batch-add-options flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span class="text-sm font-medium text-slate-700">{{ t('batchAdd.loginProtocol') }}</span>
-                <label class="inline-flex items-center text-sm text-slate-700">
-                  <input v-model="loginMode" type="radio" value="auto" class="mailbox-checkbox h-4 w-4" />
-                  <span class="ml-2">{{ t('batchAdd.autoMode') }}</span>
-                </label>
-                <label class="inline-flex items-center text-sm text-slate-700">
-                  <input v-model="loginMode" type="radio" value="custom" class="mailbox-checkbox h-4 w-4" />
-                  <span class="ml-2">{{ t('batchAdd.customMode') }}</span>
-                </label>
-              </div>
-
-              <label class="inline-flex items-center text-sm text-slate-700">
-                <input v-model="enableSmtp" type="checkbox" class="mailbox-checkbox h-4 w-4" />
-                <span class="ml-2">{{ t('batchAdd.enableSmtp') }}</span>
-              </label>
-
-              <div v-if="!isAndroidApp()" class="flex min-w-0 max-w-full items-center gap-3">
-                <span class="text-sm font-medium text-slate-700">代理</span>
-                <div class="w-[220px] min-w-0 max-w-full">
-                  <CustomSelect
-                    v-model="selectedProxyId"
-                    :options="proxySelectOptions"
-                    placeholder="不使用代理"
-                    placement="top"
-                  />
-                </div>
-              </div>
-
-              <div v-if="loginMode === 'custom'" class="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_80px] gap-2 sm:flex sm:w-auto sm:flex-wrap sm:gap-3">
-                <input
-                  v-model="customHost"
-                  type="text"
-                  :placeholder="t('batchAdd.serverPlaceholder')"
-                  class="w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-primary-300 focus:ring-2 focus:ring-primary-100 sm:w-[240px]"
-                />
-                <input
-                  v-model.number="customPort"
-                  type="number"
-                  :placeholder="t('batchAdd.portPlaceholder')"
-                  class="w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-primary-300 focus:ring-2 focus:ring-primary-100 sm:w-[96px]"
-                />
-              </div>
-            </div>
-
-            <div class="batch-add-actions flex flex-wrap items-center justify-end gap-3">
-              <button
-                type="button"
-                class="inline-flex items-center rounded-xl border border-primary-200 bg-white px-4 py-2.5 text-sm font-medium text-primary-700 transition hover:bg-primary-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-300"
-                :disabled="exportRows.length === 0"
-                @click="exportResults"
-              >
-                导出结果
-              </button>
-              <button
-                v-if="hasOAuthPending"
-                type="button"
-                class="inline-flex items-center rounded-xl bg-primary-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-primary-600 disabled:opacity-50"
-                :disabled="isOAuthAuthorizing"
-                @click="startOAuthAuthorization"
-              >
+          <div class="batch-add-footer flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 sm:px-6 sm:py-4">
+            <button type="button" class="shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50" :class="{ 'text-primary-700 bg-primary-50': loginMode === 'custom' }" :disabled="props.loading || isOAuthAuthorizing" @click="openSettings">
+              {{ t('batchAdd.customMode') }}
+            </button>
+            <div class="batch-add-actions flex min-w-0 justify-end">
+              <button v-if="hasOAuthPending" type="button" class="inline-flex items-center justify-center rounded-lg bg-primary-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50" :disabled="isOAuthAuthorizing" @click="startOAuthAuthorization">
                 {{ oauthPrimaryButtonText }}
               </button>
-              <button
-                v-else
-                type="button"
-                class="inline-flex items-center rounded-xl bg-primary-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-primary-600 disabled:opacity-50"
-                :disabled="props.loading || !accountsText.trim() || isOAuthAuthorizing"
-                @click="handleSubmit()"
-              >
+              <button v-else type="button" class="inline-flex items-center justify-center rounded-lg bg-primary-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50" :disabled="props.loading || !accountsText.trim() || isOAuthAuthorizing" @click="handleSubmit()">
                 <svg v-if="props.loading" class="mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
                   <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.35" stroke-width="2.5" />
                   <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
@@ -269,17 +206,28 @@
       </div>
     </div>
   </Teleport>
+  <BaseModal v-model="settingsVisible" :title="t('batchAdd.customMode')" size="sm" :z-index="11100" :confirm-text="t('common.save')" @confirm="saveSettings">
+    <div class="space-y-4">
+      <div class="flex flex-wrap gap-4">
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input v-model="settingsDraft.loginMode" type="radio" value="auto" class="mailbox-checkbox h-4 w-4" />{{ t('batchAdd.autoMode') }}</label>
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input v-model="settingsDraft.loginMode" type="radio" value="custom" class="mailbox-checkbox h-4 w-4" />{{ t('batchAdd.customMode') }}</label>
+      </div>
+      <template v-if="settingsDraft.loginMode === 'custom'">
+        <label class="block text-sm font-medium text-slate-700">收信服务器
+          <input v-model="settingsDraft.host" type="text" aria-label="收信服务器" class="mt-2 block w-full min-w-0 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500" />
+        </label>
+        <label class="block text-sm font-medium text-slate-700">端口
+          <input v-model.number="settingsDraft.port" type="number" min="1" max="65535" aria-label="端口" class="mt-2 block w-full min-w-0 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500" />
+        </label>
+      </template>
+      <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input v-model="settingsDraft.enableSmtp" type="checkbox" class="mailbox-checkbox h-4 w-4" />{{ t('batchAdd.enableSmtp') }}</label>
+      <div v-if="!isAndroidApp()" class="space-y-2 text-sm font-medium text-slate-700">
+        <span>代理</span><CustomSelect v-model="settingsDraft.proxyId" :options="proxySelectOptions" placeholder="不使用代理" />
+      </div>
+      <p v-if="settingsError" role="alert" class="text-sm text-red-600">{{ settingsError }}</p>
+    </div>
+  </BaseModal>
 </template>
-
-<style scoped>
-.batch-add-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
-@media (max-width: 639px) {
-  .batch-add-footer { flex-direction: column; align-items: stretch; gap: .75rem; max-height: 48%; }
-  .batch-add-options { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .batch-add-actions { flex-shrink: 0; justify-content: stretch; }
-  .batch-add-actions > button { flex: 1; justify-content: center; min-width: 0; }
-}
-</style>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
@@ -287,6 +235,7 @@ import { useI18n } from 'vue-i18n'
 import batchLoginAPI from '@/api/batchLogin'
 import mailboxProxyApi from '@/api/mailboxProxy'
 import CustomSelect from '@/components/CustomSelect/index.vue'
+import BaseModal from '@/components/BaseModal/index.vue'
 import { isTauri } from '@/services/api'
 import { isAndroidApp } from '@/services/clientPlatform'
 import { invokeMobile } from '@/services/mobileBridge'
@@ -304,10 +253,38 @@ const accountsText = ref('')
 const loginMode = ref<'auto' | 'custom'>('auto')
 const enableSmtp = ref(true)
 const customHost = ref('')
-const customPort = ref(995)
+const customPort = ref(993)
 const results = ref<Array<{ row_id?: string, email: string, status: 'pending' | 'success' | 'error' | 'skipped', message?: string }>>([])
 const selectedProxyId = ref<number | ''>('')
 const proxyOptions = ref<any[]>([])
+const settingsVisible = ref(false)
+const settingsError = ref('')
+const settingsDraft = ref({ loginMode: 'custom' as 'auto' | 'custom', host: '', port: 993, enableSmtp: true, proxyId: '' as number | '' })
+
+const openSettings = () => {
+  settingsDraft.value = { loginMode: 'custom', host: customHost.value, port: customPort.value,
+    enableSmtp: enableSmtp.value, proxyId: selectedProxyId.value }
+  settingsError.value = ''
+  settingsVisible.value = true
+}
+
+const saveSettings = () => {
+  const draft = settingsDraft.value
+  if (draft.loginMode === 'custom' && !draft.host.trim()) {
+    settingsError.value = '请填写收信服务器'
+    return
+  }
+  if (draft.loginMode === 'custom' && (!Number.isInteger(Number(draft.port)) || Number(draft.port) < 1 || Number(draft.port) > 65535)) {
+    settingsError.value = '端口须为 1–65535 的整数'
+    return
+  }
+  loginMode.value = draft.loginMode
+  customHost.value = draft.host.trim()
+  customPort.value = Number(draft.port)
+  enableSmtp.value = draft.enableSmtp
+  selectedProxyId.value = draft.proxyId
+  settingsVisible.value = false
+}
 
 // ===== OAuth 状态 =====
 interface OAuthAccount {
@@ -455,6 +432,7 @@ watch(() => props.visible, (visible) => {
     resetState()
     loadProxyOptions()
   } else {
+    settingsVisible.value = false
     oauthStopRequested.value = true
     oauthAuthPhase.value = 'idle'
     closeActivePopupWindow()
@@ -603,7 +581,7 @@ const handleSubmit = () => {
   const { accounts, invalidRows } = parseAccountInput()
   if (invalidRows.length > 0) {
     results.value = []
-    showMessage(`有 ${invalidRows.length} 行格式不对，已在右侧标出来`, 'warning')
+    showMessage(`有 ${invalidRows.length} 行格式不对`, 'warning')
     return
   }
   if (accounts.length > 0) {
