@@ -121,20 +121,20 @@
           />
         </div>
 
-        <section class="monitoring-panel">
+        <section class="monitoring-panel" data-testid="client-usage">
           <div class="monitoring-panel-header">
-            <h3 class="monitoring-panel-title">在线与桌面端使用</h3>
+            <h3 class="monitoring-panel-title">在线与各端使用</h3>
           </div>
-          <div class="monitoring-metrics monitoring-metrics-compact">
+          <div class="monitoring-metrics monitoring-client-users">
             <MetricCard v-for="metric in audienceMetrics" :key="metric.label" v-bind="metric" />
           </div>
 
           <div class="monitoring-subsection">
-            <h4 class="mb-3 text-sm font-semibold text-gray-900">桌面端每日使用人数</h4>
+            <h4 class="mb-3 text-sm font-semibold text-gray-900">各端每日使用人数</h4>
             <DailyTrendChart
-              :rows="businessStats.trend || []"
-              :series="desktopSeries"
-              label="桌面端每日使用人数"
+              :rows="businessStats.client_usage_trend || []"
+              :series="clientUsageSeries"
+              label="各端每日使用人数"
             />
           </div>
         </section>
@@ -481,14 +481,16 @@ const audienceMetrics = computed(() => [
   {
     label: '桌面端今日使用人数',
     value: formatNumber(businessStats.value.summary?.desktop_active_users_today)
-  }
+  },
+  { label: '网页今日使用人数', value: formatNumber(businessStats.value.summary?.web_active_users_today) },
+  { label: '小程序今日使用人数', value: hasWechatCollection.value ? formatNumber(businessStats.value.summary?.miniapp_active_users_today) : '—' },
+  { label: 'App 今日使用人数', value: formatNumber(businessStats.value.summary?.app_active_users_today) }
 ])
 const hasWechatCollection = computed(
   () => Number(businessStats.value.wechat_collection_started_at_ms) > 0
 )
 const wechatMetrics = computed(() =>
   [
-    { key: 'wechat_active_users', label: '微信今日使用人数' },
     { key: 'wechat_receive_users', label: '微信今日收件人数' },
     { key: 'wechat_send_users', label: '微信今日发件人数' },
     { key: 'wechat_share_users', label: '微信今日分享人数' },
@@ -530,14 +532,16 @@ const trafficSeries: TrendSeries[] = [
   { key: 'pv', label: '页面浏览量 PV', unit: '次' },
   { key: 'uv', label: '每日访客 UV', unit: '人' }
 ]
-const desktopSeries: TrendSeries[] = [
-  { key: 'desktop_active_users', label: '桌面端使用人数', unit: '人' }
+const clientUsageSeries: TrendSeries[] = [
+  { key: 'desktop_active_users', label: '桌面端', unit: '人' },
+  { key: 'web_active_users', label: '网页', unit: '人' },
+  { key: 'miniapp_active_users', label: '小程序', unit: '人', preserveMissing: true },
+  { key: 'app_active_users', label: 'App', unit: '人' }
 ]
 const wechatCharts: TrendPanel[] = [
   {
-    label: '微信端每日使用人数',
+    label: '微信端每日业务人数',
     series: [
-      { key: 'wechat_active_users', label: '使用人数', unit: '人' },
       { key: 'wechat_receive_users', label: '收件人数', unit: '人' },
       { key: 'wechat_send_users', label: '发件人数', unit: '人' },
       { key: 'wechat_share_users', label: '分享创建人数', unit: '人' },

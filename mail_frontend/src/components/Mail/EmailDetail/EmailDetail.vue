@@ -3,7 +3,8 @@
     <!-- 标题栏 -->
     <div class="mb-3 flex min-h-8 shrink-0 items-center justify-between border-b border-gray-200 pb-3">
       <h2 class="text-base font-semibold text-black">{{ title }}</h2>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <button v-if="spamAction && email" type="button" :disabled="!email.mailbox_id" class="rounded-md px-2 py-1.5 text-xs text-primary-700 hover:bg-primary-50" @click="$emit('classifySpam',!(email.is_spam || email.folder === 'spam'))">{{ t(email.is_spam || email.folder === 'spam' ? 'mailSpam.notSpam' : 'mailSpam.markSpam') }}</button>
         <button
           v-if="canReplyWithMailbox"
           type="button"
@@ -157,6 +158,7 @@ interface Email {
 }
 
 interface Props {
+  spamAction?: boolean
   title?: string
   email: Email | null
   emptyText?: string
@@ -170,6 +172,7 @@ const props = withDefaults(defineProps<Props>(), {
 const { t } = useI18n()
 
 defineEmits<{
+  classifySpam: [value: boolean]
   expand: [email: Email]
   reply: [email: Email]
 }>()

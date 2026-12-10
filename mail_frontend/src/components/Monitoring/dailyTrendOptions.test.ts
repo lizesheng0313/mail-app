@@ -20,3 +20,11 @@ describe('daily monitoring chart data', () => {
     expect(rows[0].date).toBe('2026-10-20')
   })
 })
+
+it('keeps uncollected client activity empty while preserving actual zero days', () => {
+  const option = buildDailyTrendOption([
+    { date: '2026-12-09', miniapp: null }, { date: '2026-12-10', miniapp: 0 },
+  ], [{ key: 'miniapp', label: '小程序', preserveMissing: true }]) as any
+  expect(option.series[0].data).toEqual([null, 0])
+  expect(option.series[0].tooltip.valueFormatter(null)).toBe('—')
+})

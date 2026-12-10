@@ -7,6 +7,7 @@ export interface TrendSeries {
   stack?: string
   unit?: string
   color?: string
+  preserveMissing?: boolean
 }
 
 export type TrendRow = { date: string; [key: string]: unknown }
@@ -73,6 +74,7 @@ export function buildDailyTrendOption(
       stack: definition.stack,
       ...(definition.color ? { itemStyle: { color: definition.color } } : {}),
       data: data.map((row) => {
+        if (definition.preserveMissing && row[definition.key] == null) return null
         const value = Number(row[definition.key] ?? 0)
         return Number.isFinite(value) ? value : 0
       }),
@@ -89,7 +91,7 @@ export function buildDailyTrendOption(
       emphasis: { focus: 'series' },
       tooltip: {
         valueFormatter: (value) =>
-          `${Number(value).toLocaleString('zh-CN')}${definition.unit || ''}`
+          value == null ? '—' : `${Number(value).toLocaleString('zh-CN')}${definition.unit || ''}`
       }
     }))
   }

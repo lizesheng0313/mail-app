@@ -38,6 +38,13 @@ export const emailAPI = {
     ...(guestClaimToken ? { headers: { 'X-Guest-Mailbox-Token': guestClaimToken } } : {})
   }),
 
+  getSpam: (params, guestToken = '') => api.get('/unified-emails/spam', {
+    params, ...(guestToken ? { headers: { 'X-Guest-Mailbox-Token': guestToken } } : {})
+  }),
+  classifySpam: (id, data, guestToken = '') => api.put(`/unified-emails/emails/${id}/spam`, data, {
+    ...(guestToken ? { headers: { 'X-Guest-Mailbox-Token': guestToken } } : {})
+  }),
+
   // 翻译邮件正文
   translateEmail: (data) => api.post('/ai/translate-email', data),
 

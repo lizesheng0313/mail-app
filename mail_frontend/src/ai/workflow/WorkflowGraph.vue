@@ -95,8 +95,8 @@ import { triggersOf } from './triggers'
 import { elapsed, formatDuration, type NodeRun } from './execution'
 
 const props = withDefaults(defineProps<{
-  draft: Draft; selectedId?: string; disabled?: boolean; tools?: any[]; results?: Record<string, NodeRun | string>; logCounts?: Record<string, number>; now?: number
-}>(), { selectedId: '', disabled: false, tools: () => [], results: () => ({}), logCounts: () => ({}), now: 0 })
+  draft: Draft; activeEdges?: string[]; selectedId?: string; disabled?: boolean; tools?: any[]; results?: Record<string, NodeRun | string>; logCounts?: Record<string, number>; now?: number
+}>(), { activeEdges: () => [], selectedId: '', disabled: false, tools: () => [], results: () => ({}), logCounts: () => ({}), now: 0 })
 const emit = defineEmits<{
   select: [kind: string, id: string]
   move: [id: string, position: { x: number; y: number }]
@@ -142,7 +142,7 @@ const nodes = computed<Node[]>(() => {
     const value = props.results[node.id]
     const result = typeof value === 'string' ? { status: value } : value
     const status = result?.status || ''
-    const runClass = ['success', 'completed'].includes(status) ? 'run-success' : status === 'failed' ? 'run-failed' :
+    const runClass = ['success', 'completed', 'simulated'].includes(status) ? 'run-success' : status === 'failed' ? 'run-failed' :
       status === 'running' ? 'run-running' : ['skipped', 'stopped', 'interrupted'].includes(status) ? 'run-inactive' : ''
     const runColor = runColors[runClass]
     graph.edges.filter(edge => edge.source === node.id).forEach(edge => {
@@ -167,7 +167,7 @@ const edges = computed(() => graphOf(props.draft).edges.map(edge => ({
   targetHandle: collapsedNodes.value.has(edge.target) ? undefined : 'input',
   label: edge.title || (edge.branch && edge.branch !== 'always' ? branchTitle(edge.branch) : ''),
   markerEnd: MarkerType.ArrowClosed,
-  style: { stroke: palette[edge.color || 'slate'] || palette.slate, strokeWidth: 1.6,
+  style: { stroke: props.activeEdges.includes(edge.id) ? '#16a34a' : palette[edge.color || 'slate'] || palette.slate, strokeWidth: props.activeEdges.includes(edge.id) ? 3 : 1.6,
            strokeDasharray: edge.line === 'dashed' ? '6 4' : undefined },
   labelStyle: { fontSize: 12 }, updatable: false
 })).filter(edge => edge.source !== edge.target))

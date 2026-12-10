@@ -7,7 +7,8 @@ import type { Draft } from './model'
 export const authoringApi = {
   catalog: () => api.get('/ai/workflows/catalog'),
   apply: (draft: Draft, operations: any[], attachToFlow = true) => api.post('/ai/workflows/apply', { draft, operations, attach_to_flow: attachToFlow }),
-  preview: (draft: Draft, sample: Record<string, any>) => api.post('/ai/workflows/preview', { draft, sample }),
+  preview: (draft: Draft, sample: Record<string, any>, testTrigger = false) => api.post('/ai/workflows/preview', { draft, sample, test_trigger: testTrigger }),
+  sampleEmail: (draft: Draft, scenario: string, locale: string) => api.post('/ai/workflows/sample-email', { draft, scenario, locale }, { timeout: 60000 }),
   validate: (draft: Draft) => api.post('/ai/workflows/validate', { draft }),
   versions: (id: string) => api.get(`/ai/workflows/${encodeURIComponent(id)}/versions`),
   version: (id: string, revision: string) => api.get(`/ai/workflows/${encodeURIComponent(id)}/versions/${encodeURIComponent(revision)}`),

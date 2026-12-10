@@ -155,6 +155,8 @@
 
     <!-- 中栏 -->
     <template #middle>
+      <SpamMailPanel v-if="spamOpen && currentView === 'emails'" ref="spamPanel" :type="mailboxType" :mailbox-id="spamMailboxId" :guest-token="spamGuestToken" :selected-id="mailStore.selectedEmail?.id" @back="spamOpen = false" @select="selectSpamEmail" @changed="spamChanged" />
+      <template v-else>
       <!-- 临时邮箱邮件列表 -->
       <div v-if="currentView === 'emails' && mailboxType === 'system'" class="h-full">
         <EmailList
@@ -184,6 +186,7 @@
           </template>
 
           <template #actions>
+            <button type="button" class="rounded px-2 py-1 text-xs text-gray-600 hover:bg-gray-50" @click="spamOpen = true; mailStore.clearSelectedEmail()">{{ t('mailSpam.title') }}</button>
             <button
               @click="toggleUnreadFilter"
               :class="[
@@ -266,6 +269,7 @@
           </template>
 
           <template #actions>
+            <button type="button" class="rounded px-2 py-1 text-xs text-gray-600 hover:bg-gray-50" @click="spamOpen = true; mailStore.clearSelectedEmail()">{{ t('mailSpam.title') }}</button>
             <button
               @click="toggleHostedUnread"
               :class="[
@@ -338,6 +342,8 @@
             </button>
           </template>
 
+          <template #actions><button type="button" class="rounded px-2 py-1 text-xs text-gray-600 hover:bg-gray-50" @click="spamOpen = true; mailStore.clearSelectedEmail()">{{ t('mailSpam.title') }}</button></template>
+
           <!-- 完全复用EmailItem组件 -->
           <template
             #content="{ emails, selectedId, batchMode, selectedIds, toggleSelection, onSelect }"
@@ -375,6 +381,7 @@
           @clear-filter="selectedOutboxMailboxId = null"
         />
       </div>
+      </template>
     </template>
 
     <!-- 右栏：详情-->
@@ -384,6 +391,7 @@
         <EmailDetail
           v-if="mailStore.selectedEmail"
           :email="mailStore.selectedEmail || null"
+          spam-action @classify-spam="classifySelectedSpam"
           @expand="openEmailModal"
           @reply="handleReplyExternalEmail"
         />
@@ -565,6 +573,7 @@ import {
   GUEST_MAILBOX_DAILY_LIMIT,
   loadStoredGuestMailboxes
 } from '@/utils/guestMailboxes'
+import SpamMailPanel from '@/components/Mail/SpamMailPanel.vue'
 import { assistantDock } from '@/services/unifiedAssistant'
 
 const ShareMailboxModal = defineAsyncComponent(() => import('@/components/Mail/ShareMailboxModal.vue'))
@@ -635,6 +644,42 @@ watch(currentView, (view) => {
   } else if (mobileActivePane.value === 'main') mobileActivePane.value = 'middle'
 })
 const selectedMailboxId = ref<number | null>(null)
+const spamOpen = ref(false)
+const spamPanel = ref<InstanceType<typeof SpamMailPanel>>()
+const spamMailboxId = computed(() => mailboxType.value === 'system' ? (userStore.isAuthenticated ? selectedMailboxId.value : mailboxStore.tempMailbox?.id) : mailboxType.value === 'hosted' ? selectedHostedMailboxId.value : selectedExternalMailboxId.value)
+const spamGuestToken = computed(() => userStore.isAuthenticated ? '' : String((mailboxStore.tempMailbox as any)?.claim_token || ''))
+watch(mailboxType,() => { spamOpen.value = false })
+watch(spamOpen,() => { mailStore.clearSelectedEmail(); mobileActivePane.value = 'middle' })
+async function selectSpamEmail(email: any) {
+  const type = mailboxType.value
+  mailStore.selectEmail(email); mobileActivePane.value = 'right'
+  try {
+    const response: any = await emailAPI.getEmail(email.id,type,spamGuestToken.value)
+    if (!spamOpen.value || mailboxType.value !== type || mailStore.selectedEmail?.id !== email.id) return
+    if (response.code !== 0) throw new Error(response.message)
+    mailStore.selectedEmail = { ...email,...response.data,is_spam: true,folder:'spam' }
+    await emailAPI.markAsRead(email.id,type,spamGuestToken.value)
+    if (mailStore.selectedEmail?.id === email.id) mailStore.selectedEmail.is_read = true
+  } catch (cause: any) { showMessage(cause?.message || t('home.loadEmailDetailFailed'),'error') }
+}
+async function spamChanged(email: any) {
+  if (mailStore.selectedEmail?.id === email.id) mailStore.clearSelectedEmail()
+  if (mailboxType.value === 'system') {
+    await refreshSystemEmails()
+  } else if (mailboxType.value === 'hosted') await loadHostedEmails()
+  else await loadAllExternalEmails()
+}
+async function classifySelectedSpam(isSpam: boolean) {
+  const email = mailStore.selectedEmail
+  if (!email) return
+  try {
+    const response: any = await emailAPI.classifySpam(email.id,{ type:mailboxType.value,mailbox_id:email.mailbox_id,is_spam:isSpam },spamGuestToken.value)
+    if (response.code !== 0) throw new Error(response.message)
+    await spamChanged(email)
+    await spamPanel.value?.load()
+    showMessage(t('mailSpam.updated'),'success')
+  } catch (cause: any) { showMessage(cause?.response?.data?.detail || cause?.message || t('common.operationFailed'),'error') }
+}
 const showOnlyUnread = ref(false)
 const refreshingSystemEmails = ref(false)
 const refreshingHostedEmails = ref(false)

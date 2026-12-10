@@ -214,12 +214,12 @@ describe('independent mailbox monitoring dimensions', () => {
     expect(text).not.toContain('小程序账号归属邮箱每日收件')
     expect(text).not.toContain('微信登录后在网页上的操作计入网页')
     expect(text).not.toContain('新口径启用时间')
-    const wechatChart = charts.find((chart) => chart.props('label') === '微信端每日使用人数')!
+    const wechatChart = charts.find((chart) => chart.props('label') === '微信端每日业务人数')!
     const wechatOption = buildDailyTrendOption(
       wechatChart.props('rows'),
       wechatChart.props('series')
     ) as any
-    expect(wechatOption.series.map((series: any) => series.data)).toEqual([[5], [3], [1], [2], [4]])
+    expect(wechatOption.series.map((series: any) => series.data)).toEqual([[3], [1], [2], [4]])
     const shareCards = wrapper.find('[data-testid="share-trend"]')
     const shareCharts = shareCards.findAllComponents(DailyTrendChart)
     expect(shareCharts.slice(0, 3).map((chart: any) => chart.props('label'))).toEqual([
@@ -354,4 +354,32 @@ describe('independent mailbox monitoring dimensions', () => {
     } finally { wrapper.unmount() }
   })
 
+})
+
+it('shows all four clients once and combines their daily usage without repeating WeChat totals', async () => {
+  route.meta.monitoringSection = 'business'
+  api.getBusinessStats.mockResolvedValue({ code: 0, data: {
+    summary: { online_users_now: 99, desktop_active_users_today: 11, web_active_users_today: 22,
+      miniapp_active_users_today: 33, app_active_users_today: 44, wechat_active_users_today: 33 },
+    wechat_collection_started_at_ms: 1,
+    client_usage_trend: [{ date: '2026-12-10', desktop_active_users: 11, web_active_users: 22,
+      miniapp_active_users: 33, app_active_users: 44 }],
+  } })
+  const wrapper = mount(Monitoring, { global: { stubs: { CustomSelect: true, DailyTrendChart: true } } })
+  await flushPromises()
+  const region = wrapper.get('[data-testid="client-usage"]')
+  expect(region.findAll('.monitoring-metric').map(card => card.text())).toEqual([
+    '当前在线用户99','桌面端今日使用人数11','网页今日使用人数22','小程序今日使用人数33','App 今日使用人数44',
+  ])
+  const chart = region.findComponent(DailyTrendChart)
+  expect(chart.props('label')).toBe('各端每日使用人数')
+  expect(chart.props('series').map((series: any) => series.key)).toEqual([
+    'desktop_active_users','web_active_users','miniapp_active_users','app_active_users',
+  ])
+  expect(chart.props('rows')[0].app_active_users).toBe(44)
+  const detail = wrapper.get('[data-testid="wechat-usage"]')
+  expect(detail.text()).not.toContain('微信今日使用人数')
+  expect(detail.findAllComponents(DailyTrendChart).flatMap(item => item.props('series'))
+    .some(item => item.key === 'wechat_active_users')).toBe(false)
+  wrapper.unmount()
 })

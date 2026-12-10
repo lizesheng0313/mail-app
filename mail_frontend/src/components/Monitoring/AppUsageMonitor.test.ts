@@ -12,7 +12,7 @@ beforeEach(() => {
   }, daily: [{ date: '2026-12-09', active_users: 7 }] } })
 })
 describe('App usage monitoring', () => {
-  it('shows installation and bound account counts separately and switches the period', async () => {
+  it('keeps installation counts without repeating activity already shown in client usage', async () => {
     const wrapper = mount(AppUsageMonitor, { global: { stubs: { DailyTrendChart: true } } })
     try {
       await flushPromises()
@@ -20,10 +20,11 @@ describe('App usage monitoring', () => {
       expect(wrapper.text()).toContain('18')
       expect(wrapper.text()).toContain('已绑定人数')
       expect(wrapper.text()).toContain('绑定账号数')
-      await wrapper.find('select').setValue('30')
-      await flushPromises()
+      expect(wrapper.text()).not.toContain('今日活跃人数')
+      expect(wrapper.find('select').exists()).toBe(false)
+      expect(wrapper.find('daily-trend-chart-stub').exists()).toBe(false)
       expect(api.get).toHaveBeenLastCalledWith('/monitoring/app-usage', expect.objectContaining({
-        params: { days: 30 },
+        params: { days: 7 },
       }))
     } finally { wrapper.unmount() }
   })

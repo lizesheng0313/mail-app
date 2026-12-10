@@ -21,7 +21,7 @@
 
         <div class="flex min-h-8 min-w-8 items-center gap-1.5 flex-shrink-0 justify-end">
           <button
-            v-if="emails.length > 0"
+            v-if="allowBatch && emails.length > 0"
             @click="toggleBatchMode"
             class="inline-flex h-7 items-center justify-center rounded-md bg-transparent px-2 text-xs font-medium text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700"
           >
@@ -125,6 +125,7 @@ interface Email {
 }
 
 interface Props {
+  allowBatch?: boolean
   title?: string
   emails: Email[]
   selectedId?: number | null
@@ -135,6 +136,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  allowBatch: true,
   title: '',
   selectedId: null,
   emptyText: '',

@@ -171,3 +171,16 @@
 .monitoring-charts:not(.monitoring-charts-three) > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
+
+.monitoring-client-users .monitoring-metric:first-child {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 1024px) {
+  .monitoring-client-users {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .monitoring-client-users .monitoring-metric:first-child {
+    grid-column: auto;
+  }
+}

@@ -59,7 +59,7 @@ describe('manual inbox refresh', () => {
       page.mailboxType = 'external'
       await flushPromises()
       const button = wrapper.get('[data-region="title"] button[aria-label="立即刷新"]')
-      expect(wrapper.find('[data-region="actions"] button').exists()).toBe(false)
+      expect(wrapper.get('[data-region="actions"] button').text()).toBe('垃圾邮件')
       expect(button.text()).toBe('')
       await button.trigger('click')
       expect(showMessage).toHaveBeenCalledWith('请选择邮箱', 'warning')

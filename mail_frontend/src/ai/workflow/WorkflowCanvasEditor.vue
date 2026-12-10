@@ -1,5 +1,5 @@
 <template>
-  <div ref="editorRoot" class="workflow-editor fixed inset-0 z-[3000] flex flex-col bg-white" role="dialog" aria-modal="true" :aria-label="t('workflowCanvas.title')">
+  <div ref="editorRoot" :style="{ zIndex: testingOpen ? 4000 : undefined }" class="workflow-editor fixed inset-0 z-[3000] flex flex-col bg-white" role="dialog" aria-modal="true" :aria-label="t('workflowCanvas.title')">
     <header class="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-gray-200 px-5">
       <div class="flex min-w-0 items-center gap-3">
         <span class="canvas-tip canvas-tip-below canvas-tip-start">
@@ -13,6 +13,7 @@
       <div class="flex shrink-0 items-center gap-2">
         <button v-if="isTauri()" type="button" class="canvas-button" :disabled="locked" @click="directoriesOpen = true">{{ t('workflowCanvas.localDirectories') }}</button>
         <button type="button" class="canvas-button lg:hidden" :aria-expanded="paletteOpen" @click="paletteOpen = !paletteOpen">{{ t('workflowCanvas.tools') }}</button>
+        <button type="button" class="canvas-button" :disabled="locked" @click="testingOpen = true">{{ t('workflowTest.title') }}</button>
         <button v-if="running" type="button" class="canvas-button canvas-button-danger" @click="stopRun">{{ t('workflowCanvas.stop') }}</button>
         <button v-else type="button" class="canvas-button" :disabled="locked" @click="run">{{ t('workflowCanvas.run') }}</button>
         <button v-if="!draft.inventory_enabled" type="button" class="canvas-button" :aria-label="t('workflowList.export')" :disabled="locked"
@@ -26,6 +27,7 @@
         </span>
       </div>
     </header>
+    <WorkflowTest v-if="testingOpen" :draft="draft" @close="testingOpen = false" @result="applyPreview" />
     <LocalDirectories v-if="directoriesOpen" @close="directoriesOpen = false" />
     <div ref="workspaceArea" class="relative flex min-h-0 flex-1">
       <aside class="workflow-palette hidden shrink-0 flex-col border-r border-gray-200 bg-white lg:flex" :class="{ 'palette-open': paletteOpen }">
@@ -70,7 +72,7 @@
         </div>
       </aside>
       <main ref="canvasArea" tabindex="0" class="relative min-w-0 flex-1 overflow-hidden outline-none" @dragover.prevent @drop.prevent="dropItem" @keydown="onCanvasKeydown">
-        <WorkflowGraph ref="graphRef" :draft="draft" :tools="tools" :selected-id="selectedId" :disabled="locked" :results="graphResults" :log-counts="logCounts" :now="serverNow"
+        <WorkflowGraph ref="graphRef" :draft="draft" :tools="tools" :selected-id="selectedId" :disabled="locked" :results="graphResults" :active-edges="testEdges" :log-counts="logCounts" :now="serverNow"
                        @select="selectObject" @move="moveNode" @connect="connectNodes" @zoom="zoom = $event" />
         <div class="canvas-toolbar absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-gray-200 bg-white p-1.5 shadow-sm"
              role="toolbar" :aria-label="t('workflowCanvas.canvasTools')">
@@ -287,6 +289,7 @@ import { arrange, clone, findInsertionPosition, graphOf, normalizeDraft, savePay
 import { fieldId, fieldValue, findActionTool, parseField, type ConfigField } from './configuration'
 import { addDraftTrigger, managedTriggers, removeDraftTrigger, scheduleOf, triggersOf, triggerTypes, updateDraftTrigger, type WorkflowTrigger } from './triggers'
 import { containsDesktopTool, desktopOnly } from './availability'
+import WorkflowTest from './WorkflowTest.vue'
 import { assistantVisible, registerWorkflowAssistant } from '@/services/unifiedAssistant'
 
 const props = defineProps<{ workflow?: Record<string, any> | null; unified?: boolean; initialPrompt?: string; autoSave?: boolean }>()
@@ -301,6 +304,8 @@ const agentReady = ref(false)
 const paletteTab = ref('tools')
 const paletteOpen = ref(false)
 const directoriesOpen = ref(false)
+const testingOpen = ref(false)
+const testEdges = ref<string[]>([])
 const collapsedCategories = ref(new Set<string>())
 const appearanceOpen = ref(false)
 const aiOpen = ref(false)
@@ -757,8 +762,12 @@ const applyPreview = (result: any) => {
   running.value = false
   runLogs.value = []; logCursor.value = 0; logError.value = ''
   runStartedAt.value = null; runDuration.value = null
-  runStatus.value = result.status === 'invalid' ? 'failed' : result.status
+  runStatus.value = result.status === 'invalid' ? 'failed' : result.status === 'not_triggered' ? 'skipped' : result.status
+  testEdges.value = result.traversed_edges || []
   nodeResults.value = Object.fromEntries((result.nodes || []).map((node: any) => [node.node_id, node]))
+  for (const node of graphOf(draft.value).nodes) {
+    if (node.kind !== 'action') nodeResults.value[node.id] = { status: result.visited_nodes?.includes(node.id) ? 'success' : 'skipped' }
+  }
   errors.value = result.errors || []
 }
 const followRun = (execution: number) => {
@@ -792,6 +801,7 @@ const followRun = (execution: number) => {
   }).finally(() => { if (runController === connection) runController = null })
 }
 const run = async () => {
+  testEdges.value = []
   if (locked.value) return
   if (!isTauri() && containsDesktopTool(draft.value.steps, tools.value)) { requireDesktop(); return }
   if (!checkConfiguration()) return
