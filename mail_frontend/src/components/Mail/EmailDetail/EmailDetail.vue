@@ -27,8 +27,7 @@
     <!-- 邮件详情内容 -->
     <div class="email-copy-region min-h-0 flex-1 overflow-auto break-words">
       <div v-if="!email" class="flex min-h-full flex-col text-gray-400">
-        <CoffeePromotion v-if="showCoffeePromotion" class="hidden lg:flex" />
-        <div class="m-auto p-8 text-center" :class="showCoffeePromotion ? 'lg:hidden' : ''">
+        <div class="m-auto p-8 text-center">
           <svg class="w-16 h-16 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path>
           </svg>
@@ -144,7 +143,6 @@ import { showMessage } from '@/utils/message'
 import HoverTooltip from '@/components/HoverTooltip/index.vue'
 import { useEmailTranslation } from '@/composables/useEmailTranslation'
 
-const CoffeePromotion = defineAsyncComponent(() => import('@/components/Mail/CoffeePromotion/index.vue'))
 const EmailHtmlRenderer = defineAsyncComponent(() => import('@/components/Mail/EmailHtmlRenderer.vue'))
 
 interface Email {
@@ -170,7 +168,6 @@ const props = withDefaults(defineProps<Props>(), {
   emptyText: ''
 })
 const { t } = useI18n()
-const showCoffeePromotion = !isTauri()
 
 defineEmits<{
   expand: [email: Email]

@@ -3,7 +3,7 @@
     <div class="monitoring-panel">
       <div class="monitoring-panel-header mb-0">
         <div class="monitoring-panel-heading">
-          <h2 class="monitoring-panel-title">第三方邮箱成功接入统计</h2>
+          <h2 class="monitoring-panel-title">第三方邮箱使用统计</h2>
         </div>
         <div class="flex shrink-0 items-center gap-3">
           <CustomSelect
@@ -28,12 +28,7 @@
           </button>
         </div>
       </div>
-      <div class="monitoring-metrics monitoring-subsection">
-        <MetricCard label="今日成功接入" :value="formatNumber(summary.today_connected_mailboxes)" />
-        <MetricCard label="所选周期接入" :value="formatNumber(summary.connected_mailboxes)" />
-        <MetricCard label="所选周期接入用户" :value="formatNumber(summary.unique_owners)" />
-        <MetricCard label="周期内接入且正常" :value="formatNumber(summary.active_mailboxes)" />
-      </div>
+
     </div>
 
     <div class="monitoring-charts">
@@ -49,21 +44,11 @@
       </section>
       <section class="monitoring-panel">
         <div class="monitoring-panel-header">
-          <h3 class="monitoring-panel-title">每日接入邮箱 · 按接入方式</h3>
-        </div>
-        <DailyTrendChart
-          :rows="stats.daily || []"
-          :series="authSeries"
-          label="每日接入邮箱 · 按接入方式"
-        />
-      </section>
-      <section class="monitoring-panel">
-        <div class="monitoring-panel-header">
           <div class="monitoring-panel-heading">
-            <h3 class="monitoring-panel-title">每日成功接入用户</h3>
+            <h3 class="monitoring-panel-title">每日使用第三方邮箱人数</h3>
           </div>
         </div>
-        <DailyTrendChart :rows="stats.daily || []" :series="ownerSeries" label="每日成功接入用户" />
+        <DailyTrendChart :rows="stats.usage_daily || []" :series="ownerSeries" label="每日使用第三方邮箱人数" />
       </section>
     </div>
   </div>
@@ -73,7 +58,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { monitoringAPI } from '@/api/monitoring'
 import CustomSelect from '@/components/CustomSelect/index.vue'
-import MetricCard from '@/components/Monitoring/MetricCard.vue'
 import DailyTrendChart from '@/components/Monitoring/DailyTrendChart.vue'
 import type { TrendSeries } from '@/components/Monitoring/dailyTrendOptions'
 import './monitoring.css'
@@ -81,14 +65,9 @@ import { showMessage } from '@/utils/message'
 
 const days = ref('30')
 const loading = ref(false)
-const authSeries: TrendSeries[] = [
-  { key: 'oauth_mailboxes', label: 'OAuth', type: 'line', unit: '个' },
-  { key: 'password_mailboxes', label: '密码 / 授权码', type: 'line', unit: '个' }
-]
-const ownerSeries: TrendSeries[] = [{ key: 'unique_owners', label: '接入用户', unit: '人' }]
+const ownerSeries: TrendSeries[] = [{ key: 'active_users', label: '使用人数', unit: '人' }]
 const stats = ref<any>({ summary: {}, providers: [], daily: [], period: {} })
 
-const summary = computed(() => stats.value.summary || {})
 const providers = computed(() => stats.value.providers || [])
 const dailyRows = computed(() =>
   (stats.value.daily || []).map((day: any) => ({
@@ -109,11 +88,6 @@ const providerSeries = computed<TrendSeries[]>(() =>
     unit: '个'
   }))
 )
-
-const formatNumber = (value: number | string | undefined | null) => {
-  const number = Number(value || 0)
-  return Number.isFinite(number) ? number.toLocaleString('zh-CN') : '0'
-}
 
 const loadStats = async () => {
   loading.value = true

@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { assistantVisible, registerWorkflowAssistant, workflowAssistant } from '@/services/unifiedAssistant'
+import { assistantVisible, registerWorkflowAssistant, workflowAssistant, assistantDock } from '@/services/unifiedAssistant'
 import Assistant from './index.vue'
 
 const mocks = vi.hoisted(() => ({
@@ -41,7 +41,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 })
   localStorage.clear(); sessionStorage.clear()
-  assistantVisible.value = false; workflowAssistant.value = null
+  assistantDock.value = null; assistantVisible.value = false; workflowAssistant.value = null
   state = { mode: 'ai', items: [], unread_count: 0 }
   mocks.get.mockImplementation(async () => ({ code: 0, data: state }))
   mocks.post.mockImplementation(async (path: string, body: any) => {
@@ -64,7 +64,7 @@ afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
   document.body.innerHTML = ''
   vi.useRealTimers()
-  assistantVisible.value = false; workflowAssistant.value = null
+  assistantDock.value = null; assistantVisible.value = false; workflowAssistant.value = null
 })
 
 describe('one assistant entry', () => {
@@ -226,7 +226,7 @@ describe('one assistant entry', () => {
     await wrapper.get('textarea').setValue('保留这条新草稿')
     reject(new Error('断线'))
     await flushPromises()
-    expect(wrapper.get('[data-message-role="user"] img').exists()).toBe(true)
+    expect(wrapper.find('[data-message-role="user"] img').exists()).toBe(true)
     expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('保留这条新草稿')
   })
 
@@ -427,5 +427,33 @@ describe('cat launcher', () => {
     await button.trigger('click')
     expect(assistantVisible.value).toBe(false)
     expect(localStorage.getItem('unified_assistant_panel_position')).toBeNull()
+  })
+})
+
+describe('workspace assistant dock', () => {
+  it('opens in the empty detail column, suggests drafts and yields the column to selected mail', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    assistantDock.value = { element: host, detailOpen: false }
+    const wrapper = mountAssistant()
+    await flushPromises()
+    expect(wrapper.get('.unified-panel').classes()).toContain('assistant-docked')
+    expect(wrapper.findAll('.assistant-suggestions button')).toHaveLength(4)
+    await wrapper.findAll('.assistant-suggestions button')[1].trigger('click')
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('unifiedAssistant.prompt_attachments')
+    expect(mocks.post).not.toHaveBeenCalled()
+    assistantDock.value = { element: host, detailOpen: true }
+    await nextTick()
+    expect(assistantVisible.value).toBe(false)
+    expect(wrapper.find('.unified-panel').exists()).toBe(false)
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    expect(wrapper.get('.unified-panel').classes()).not.toContain('assistant-docked')
+    assistantDock.value = { element: host, detailOpen: false }
+    await nextTick()
+    expect(wrapper.get('.unified-panel').classes()).toContain('assistant-docked')
+    await wrapper.get('header button').trigger('click')
+    expect(wrapper.find('.unified-panel').exists()).toBe(false)
+    await wrapper.get('.assistant-dock-reopen').trigger('click')
+    expect(wrapper.find('.unified-panel').exists()).toBe(true)
   })
 })

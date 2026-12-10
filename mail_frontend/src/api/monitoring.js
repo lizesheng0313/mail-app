@@ -27,17 +27,6 @@ export const monitoringAPI = {
   // 记录页面访问
   recordPageView: (payload) => api.post('/monitoring/page-view', payload),
 
-  // 记录游客转化事件
-  recordProductEvent: (payload) =>
-    api.post('/monitoring/product-event', payload, { suppressErrorMessage: true }),
-
-  // 获取游客转化漏斗
-  getGuestConversionFunnel: (days = 7) =>
-    api.get('/monitoring/guest-conversion-funnel', { params: { days } }),
-
-  getCoffeePromotionClicks: (days = 7) =>
-    api.get('/monitoring/coffee-promotion-clicks', { params: { days } }),
-
   // 离开在线会话
   leaveOnlineSession: (payload) => api.post('/monitoring/online-session/leave', payload),
 

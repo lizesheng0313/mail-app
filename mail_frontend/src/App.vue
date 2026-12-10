@@ -3,7 +3,7 @@
     <RouterView />
     <MobileNavigation />
     <FloatingLiveChat v-if="userStore.isAuthenticated && userStore.user?.is_admin" v-show="!workflowAssistant" />
-    <UnifiedAssistant v-if="!userStore.user?.is_admin || workflowAssistant" />
+    <UnifiedAssistant v-if="!userStore.user?.is_admin || workflowAssistant || assistantDock" />
     <SystemMaintenance ref="maintenanceRef" />
     <AppUpdater ref="updaterRef" />
   </div>
@@ -24,7 +24,7 @@ import { stopDesktopMailboxCache } from '@/services/desktopMailboxCache'
 import { desktopExternalMailSync } from '@/services/desktopExternalMailSync'
 import { setRealtimeIdentity, stopRealtime } from '@/services/realtimeClient'
 import { dispatchMailboxChange } from '@/services/mailboxChanges'
-import { workflowAssistant } from '@/services/unifiedAssistant'
+import { workflowAssistant, assistantDock } from '@/services/unifiedAssistant'
 import { startMobileHeartbeat } from '@/services/mobileSession'
 import MobileNavigation from '@/components/MobileNavigation/index.vue'
 

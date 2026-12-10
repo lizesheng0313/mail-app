@@ -16,3 +16,5 @@ export function registerWorkflowAssistant(context: WorkflowAssistantContext) {
   workflowAssistant.value = context
   return () => { if (workflowAssistant.value === context) workflowAssistant.value = null }
 }
+
+export const assistantDock = shallowRef<{ element: HTMLElement; detailOpen: boolean } | null>(null)

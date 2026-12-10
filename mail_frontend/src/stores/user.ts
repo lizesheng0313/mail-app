@@ -9,7 +9,6 @@ import {
   clearStoredGuestMailboxes,
   getStoredGuestClaimTokens
 } from '@/utils/guestMailboxes'
-import { trackProductEvent } from '@/services/productAnalytics'
 import { clearPasswordCooldown, getPasswordRetryAfter } from '@/services/passwordCooldown'
 import { isAndroidApp } from '@/services/clientPlatform'
 
@@ -21,13 +20,9 @@ export const useUserStore = defineStore('user', () => {
   const verificationCodeSent = ref(false)
   const verificationEmail = ref('')
 
-  const claimStoredGuestMailboxes = async (authProvider?: string) => {
+  const claimStoredGuestMailboxes = async (_authProvider?: string) => {
     const claimTokens = getStoredGuestClaimTokens()
     if (!claimTokens.length) return { success: true, claimedCount: 0 }
-
-    if (authProvider) {
-      trackProductEvent('guest_auth_succeeded', { provider: authProvider })
-    }
 
     try {
       const response: any = await mailboxAPI.claimGuestMailboxes(claimTokens)
@@ -39,7 +34,6 @@ export const useUserStore = defineStore('user', () => {
       useMailboxStore().clearGuestMailboxes()
       if (claimedCount > 0) {
         sessionStorage.setItem('guest_mailboxes_claimed_count', String(claimedCount))
-        trackProductEvent('guest_mailboxes_claimed', { claimed_count: claimedCount })
       }
       return { success: true, claimedCount }
     } catch (error: any) {

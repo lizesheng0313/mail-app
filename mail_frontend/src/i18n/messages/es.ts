@@ -1,6 +1,16 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
   unifiedAssistant: {
+    introduction: "Soy Feimaomao AI. Puedo ayudarte a automatizar el correo.",
+    suggestion_filter: "Crear filtros de correo",
+    suggestion_attachments: "Extraer contenido de adjuntos",
+    suggestion_save: "Guardar correos en el disco local",
+    suggestion_automation: "Automatizar el correo entrante",
+    prompt_filter: "Crea un filtro de correo. Pregunta primero qué mensajes debo filtrar.",
+    prompt_attachments: "Crea un flujo que extraiga y guarde el contenido de los archivos adjuntos recibidos.",
+    prompt_save: "Crea un flujo para guardar correos en el disco local. Confirma primero la carpeta.",
+    prompt_automation: "Crea un flujo que extraiga y guarde códigos de verificación de correos de registro, conservando el original.",
+
       "title": "Feimaomao",
       "open": "Abrir Feimaomao",
       "minimize": "Minimizar",

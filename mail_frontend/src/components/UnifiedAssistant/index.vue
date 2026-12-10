@@ -1,8 +1,8 @@
 <template>
   <WorkflowCanvasEditor v-if="ownedWorkflow" :key="ownedWorkflow.requestId" :workflow="ownedWorkflow.workflow" :initial-prompt="ownedWorkflow.prompt"
                         unified auto-save @saved="workflowSaved" @close="ownedWorkflow = null" />
-  <Teleport :to="portalTarget">
-    <div class="unified-assistant fixed z-[3600]" :style="launcher.style.value">
+  <Teleport :to="docked ? assistantDock!.element : portalTarget">
+    <div v-show="!docked" class="unified-assistant fixed z-[3600]" :style="launcher.style.value">
       <div v-if="launcher.greeting.value && !visible" class="assistant-greeting" :style="greetingStyle" role="status">
         {{ t('unifiedAssistant.greeting') }}
         <button type="button" :aria-label="t('common.close')" @click.stop="launcher.interact">×</button>
@@ -13,9 +13,13 @@
         <span v-if="unread" class="assistant-unread">{{ unread > 99 ? '99+' : unread }}</span>
       </button>
     </div>
-    <section v-if="visible" class="unified-panel fixed z-[3601] flex flex-col overflow-hidden"
-             :style="panelStyle" role="dialog" :aria-label="t('unifiedAssistant.title')" @keydown.esc.stop="minimize">
-      <header class="assistant-header" @pointerdown="launcher.startPanel">
+    <button v-if="docked && !visible" type="button" class="assistant-dock-reopen" @click="visible = true; dockMinimized = false">
+      <span class="assistant-header-avatar"><CatAvatar /></span>{{ t('unifiedAssistant.title') }} AI
+    </button>
+    <section v-if="visible" class="unified-panel flex flex-col overflow-hidden"
+             :class="docked ? 'assistant-docked' : 'fixed z-[3601]'"
+             :style="docked ? undefined : panelStyle" role="dialog" :aria-label="t('unifiedAssistant.title')" @keydown.esc.stop="minimize">
+      <header class="assistant-header" @pointerdown="!docked && launcher.startPanel($event)">
         <span class="assistant-header-avatar"><CatAvatar /><span class="assistant-online-dot" /></span>
         <div class="min-w-0 flex-1">
           <h2 class="assistant-title">{{ t('unifiedAssistant.title') }}</h2>
@@ -29,7 +33,7 @@
         <p v-if="loading" role="status" class="py-4 text-center text-xs text-gray-400">{{ t('common.loading') }}</p>
         <div v-else-if="!timeline.length" class="assistant-message">
           <span class="assistant-message-avatar"><CatAvatar /></span>
-          <div class="assistant-bubble">{{ t('unifiedAssistant.greeting') }}</div>
+          <div class="assistant-bubble">{{ t('unifiedAssistant.introduction') }}</div>
         </div>
         <article v-for="item in timeline" :key="item.id" class="assistant-message" :class="{ 'is-user': item.role === 'user' }"
                  :data-message-role="item.role">
@@ -63,6 +67,11 @@
             </div>
           </div>
         </article>
+        <div v-if="mode === 'ai' && !workflow && !sending" class="assistant-suggestions">
+          <button v-for="key in suggestionKeys" :key="key" type="button" @click="draft = t(`unifiedAssistant.prompt_${key}`); input?.focus()">
+            {{ t(`unifiedAssistant.suggestion_${key}`) }}<ArrowUpRightIcon class="h-4 w-4 shrink-0" />
+          </button>
+        </div>
         <div v-if="sending || (workflow?.busy.value && !lastMessage?.content)" role="status" class="assistant-message assistant-pending">
           <span class="assistant-message-avatar"><CatAvatar /></span>
           <span class="assistant-bubble assistant-typing"><i /><i /><i /><span class="sr-only">{{ t('unifiedAssistant.working') }}</span></span>
@@ -108,7 +117,7 @@ import { ArrowUpIcon, ArrowUpRightIcon, MinusIcon, PhotoIcon } from '@heroicons/
 import { useUserStore } from '@/stores/user'
 import api, { extractApiErrorMessage } from '@/services/api'
 import { workflowApi } from '@/api/workflow'
-import { assistantVisible as visible, workflowAssistant as workflow, type AssistantActivity } from '@/services/unifiedAssistant'
+import { assistantVisible as visible, workflowAssistant as workflow, assistantDock, type AssistantActivity } from '@/services/unifiedAssistant'
 import { getGuestVisitorId } from '@/utils/guestIdentity'
 import { registerRealtimeScope, subscribeRealtime } from '@/services/realtimeClient'
 import { uploadImageFile } from '@/utils/imageUpload'
@@ -126,6 +135,13 @@ const router = useRouter()
 const userStore = useUserStore()
 const isAdmin = computed(() => !!userStore.user?.is_admin)
 const launcher = useAssistantLauncher(visible)
+const docked = computed(() => !!assistantDock.value && !assistantDock.value.detailOpen && !workflow.value)
+const dockMinimized = ref(false)
+const suggestionKeys = ['filter', 'attachments', 'save', 'automation']
+watch(docked, (value, previous) => {
+  if (value && !dockMinimized.value) visible.value = true
+  else if (previous && assistantDock.value?.detailOpen) visible.value = false
+}, { immediate: true })
 const messages = ref<Message[]>([])
 const outgoing = ref<Message[]>([])
 const mode = ref('ai')
@@ -183,7 +199,7 @@ const messageError = (cause: any) => extractApiErrorMessage(cause?.response?.dat
 const messageTime = (value: number) => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 const atBottom = () => !scrollArea.value || scrollArea.value.scrollHeight - scrollArea.value.scrollTop - scrollArea.value.clientHeight < 48
 const follow = async () => { await nextTick(); if (scrollArea.value) scrollArea.value.scrollTop = scrollArea.value.scrollHeight }
-function minimize() { visible.value = false; launcher.interact() }
+function minimize() { if (docked.value) dockMinimized.value = true; visible.value = false; launcher.interact() }
 function fullscreenChange() { portalTarget.value = document.fullscreenElement || 'body' }
 
 function reconcileMessages(items: Message[]) {
@@ -356,6 +372,12 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .unified-panel { border: 1px solid #e4ebe6; border-radius: 24px; background: white; box-shadow: 0 20px 64px #16382424, 0 3px 12px #1638240a; isolation: isolate; animation: assistant-open .18s ease-out; }
+.assistant-docked { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; box-shadow: none; animation: none; }
+.assistant-docked .assistant-header { cursor: default; touch-action: auto; }
+.assistant-dock-reopen { display: flex; align-items: center; gap: 12px; padding: 16px; width: 100%; color: #24392b; font-weight: 600; }
+.assistant-suggestions { display: grid; gap: 8px; margin: 12px 0 20px 42px; }
+.assistant-suggestions button { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; text-align: left; border: 1px solid #e4ebe6; border-radius: 14px; background: white; color: #43564a; font-size: 13px; line-height: 1.6; }
+.assistant-suggestions button:hover { background: #f4faf5; border-color: #9ed6af; }
 .assistant-header { cursor: grab; touch-action: none; user-select: none; display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 17px 18px; border-bottom: 1px solid #edf1ee; background: linear-gradient(110deg, #f4faf5, white 75%); }
 .assistant-header:active { cursor: grabbing; }
 .assistant-header-avatar { position: relative; width: 42px; height: 42px; flex-shrink: 0; border: 2px solid white; border-radius: 50%; box-shadow: 0 2px 6px #1838250a; }

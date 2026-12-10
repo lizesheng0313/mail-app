@@ -10,7 +10,6 @@ import {
   removeStoredGuestMailbox,
   upsertStoredGuestMailbox
 } from '@/utils/guestMailboxes'
-import { trackProductEvent } from '@/services/productAnalytics'
 
 export const useMailboxStore = defineStore('mailbox', () => {
   const mailboxes = ref<Mailbox[]>([])
@@ -134,7 +133,6 @@ export const useMailboxStore = defineStore('mailbox', () => {
   }
 
   const getTempMailbox = async () => {
-    const startedAt = Date.now()
     loading.value = true
     claimingMailbox.value = true
     try {
@@ -160,20 +158,11 @@ export const useMailboxStore = defineStore('mailbox', () => {
         } else {
           guestDailyUsed.value = countGuestMailboxesCreatedToday(guestMailboxes.value)
         }
-        trackProductEvent('guest_mailbox_created', {
-          duration_ms: Date.now() - startedAt
-        })
         return { success: true, data: tempMailbox.value }
       }
-      trackProductEvent('guest_mailbox_create_failed', {
-        duration_ms: Date.now() - startedAt
-      })
       await fetchGuestQuota()
       return { success: false, error: response.message }
     } catch (error: any) {
-      trackProductEvent('guest_mailbox_create_failed', {
-        duration_ms: Date.now() - startedAt
-      })
       await fetchGuestQuota()
       return {
         success: false,

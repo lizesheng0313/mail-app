@@ -1,5 +1,15 @@
 const en = {
   unifiedAssistant: {
+    introduction: "I’m Feimaomao AI. I can help automate your email.",
+    suggestion_filter: "Create email filters",
+    suggestion_attachments: "Extract attachment content",
+    suggestion_save: "Save email to a local drive",
+    suggestion_automation: "Automate incoming email",
+    prompt_filter: "Help me create an email filter. Ask which messages to filter first.",
+    prompt_attachments: "Create a workflow to extract and save content from incoming email attachments.",
+    prompt_save: "Create a workflow to save email to a local drive. Confirm the folder first.",
+    prompt_automation: "Create a workflow to extract and save verification codes from registration emails, keeping the original.",
+
       "title": "Feimaomao",
       "open": "Open Feimaomao",
       "minimize": "Minimize assistant",

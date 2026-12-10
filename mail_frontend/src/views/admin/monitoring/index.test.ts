@@ -42,58 +42,17 @@ beforeEach(() => {
 
 afterEach(() => { vi.useRealTimers(); localStorage.clear() })
 
-describe('coffee promotion monitoring', () => {
-  it('shows total people and brand clicks with an independent date selector', async () => {
-    route.meta.monitoringSection = 'business'
-    api.getCoffeePromotionClicks.mockResolvedValue({
-      code: 0,
-      data: {
-        totals: { clicks: 12, visitors: 5 },
-        products: [
-          { provider: 'luckin', label: '瑞幸咖啡', clicks: 7, visitors: 3 },
-          { provider: 'starbucks', label: '星巴克', clicks: 5, visitors: 4 }
-        ]
-      }
-    })
-    const wrapper = mount(Monitoring, {
-      global: { stubs: { CustomSelect: true, DailyTrendChart: true } }
-    })
-    await flushPromises()
-    const panel = wrapper.find('[data-testid="coffee-promotion-clicks"]')
-    expect(panel.text()).toContain('咖啡推广')
-    expect(panel.findAll('tbody tr').map(row => row.text())).toEqual([
-      '瑞幸咖啡73', '星巴克54'
-    ])
-    expect(api.getCoffeePromotionClicks).toHaveBeenCalledWith(7)
-    panel.findComponent(CustomSelect).vm.$emit('update:modelValue', '30')
-    await flushPromises()
-    expect(api.getCoffeePromotionClicks).toHaveBeenLastCalledWith(30)
-    wrapper.unmount()
-  })
-
-  it('keeps the latest selected period when responses arrive out of order', async () => {
-    route.meta.monitoringSection = 'business'
-    const wrapper = mount(Monitoring, {
-      global: { stubs: { CustomSelect: true, DailyTrendChart: true } }
-    })
-    await flushPromises()
-    let resolveOlder!: (value: any) => void
-    api.getCoffeePromotionClicks.mockImplementationOnce(() => new Promise(resolve => { resolveOlder = resolve }))
-    api.getCoffeePromotionClicks.mockResolvedValueOnce({
-      code: 0, data: { totals: { clicks: 99, visitors: 18 }, products: [] }
-    })
-    const selector = wrapper.find('[data-testid="coffee-promotion-clicks"]').findComponent(CustomSelect)
-    selector.vm.$emit('update:modelValue', '30')
-    await flushPromises()
-    selector.vm.$emit('update:modelValue', '14')
-    await flushPromises()
-    resolveOlder({ code: 0, data: { totals: { clicks: 77, visitors: 11 }, products: [] } })
-    await flushPromises()
-    const text = wrapper.find('[data-testid="coffee-promotion-clicks"]').text()
-    expect(text).toContain('99')
-    expect(text).not.toContain('77')
-    wrapper.unmount()
-  })
+it('does not load retired reports or render duplicate metrics', async () => {
+  route.meta.monitoringSection = 'business'
+  const wrapper = mount(Monitoring, { global: { stubs: { CustomSelect: true, DailyTrendChart: true } } })
+  await flushPromises()
+  expect(api.getCoffeePromotionClicks).not.toHaveBeenCalled()
+  expect(api.getGuestConversionFunnel).not.toHaveBeenCalled()
+  for (const label of ['咖啡推广','游客邮箱转化漏斗','微信端每日成功发件','站内客户端今日请求','开放平台今日请求','每日访问分享人数','每日访问分享次数','每日分享访问来源']) expect(wrapper.text()).not.toContain(label)
+  const labels = wrapper.findAllComponents(DailyTrendChart).map(chart => chart.props('label'))
+  expect(labels).toContain('每日创建工作流人数')
+  expect(labels).toContain('每日工作流调用次数')
+  wrapper.unmount()
 })
 
 describe('independent mailbox monitoring dimensions', () => {
@@ -221,8 +180,8 @@ describe('independent mailbox monitoring dimensions', () => {
     })
     await flushPromises()
     const text = wrapper.text()
-    expect(text).toContain('站内客户端今日请求')
-    expect(text).toContain('开放平台今日请求')
+    expect(text).not.toContain('站内客户端今日请求')
+    expect(text).not.toContain('开放平台今日请求')
     const charts = wrapper.findAllComponents(DailyTrendChart)
     const applicationChart = charts.find((chart) => chart.props('label') === '每日邮箱申请')!
     const applicationOption = buildDailyTrendOption(
@@ -263,13 +222,12 @@ describe('independent mailbox monitoring dimensions', () => {
     expect(wechatOption.series.map((series: any) => series.data)).toEqual([[5], [3], [1], [2], [4]])
     const shareCards = wrapper.find('[data-testid="share-trend"]')
     const shareCharts = shareCards.findAllComponents(DailyTrendChart)
-    expect(shareCharts.slice(0, 3).map((chart) => chart.props('label'))).toEqual([
+    expect(shareCharts.slice(0, 3).map((chart: any) => chart.props('label'))).toEqual([
       '每日创建分享人数',
-      '每日新建分享链接',
-      '每日访问分享人数'
+      '每日新建分享链接'
     ])
     expect(
-      shareCharts.map((chart) => {
+      shareCharts.map((chart: any) => {
         const option = buildDailyTrendOption(chart.props('rows'), chart.props('series'), {
           showValues: true
         }) as any
@@ -279,9 +237,7 @@ describe('independent mailbox monitoring dimensions', () => {
       })
     ).toEqual([
       ['人', [[6, 3]]],
-      ['条', [[10, 5]]],
-      ['人', [[12, 8]]],
-      ['次', [[30, 12]]]
+      ['条', [[10, 5]]]
     ])
     expect(shareCards.text()).not.toContain('首次分享人数')
     expect(shareCards.text()).not.toContain('再次分享人数')
@@ -320,7 +276,7 @@ describe('independent mailbox monitoring dimensions', () => {
       .find('[data-testid="share-channels"]')
       .findAllComponents(DailyTrendChart)
     const sourceOptions = sourceCharts.map(
-      (chart) => buildDailyTrendOption(chart.props('rows'), chart.props('series')) as any
+      (chart: any) => buildDailyTrendOption(chart.props('rows'), chart.props('series')) as any
     )
     expect(sourceOptions[0].xAxis.data).toEqual(['2026-10-18', '2026-10-19', '2026-10-20'])
     expect(
@@ -329,14 +285,7 @@ describe('independent mailbox monitoring dimensions', () => {
       ['网页', 'line', [4, 0, 0]],
       ['桌面端', 'line', [0, 0, 2]]
     ])
-    expect(sourceOptions[1].series.map((series: any) => [series.name, series.data])).toEqual([
-      ['网页', [7, 0, 0]],
-      ['桌面端', [0, 0, 5]],
-      ['未标记来源', [8, 0, 0]]
-    ])
-    expect(sourceOptions[0].series[1].itemStyle.color).toBe(
-      sourceOptions[1].series[1].itemStyle.color
-    )
+    expect(sourceOptions).toHaveLength(1)
     wrapper.unmount()
   })
 

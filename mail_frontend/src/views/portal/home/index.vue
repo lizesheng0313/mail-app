@@ -380,25 +380,9 @@
     <!-- 右栏：详情-->
     <template #right>
       <template v-if="currentView === 'emails'">
-        <div
-          v-if="!userStore.isAuthenticated && mailboxType !== 'system'"
-          class="flex h-full flex-col"
-        >
-          <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-4">
-            <h2 class="text-base font-semibold text-black">{{ t('emailDetail.title') }}</h2>
-          </div>
-          <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <CoffeePromotion v-if="!isTauri()" class="hidden lg:flex" />
-            <div class="m-auto p-8 text-center text-gray-400" :class="!isTauri() ? 'lg:hidden' : ''">
-              <svg class="w-16 h-16 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path>
-              </svg>
-              <p class="text-sm">{{ t('emailDetail.emptyText') }}</p>
-            </div>
-          </div>
-        </div>
+        <div v-show="!mailStore.selectedEmail" ref="assistantDockHost" class="h-full min-h-0" data-testid="workspace-assistant" />
         <EmailDetail
-          v-else
+          v-if="mailStore.selectedEmail"
           :email="mailStore.selectedEmail || null"
           @expand="openEmailModal"
           @reply="handleReplyExternalEmail"
@@ -581,9 +565,8 @@ import {
   GUEST_MAILBOX_DAILY_LIMIT,
   loadStoredGuestMailboxes
 } from '@/utils/guestMailboxes'
-import { trackProductEvent } from '@/services/productAnalytics'
+import { assistantDock } from '@/services/unifiedAssistant'
 
-const CoffeePromotion = defineAsyncComponent(() => import('@/components/Mail/CoffeePromotion/index.vue'))
 const ShareMailboxModal = defineAsyncComponent(() => import('@/components/Mail/ShareMailboxModal.vue'))
 const SendEmailModal = defineAsyncComponent(() => import('@/components/Mail/SendEmailModal.vue'))
 const EmailContentModal = defineAsyncComponent(() => import('@/components/Mail/EmailContentModal.vue'))
@@ -628,6 +611,11 @@ const externalEmailListRef = ref()
 const hostedEmailListRef = ref()
 const mailboxType = ref<'system' | 'hosted' | 'external'>(props.initialMailboxType)
 const currentView = ref<'emails' | 'send-email' | 'outbox'>('emails')
+const assistantDockHost = ref<HTMLElement>()
+watch([assistantDockHost, () => currentView.value, () => mailStore.selectedEmail], ([element, view, email]) => {
+  assistantDock.value = element && view === 'emails' ? { element, detailOpen: !!email } : null
+}, { flush: 'post' })
+onBeforeUnmount(() => { if (assistantDock.value?.element === assistantDockHost.value) assistantDock.value = null })
 const mobileActivePane = ref<'left' | 'middle' | 'right' | 'main'>('left')
 const mobilePanes = computed(() => {
   const mailboxes = { key: 'left' as const, label: t('workspace.mailboxes') }
@@ -637,7 +625,7 @@ const mobilePanes = computed(() => {
   return [
     mailboxes,
     { key: 'middle' as const, label: currentView.value === 'outbox' ? t('userLayout.outbox') : t('mail.inbox') },
-    { key: 'right' as const, label: t('emailDetail.title') }
+    { key: 'right' as const, label: mailStore.selectedEmail ? t('emailDetail.title') : t('unifiedAssistant.title') + ' AI' }
   ]
 })
 watch(currentView, (view) => {
@@ -1269,25 +1257,6 @@ const promptGuestRegister = (feature = guestPreviewFeatureLabel.value) => {
 const handleGuestRegisterConfirm = () => {
   showGuestRegisterDialog.value = false
   router.push('/login?mode=register')
-}
-
-const trackGuestMailboxActivity = (emails: any[] = []) => {
-  if (userStore.isAuthenticated || !emails.length) return
-  const mailboxId = Number(mailboxStore.tempMailbox?.id || 0)
-  if (!mailboxId) return
-  const firstEmailKey = `guest_mailbox_first_email_tracked_${mailboxId}`
-  if (localStorage.getItem(firstEmailKey) !== '1') {
-    localStorage.setItem(firstEmailKey, '1')
-    trackProductEvent('guest_first_email_received')
-  }
-  const verificationCodeKey = `guest_mailbox_code_tracked_${mailboxId}`
-  if (
-    localStorage.getItem(verificationCodeKey) !== '1'
-    && emails.some((email) => String(email?.verification_code || '').trim())
-  ) {
-    localStorage.setItem(verificationCodeKey, '1')
-    trackProductEvent('guest_verification_code_detected')
-  }
 }
 
 // 保存每个Tab的选中邮件
@@ -2681,7 +2650,6 @@ watch(
   () => mailStore.emails,
   (emails) => {
     registerTitleAlertEmails('system', Array.isArray(emails) ? emails : [])
-    trackGuestMailboxActivity(Array.isArray(emails) ? emails : [])
   }
 )
 
@@ -2721,9 +2689,6 @@ watch(mailboxType, type => {
 
 // 页面加载时获取数据并启动自动刷新
 onMounted(async () => {
-  if (!userStore.isAuthenticated) {
-    trackProductEvent('guest_home_view')
-  }
   window.addEventListener(
     'external-mailbox-recovered',
     handleRecoveredMailboxEvent as EventListener
@@ -3763,9 +3728,6 @@ const confirmDeleteEmails = async () => {
 // 复制验证码
 const copyVerificationCode = (code: string) => {
   navigator.clipboard.writeText(code)
-  if (!userStore.isAuthenticated) {
-    trackProductEvent('guest_verification_code_copied')
-  }
   showMessage(t('home.copyCodeSuccess'), 'success')
 }
 

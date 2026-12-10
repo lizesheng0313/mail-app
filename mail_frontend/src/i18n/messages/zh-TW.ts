@@ -1,5 +1,15 @@
 const zhTW = {
   unifiedAssistant: {
+    introduction: "我是肥貓貓 AI，可以幫您建立郵件自動化。",
+    suggestion_filter: "建立郵件過濾規則",
+    suggestion_attachments: "擷取附件中的內容",
+    suggestion_save: "把郵件儲存到本機硬碟",
+    suggestion_automation: "收到郵件後自動處理",
+    prompt_filter: "幫我建立郵件過濾規則，先問我需要過濾哪些郵件",
+    prompt_attachments: "幫我建立流程，收到附件郵件後擷取附件內容並整理儲存",
+    prompt_save: "幫我建立流程，把郵件儲存到本機硬碟，先確認儲存位置",
+    prompt_automation: "幫我建立流程，收到註冊郵件後擷取驗證碼並儲存，保留原文",
+
       "title": "肥貓貓",
       "open": "開啟肥貓貓",
       "minimize": "收起助手",

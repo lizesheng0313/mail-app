@@ -285,7 +285,7 @@
                 class="block px-3 py-2 text-sm rounded-md hover:bg-gray-50 transition-colors"
                 :class="$route.path === '/admin/monitoring/external-mailboxes' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600 hover:text-gray-900'"
               >
-                第三方邮箱登录
+                第三方邮箱监控
               </router-link>
             </div>
           </div>
@@ -454,7 +454,7 @@ const pageTitle = computed(() => {
     '/admin/domains': '域名管理',
     '/admin/monitoring': '系统监控',
     '/admin/monitoring/business': '业务监控',
-    '/admin/monitoring/external-mailboxes': '第三方邮箱登录',
+    '/admin/monitoring/external-mailboxes': '第三方邮箱监控',
     '/admin/proxy': '代理管理',
     '/admin/users': '用户列表',
     '/admin/outlook-inventory': 'Outlook 库存',

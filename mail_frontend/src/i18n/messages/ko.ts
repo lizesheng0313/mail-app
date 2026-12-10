@@ -1,6 +1,16 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
   unifiedAssistant: {
+    introduction: "肥猫猫 AI입니다. 이메일 자동화를 도와드립니다.",
+    suggestion_filter: "메일 필터 만들기",
+    suggestion_attachments: "첨부 파일 내용 추출",
+    suggestion_save: "메일을 로컬 드라이브에 저장",
+    suggestion_automation: "받은 메일 자동 처리",
+    prompt_filter: "메일 필터를 만들어 주세요. 먼저 어떤 메일을 필터링할지 물어봐 주세요.",
+    prompt_attachments: "첨부 메일을 받으면 첨부 내용을 추출하고 저장하는 워크플로를 만들어 주세요.",
+    prompt_save: "메일을 로컬 드라이브에 저장하는 워크플로를 만들어 주세요. 저장 위치를 먼저 확인해 주세요.",
+    prompt_automation: "가입 메일에서 인증 코드를 추출하고 저장하며 원문을 보관하는 워크플로를 만들어 주세요.",
+
       "title": "Feimaomao",
       "open": "Feimaomao 열기",
       "minimize": "최소화",

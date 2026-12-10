@@ -9,7 +9,7 @@ vi.mock('@/api/monitoring', () => ({
     getExternalMailboxLogins: vi.fn().mockResolvedValue({
       code: 0,
       data: {
-        summary: {},
+        usage_daily: [{ date: '2026-10-18', active_users: 9 }, { date: '2026-10-19', active_users: 0 }],
         providers: [{ key: 'google', name: 'Google', connected_mailboxes: 3 }],
         daily: [
           {
@@ -55,16 +55,11 @@ it('shows company and connection method trends independently while preserving ze
   expect(option.series.map((series: any) => [series.name, series.type, series.data])).toEqual([
     ['Google', 'line', [3, 0]]
   ])
-  const authChart = charts.find((chart) => chart.props('label') === '每日接入邮箱 · 按接入方式')!
-  option = buildDailyTrendOption(authChart.props('rows'), authChart.props('series')) as any
-  expect(option.xAxis.data).toEqual(['2026-10-18', '2026-10-19'])
-  expect(option.series.map((series: any) => [series.type, series.data])).toEqual([
-    ['line', [2, 0]],
-    ['line', [1, 0]]
-  ])
-  const ownerChart = charts.find((chart) => chart.props('label') === '每日成功接入用户')!
+  const ownerChart = charts.find(chart => chart.props('label') === '每日使用第三方邮箱人数')!
   option = buildDailyTrendOption(ownerChart.props('rows'), ownerChart.props('series')) as any
-  expect(option.series[0].data).toEqual([2, 0])
-  expect(charts).toHaveLength(3)
+  expect(option.series[0].data).toEqual([9, 0])
+  expect(charts).toHaveLength(2)
+  expect(wrapper.findAll('.monitoring-metric')).toHaveLength(0)
+  expect(wrapper.text()).not.toContain('接入方式')
   wrapper.unmount()
 })

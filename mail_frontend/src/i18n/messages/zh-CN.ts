@@ -1,5 +1,15 @@
 const zhCN = {
   unifiedAssistant: {
+    introduction: "我是肥猫猫 AI，可以帮您创建邮件自动化。",
+    suggestion_filter: "创建邮件过滤规则",
+    suggestion_attachments: "提取附件中的内容",
+    suggestion_save: "把邮件保存到本地硬盘",
+    suggestion_automation: "收到邮件后自动处理",
+    prompt_filter: "帮我创建邮件过滤规则，先问我需要过滤哪些邮件",
+    prompt_attachments: "帮我创建流程，收到带附件的邮件后提取附件内容并整理保存",
+    prompt_save: "帮我创建流程，把邮件保存到本地硬盘，先确认保存位置",
+    prompt_automation: "帮我创建流程，收到注册邮件后提取验证码并保存，保留原文",
+
       "title": "肥猫猫",
       "open": "打开肥猫猫",
       "minimize": "收起助手",

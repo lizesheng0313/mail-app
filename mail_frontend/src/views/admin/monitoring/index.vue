@@ -121,41 +121,6 @@
           />
         </div>
 
-        <section class="monitoring-panel" data-testid="coffee-promotion-clicks">
-          <div class="monitoring-panel-header">
-            <h3 class="monitoring-panel-title">咖啡推广</h3>
-            <CustomSelect
-              v-model="coffeeStatsDays"
-              class="monitoring-period"
-              size="sm"
-              :options="periodOptions"
-              @update:modelValue="loadCoffeePromotionClicks"
-            />
-          </div>
-          <div class="monitoring-metrics monitoring-metrics-compact">
-            <MetricCard label="点击次数" :value="formatNumber(coffeeStats.totals?.clicks)" />
-            <MetricCard label="点击人数" :value="formatNumber(coffeeStats.totals?.visitors)" />
-          </div>
-          <div class="monitoring-subsection overflow-x-auto">
-            <table class="w-full text-left text-sm">
-              <thead>
-                <tr class="border-b border-gray-200 text-gray-500">
-                  <th class="py-3 font-medium">商品</th>
-                  <th class="px-4 py-3 text-right font-medium">点击次数</th>
-                  <th class="py-3 text-right font-medium">点击人数</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="product in coffeeStats.products || []" :key="product.provider" class="border-b border-gray-100">
-                  <td class="py-3">{{ product.label }}</td>
-                  <td class="px-4 py-3 text-right tabular-nums">{{ formatNumber(product.clicks) }}</td>
-                  <td class="py-3 text-right tabular-nums">{{ formatNumber(product.visitors) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
         <section class="monitoring-panel">
           <div class="monitoring-panel-header">
             <h3 class="monitoring-panel-title">在线与桌面端使用</h3>
@@ -262,6 +227,10 @@
                   label="每日使用 API 人数"
                 />
               </article>
+              <article v-for="chart in workflowCharts" :key="chart.label" class="monitoring-trend-panel">
+                <h4 class="mb-4 text-sm font-semibold text-gray-900">{{ chart.label }}</h4>
+                <DailyTrendChart :rows="businessStats.trend || []" :series="chart.series" :label="chart.label" />
+              </article>
             </div>
           </div>
         </section>
@@ -282,11 +251,7 @@
               >
                 <div class="monitoring-share-chart-header">
                   <h4>{{ chart.label }}</h4>
-                  <p>
-                    <span>今日</span
-                    ><strong>{{ formatNumber(businessStats.summary?.[chart.summaryKey]) }}</strong
-                    ><span>{{ chart.unit }}</span>
-                  </p>
+
                 </div>
                 <DailyTrendChart
                   :rows="businessStats.trend || []"
@@ -309,11 +274,7 @@
               >
                 <div class="monitoring-share-chart-header">
                   <h4>{{ chart.label }}</h4>
-                  <p>
-                    <span>近 {{ businessStatsDays }} 天</span
-                    ><strong>{{ formatNumber(chart.total) }}</strong
-                    ><span>{{ chart.unit }}</span>
-                  </p>
+
                 </div>
                 <DailyTrendChart
                   :rows="chart.rows"
@@ -327,51 +288,6 @@
           </div>
         </section>
 
-        <section class="monitoring-panel">
-          <div class="monitoring-panel-header">
-            <div class="monitoring-panel-heading">
-              <h3 class="monitoring-panel-title">游客邮箱转化漏斗</h3>
-              <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs leading-5 text-gray-500">
-                <span
-                  >自动创建失败 {{ guestConversionFunnel.mailbox_create_failures || 0 }} 次</span
-                >
-                <span v-for="signal in guestConversionFunnel.signals || []" :key="signal.event_name"
-                  >{{ signal.label }} {{ signal.visitors || 0 }} 人</span
-                >
-              </div>
-            </div>
-            <CustomSelect
-              v-model="guestFunnelDays"
-              class="monitoring-period"
-              size="sm"
-              :options="periodOptions"
-              @update:modelValue="loadGuestConversionFunnel"
-            />
-          </div>
-          <div v-if="guestConversionFunnel.stages?.length" class="monitoring-funnel-scroll">
-            <ol class="monitoring-funnel">
-              <li
-                v-for="(stage, index) in guestConversionFunnel.stages"
-                :key="stage.event_name"
-                class="monitoring-funnel-stage"
-              >
-                <p class="mb-2 text-xs font-medium tabular-nums text-primary-600">
-                  {{ String(index + 1).padStart(2, '0') }}
-                </p>
-                <p class="text-xs leading-5 text-gray-600">{{ stage.label }}</p>
-                <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900">
-                  {{ stage.visitors || 0 }}
-                </p>
-                <p class="mt-1 text-xs leading-5 text-gray-500">
-                  {{ index === 0 ? '起始访客' : `上一步 ${stage.conversion_rate || 0}%` }}
-                </p>
-              </li>
-            </ol>
-          </div>
-          <p v-else class="rounded-lg bg-gray-50 py-8 text-center text-sm text-gray-400">
-            暂无游客转化数据
-          </p>
-        </section>
       </template>
     </div>
 
@@ -437,8 +353,6 @@ const userStats = ref<any>({})
 const pageAnalytics = ref<any>({})
 const geoDistribution = ref<any>({}) // 新增地理分布数据
 const businessStats = ref<any>({ summary: {}, trend: [] })
-const guestConversionFunnel = ref<any>({ stages: [], signals: [], mailbox_create_failures: 0 })
-const coffeeStats = ref<any>({ totals: {}, products: [] })
 const mailboxApplicationKinds = [
   { key: 'system', label: '系统邮箱' },
   { key: 'hosted', label: '域名邮箱' }
@@ -474,7 +388,7 @@ const apiResultCharts = computed(() =>
     for (const item of businessStats.value.api_breakdown_trend) {
       if (item.api_scope !== scope) continue
       if (apiAuthMode.value !== 'all' && item.auth_mode !== apiAuthMode.value) continue
-      const day = byDate.get(item.date) || { date: item.date }
+      const day: TrendRow = byDate.get(item.date) || { date: item.date }
       for (const key of ['success_calls', 'failed_calls']) {
         const value = Number(item[key] || 0)
         day[key] = Number(day[key] || 0) + (Number.isFinite(value) ? value : 0)
@@ -498,17 +412,15 @@ const shareChannelRows = computed<TrendRow[]>(() => {
     byDate.set(row.date, { date: row.date })
   }
   for (const row of businessStats.value.share_channel_trend || []) {
-    const day = byDate.get(row.date) || { date: row.date }
+    const day: TrendRow = byDate.get(row.date) || { date: row.date }
     day[`created_${row.source_channel}`] = Number(row.created || 0)
-    day[`visits_${row.source_channel}`] = Number(row.visits || 0)
     byDate.set(row.date, day)
   }
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
 })
 const shareChannelCharts = computed(() =>
   [
-    { key: 'created', label: '每日链接创建来源', unit: '条' },
-    { key: 'visits', label: '每日分享访问来源', unit: '次' }
+    { key: 'created', label: '每日链接创建来源', unit: '条' }
   ].map((metric) => {
     const series: TrendSeries[] = shareSources
       .filter((source) =>
@@ -590,14 +502,6 @@ const wechatMetrics = computed(() =>
 )
 const apiMetrics = computed(() => [
   {
-    label: '站内客户端今日请求',
-    value: formatNumber(businessStats.value.summary?.business_api_calls_today)
-  },
-  {
-    label: '开放平台今日请求',
-    value: formatNumber(businessStats.value.summary?.api_calls_today)
-  },
-  {
     label: '开放平台已启用用户',
     value: formatNumber(businessStats.value.summary?.api_enabled_users)
   },
@@ -614,18 +518,6 @@ const shareMetrics = computed(() => [
   {
     label: `近 ${businessStatsDays.value} 天创建分享人数`,
     value: `${formatNumber(businessStats.value.summary?.share_users_period)} 人`
-  },
-  {
-    label: '今日新建分享链接',
-    value: `${formatNumber(businessStats.value.summary?.share_links_created_today)} 条`
-  },
-  {
-    label: '今日被访问链接',
-    value: `${formatNumber(businessStats.value.summary?.share_links_opened_today)} 条`
-  },
-  {
-    label: '今日访问分享人数',
-    value: `${formatNumber(businessStats.value.summary?.share_visitors_today)} 人`
   }
 ])
 
@@ -659,10 +551,6 @@ const wechatCharts: TrendPanel[] = [
       { key: 'wechat_share_creates', label: '分享创建', unit: '次' },
       { key: 'wechat_share_visits', label: '分享打开', unit: '次' }
     ]
-  },
-  {
-    label: '微信端每日成功发件',
-    series: [{ key: 'wechat_send_count', label: '成功发件记录', unit: '封' }]
   }
 ]
 const mailboxCharts: TrendPanel[] = [
@@ -690,6 +578,10 @@ const mailboxCharts: TrendPanel[] = [
     }))
   }
 ]
+const workflowCharts: TrendPanel[] = [
+  { label: '每日创建工作流人数', series: [{ key: 'workflow_creators', label: '创建人数', unit: '人' }] },
+  { label: '每日工作流调用次数', series: [{ key: 'workflow_calls', label: '调用次数', unit: '次' }] }
+]
 const apiUserSeries: TrendSeries[] = [
   { key: 'business_api_active_users', label: '站内 API 使用人数', unit: '人' },
   { key: 'api_active_users', label: '开放平台 API 使用人数', unit: '人' }
@@ -716,20 +608,6 @@ const shareCharts: (TrendPanel & { summaryKey: string; unit: string })[] = [
         color: '#2563eb'
       }
     ]
-  },
-  {
-    label: '每日访问分享人数',
-    summaryKey: 'share_visitors_today',
-    unit: '人',
-    series: [
-      { key: 'share_visitors', label: '访问分享人数', type: 'bar', unit: '人', color: '#10b981' }
-    ]
-  },
-  {
-    label: '每日访问分享次数',
-    summaryKey: 'share_visits_today',
-    unit: '次',
-    series: [{ key: 'share_visits', label: '访问分享次数', unit: '次', color: '#10b981' }]
   }
 ]
 
@@ -738,9 +616,6 @@ const userStatsDays = ref('7')
 const pageAnalyticsDays = ref('7')
 const geoMode = ref('china') // 默认显示中国地图
 const businessStatsDays = ref('7')
-const guestFunnelDays = ref('7')
-const coffeeStatsDays = ref('7')
-let coffeeStatsRequest = 0
 
 const worldMapChart = ref<HTMLDivElement>()
 let mapChart: echarts.ECharts | null = null
@@ -822,38 +697,6 @@ const loadBusinessStats = async () => {
   }
 }
 
-const loadGuestConversionFunnel = async () => {
-  try {
-    const response: any = await monitoringAPI.getGuestConversionFunnel(
-      parseInt(guestFunnelDays.value)
-    )
-    if (response.code === 0) {
-      guestConversionFunnel.value = response.data
-    } else {
-      showMessage(response.message || '获取游客转化漏斗失败', 'error')
-    }
-  } catch (error) {
-    console.error('加载游客转化漏斗失败:', error)
-  }
-}
-
-const loadCoffeePromotionClicks = async () => {
-  const request = ++coffeeStatsRequest
-  try {
-    const response: any = await monitoringAPI.getCoffeePromotionClicks(parseInt(coffeeStatsDays.value))
-    if (request !== coffeeStatsRequest) return
-    if (response.code === 0) {
-      coffeeStats.value = response.data
-    } else {
-      showMessage(response.message || '获取咖啡推广统计失败', 'error')
-    }
-  } catch (error) {
-    if (request === coffeeStatsRequest) {
-      showMessage('获取咖啡推广统计失败', 'error')
-    }
-  }
-}
-
 // 加载地理分布数据
 const loadGeoDistribution = async () => {
   try {
@@ -903,7 +746,7 @@ const loadCurrentSectionData = async () => {
   loading.value = true
   try {
     if (monitoringSection.value === 'business') {
-      await Promise.all([loadBusinessStats(), loadGuestConversionFunnel(), loadCoffeePromotionClicks()])
+      await loadBusinessStats()
     } else {
       await Promise.all([
         loadOverview(),

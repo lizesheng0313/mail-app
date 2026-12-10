@@ -1,6 +1,16 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
   unifiedAssistant: {
+    introduction: "肥猫猫 AI です。メールの自動化をお手伝いします。",
+    suggestion_filter: "メールフィルターを作成",
+    suggestion_attachments: "添付ファイルの内容を抽出",
+    suggestion_save: "メールをローカルに保存",
+    suggestion_automation: "受信メールを自動処理",
+    prompt_filter: "メールフィルターを作成してください。まず対象のメールを確認してください。",
+    prompt_attachments: "添付メールの受信時に添付内容を抽出して保存するワークフローを作成してください。",
+    prompt_save: "メールをローカルドライブに保存するワークフローを作成してください。まず保存先を確認してください。",
+    prompt_automation: "登録メールから認証コードを抽出して保存し、原文を残すワークフローを作成してください。",
+
       "title": "Feimaomao",
       "open": "Feimaomao を開く",
       "minimize": "最小化",
