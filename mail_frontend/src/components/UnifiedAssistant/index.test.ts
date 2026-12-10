@@ -248,6 +248,26 @@ describe('one assistant entry', () => {
     expect(wrapper.findAll('[data-message-role="user"]')).toHaveLength(1)
   })
 
+  it('refreshes an open human conversation at its idle deadline and removes the human status', async () => {
+    vi.useFakeTimers()
+    state.mode = 'human'
+    state.human_idle_expires_at_ms = Date.now() + 900000
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('header').text()).toContain('unifiedAssistant.human')
+    const requests = mocks.get.mock.calls.length
+    await vi.advanceTimersByTimeAsync(899999)
+    expect(mocks.get).toHaveBeenCalledTimes(requests)
+    state = { ...state, mode: 'ai', human_idle_expires_at_ms: null }
+    await vi.advanceTimersByTimeAsync(1)
+    await flushPromises()
+    expect(mocks.get).toHaveBeenCalledTimes(requests + 1)
+    expect(wrapper.get('header').text()).not.toContain('unifiedAssistant.human')
+    await vi.advanceTimersByTimeAsync(900000)
+    expect(mocks.get).toHaveBeenCalledTimes(requests + 1)
+  })
+
   it('does not send when an IME is composing', async () => {
     const wrapper = mountAssistant()
     await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')

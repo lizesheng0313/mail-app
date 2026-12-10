@@ -151,6 +151,7 @@ let unsubscribe: (() => void) | undefined
 let unsubscribeScope: (() => void) | undefined
 let readThrough = 0
 let markingRead = false
+let humanIdleTimer: ReturnType<typeof setTimeout> | undefined
 const activeWorkflowRequests = new Set<string>()
 const greetingStyle = computed(() => ({
   ...(launcher.position.value && launcher.position.value.x < 240 ? { left: '0', right: 'auto' } : {}),
@@ -217,6 +218,13 @@ async function load() {
       const confirmed = new Set(messages.value.filter(item => item.role === 'user').map(item => item.request_id))
       outgoing.value = outgoing.value.filter(item => !confirmed.has(item.request_id))
       mode.value = response.data.mode || 'ai'
+      clearTimeout(humanIdleTimer)
+      const expiresAt = Number(response.data.human_idle_expires_at_ms)
+      if (mode.value === 'human' && expiresAt > 0) {
+        humanIdleTimer = setTimeout(() => {
+          if (!disposed && visible.value) void load()
+        }, Math.max(1000, expiresAt - Date.now()))
+      }
       unread.value = response.data.unread_count || 0
       if (shouldFollow) await follow()
       await markRead()
@@ -323,6 +331,7 @@ watch(visible, async value => {
 watch(timeline, () => { if (visible.value && atBottom()) void follow() }, { deep: true })
 watch(workflow, value => { if (!value) activeWorkflowRequests.clear() })
 watch(() => userStore.user?.id, () => {
+  clearTimeout(humanIdleTimer)
   generation++; messages.value = []; outgoing.value = []; attachments.value = []; error.value = ''; draft.value = ''; pending = null
   ownedWorkflow.value = null; activeWorkflowRequests.clear(); unread.value = 0; readThrough = 0
   unsubscribeScope?.()
@@ -338,6 +347,7 @@ onMounted(() => {
   void load()
 })
 onBeforeUnmount(() => {
+  clearTimeout(humanIdleTimer)
   disposed = true; generation++; unsubscribe?.(); unsubscribeScope?.()
   document.removeEventListener('visibilitychange', resume)
   document.removeEventListener('fullscreenchange', fullscreenChange)
