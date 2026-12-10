@@ -25,6 +25,11 @@ vi.mock('@/ai/workflow/WorkflowCanvasEditor.vue', () => ({
 }))
 
 const wrappers: ReturnType<typeof mount>[] = []
+const pointer = (target: EventTarget, name: string, x: number, y: number, pointerId = 1) => {
+  const event = new MouseEvent(name, { bubbles: true, button: 0, clientX: x, clientY: y })
+  Object.defineProperty(event, 'pointerId', { value: pointerId })
+  target.dispatchEvent(event)
+}
 const mountAssistant = () => {
   const wrapper = mount(Assistant, { attachTo: document.body, global: { stubs: { Teleport: true } } })
   wrappers.push(wrapper)
@@ -33,6 +38,8 @@ const mountAssistant = () => {
 let state: any
 beforeEach(() => {
   vi.clearAllMocks()
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 })
   localStorage.clear(); sessionStorage.clear()
   assistantVisible.value = false; workflowAssistant.value = null
   state = { mode: 'ai', items: [], unread_count: 0 }
@@ -165,11 +172,80 @@ describe('one assistant entry', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('断线')
+    expect(wrapper.findAll('[data-message-role="user"]')).toHaveLength(1)
+    expect(wrapper.find('.assistant-pending').exists()).toBe(false)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     const requests = mocks.post.mock.calls.filter(([path]) => path === '/assistant/messages')
     expect(requests).toHaveLength(2)
     expect(requests[0][1].request_id).toBe(requests[1][1].request_id)
+    expect(wrapper.findAll('[data-message-role="user"]')).toHaveLength(1)
+  })
+
+  it('shows the user bubble before a slow reply and merges realtime confirmation without duplicates', async () => {
+    let complete!: (value: unknown) => void
+    mocks.post.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('textarea').setValue('在干吗')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[data-message-role="user"]').text()).toContain('在干吗')
+    expect(wrapper.find('.assistant-pending').exists()).toBe(true)
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('')
+    await mocks.realtime?.()
+    await flushPromises()
+    expect(wrapper.get('[data-message-role="user"]').text()).toContain('在干吗')
+    const requestId = mocks.post.mock.calls[0][1].request_id
+    state.items = [{ id: 'ai:1', request_id: requestId, role: 'user', content: '在干吗', created_at_ms: Date.now() }]
+    await mocks.realtime?.()
+    await flushPromises()
+    expect(wrapper.findAll('[data-message-role="user"]')).toHaveLength(1)
+    await wrapper.get('textarea').setValue('下一条草稿')
+    state.items.push({ id: 'ai:2', request_id: requestId, role: 'assistant', content: '我在', created_at_ms: Date.now() + 1 })
+    complete({ code: 0, data: { mode: 'ai', action: null } })
+    await flushPromises()
+    expect(wrapper.findAll('[data-message-role="user"]')).toHaveLength(1)
+    expect(wrapper.find('.assistant-pending').exists()).toBe(false)
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('下一条草稿')
+  })
+
+  it('shows outgoing images immediately and keeps a new draft after a request fails', async () => {
+    let reject!: (cause: Error) => void
+    mocks.post.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail }))
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    const image = { type: 'image', url: '/synthetic.png', filename: 'synthetic.png' }
+    ;(wrapper.vm as any).$.setupState.attachments = [image]
+    await nextTick()
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[data-message-role="user"] img').attributes('src')).toBe('/synthetic.png')
+    expect(wrapper.find('.assistant-pending').exists()).toBe(true)
+    expect(mocks.post.mock.calls[0][1].attachments).toEqual([image])
+    await wrapper.get('textarea').setValue('保留这条新草稿')
+    reject(new Error('断线'))
+    await flushPromises()
+    expect(wrapper.get('[data-message-role="user"] img').exists()).toBe(true)
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('保留这条新草稿')
+  })
+
+  it('merges human message receipts even when the server omits the request id', async () => {
+    state.mode = 'human'
+    mocks.post.mockImplementationOnce(async (_path: string, body: any) => {
+      state.items = [{ id: 'human:15', human_id: 15, role: 'user', content: body.content, created_at_ms: Date.now() }]
+      return { code: 0, data: { mode: 'human', action: null } }
+    })
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('textarea').setValue('还有一个问题')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.findAll('[data-message-role="user"]')).toHaveLength(1)
+    await mocks.realtime?.()
+    await flushPromises()
+    expect(wrapper.findAll('[data-message-role="user"]')).toHaveLength(1)
   })
 
   it('does not send when an IME is composing', async () => {
@@ -252,11 +328,6 @@ describe('cat launcher', () => {
     const wrapper = mountAssistant()
     await flushPromises()
     const launcher = wrapper.get('[data-testid="assistant-launcher"]')
-    const pointer = (target: EventTarget, name: string, x: number, y: number) => {
-      const event = new MouseEvent(name, { bubbles: true, button: 0, clientX: x, clientY: y })
-      Object.defineProperty(event, 'pointerId', { value: 1 })
-      target.dispatchEvent(event)
-    }
     pointer(launcher.element, 'pointerdown', 20, 20)
     pointer(window, 'pointermove', 110, 100)
     pointer(window, 'pointerup', 110, 100)
@@ -266,5 +337,75 @@ describe('cat launcher', () => {
     expect(JSON.parse(localStorage.getItem('unified_assistant_position') || '{}')).toEqual({ x: 90, y: 80 })
     await launcher.trigger('click')
     expect(assistantVisible.value).toBe(true)
+  })
+
+  it('drags the open panel from its header and restores its position after reopening and remounting', async () => {
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    const panel = wrapper.get('.unified-panel')
+    vi.spyOn(panel.element, 'getBoundingClientRect').mockReturnValue({ left: 600, top: 144 } as DOMRect)
+    pointer(wrapper.get('header h2').element, 'pointerdown', 650, 170)
+    pointer(window, 'pointermove', 350, 90)
+    pointer(window, 'pointerup', 350, 90)
+    await flushPromises()
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('left: 300px')
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('top: 64px')
+    expect(JSON.parse(localStorage.getItem('unified_assistant_panel_position') || '{}')).toEqual({ x: 300, y: 64 })
+    await wrapper.get('header button').trigger('click')
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('left: 300px')
+    wrapper.unmount()
+    assistantVisible.value = false
+    const restored = mountAssistant()
+    await restored.get('[data-testid="assistant-launcher"]').trigger('click')
+    expect(restored.get('.unified-panel').attributes('style')).toContain('left: 300px')
+    expect(restored.get('.unified-panel').attributes('style')).toContain('top: 64px')
+  })
+
+  it('clamps panel dragging and resizing, ignores other pointers and cancels an interrupted drag', async () => {
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    const panel = wrapper.get('.unified-panel')
+    vi.spyOn(panel.element, 'getBoundingClientRect').mockReturnValue({ left: 600, top: 144 } as DOMRect)
+    pointer(wrapper.get('header').element, 'pointerdown', 650, 170)
+    pointer(window, 'pointermove', 950, 500, 2)
+    await nextTick()
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('left: 600px')
+    pointer(window, 'pointermove', -1000, -1000)
+    await nextTick()
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('left: 12px')
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('top: 12px')
+    pointer(window, 'pointercancel', -1000, -1000)
+    await nextTick()
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('left: 600px')
+    expect(localStorage.getItem('unified_assistant_panel_position')).toBeNull()
+    vi.spyOn(wrapper.get('.unified-panel').element, 'getBoundingClientRect').mockReturnValue({ left: 600, top: 144 } as DOMRect)
+    pointer(wrapper.get('header').element, 'pointerdown', 650, 170)
+    pointer(window, 'pointermove', 5000, 5000)
+    pointer(window, 'pointerup', 5000, 5000)
+    await nextTick()
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('left: 612px')
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('top: 156px')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 700 })
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('left: 12px')
+    expect(wrapper.get('.unified-panel').attributes('style')).toContain('top: 88px')
+  })
+
+  it('keeps the minimize button clickable without starting a panel drag', async () => {
+    const wrapper = mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+    await flushPromises()
+    const button = wrapper.get('header button')
+    pointer(button.element, 'pointerdown', 980, 160)
+    pointer(window, 'pointermove', 500, 300)
+    pointer(window, 'pointerup', 500, 300)
+    await button.trigger('click')
+    expect(assistantVisible.value).toBe(false)
+    expect(localStorage.getItem('unified_assistant_panel_position')).toBeNull()
   })
 })

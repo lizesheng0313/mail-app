@@ -2,12 +2,14 @@ import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 import { isAndroidApp } from '@/services/clientPlatform'
 
 const POSITION_KEY = 'unified_assistant_position'
+const PANEL_POSITION_KEY = 'unified_assistant_panel_position'
 const GREETING_KEY = 'unified_assistant_greeted'
 const SIZE = 64
 
 export function useAssistantLauncher(visible: Ref<boolean>) {
   const bottomInset = isAndroidApp() ? 64 : 0
   const position = ref<{ x: number; y: number } | null>(null)
+  const panelPosition = ref<{ x: number; y: number } | null>(null)
   const viewport = ref({ width: window.innerWidth, height: window.innerHeight - bottomInset })
   const greeting = ref(false)
   let moved = false
@@ -21,6 +23,18 @@ export function useAssistantLauncher(visible: Ref<boolean>) {
   const style = computed(() => position.value
     ? { left: `${position.value.x}px`, top: `${position.value.y}px` }
     : { right: '24px', bottom: `${24 + bottomInset}px` })
+  const panelSize = computed(() => ({ width: Math.min(400, viewport.value.width - 24), height: Math.min(600, viewport.value.height - 32) }))
+  const boundedPanel = (x: number, y: number) => ({
+    x: Math.max(12, Math.min(x, viewport.value.width - panelSize.value.width - 12)),
+    y: Math.max(12, Math.min(y, viewport.value.height - panelSize.value.height - 12)),
+  })
+  const panelStyle = computed(() => {
+    const size = panelSize.value
+    const anchor = position.value || { x: viewport.value.width - 88, y: viewport.value.height - 88 }
+    const point = boundedPanel(panelPosition.value?.x ?? anchor.x - size.width + SIZE,
+      panelPosition.value?.y ?? anchor.y + SIZE - size.height)
+    return { left: `${point.x}px`, top: `${point.y}px`, width: `${size.width}px`, height: `${size.height}px` }
+  })
   function interact() {
     greeting.value = false
     clearTimeout(greetTimer); clearTimeout(dismissTimer)
@@ -31,27 +45,37 @@ export function useAssistantLauncher(visible: Ref<boolean>) {
     if (moved) { moved = false; return }
     visible.value = !visible.value
   }
-  function start(event: PointerEvent) {
-    if (event.button !== 0) return
-    interact(); stopDrag(); moved = false
+  function start(event: PointerEvent) { startDrag(event, false) }
+  function startPanel(event: PointerEvent) {
+    if ((event.target as Element).closest('button, a, input, textarea, select')) return
+    startDrag(event, true)
+  }
+  function startDrag(event: PointerEvent, panel: boolean) {
+    if (event.button !== 0 || event.isPrimary === false) return
+    interact(); stopDrag()
+    if (!panel) moved = false
+    let dragged = false
+    const target = panel ? panelPosition : position
+    const clamp = panel ? boundedPanel : bounded
     const element = event.currentTarget as HTMLElement
-    const rect = element.getBoundingClientRect()
+    const rect = (panel ? element.closest('.unified-panel')! : element).getBoundingClientRect()
     const origin = { x: rect.left, y: rect.top, px: event.clientX, py: event.clientY }
-    const previous = position.value
+    const previous = target.value
     element.setPointerCapture?.(event.pointerId)
     const move = (next: PointerEvent) => {
       if (next.pointerId !== event.pointerId) return
-      if (Math.hypot(next.clientX - origin.px, next.clientY - origin.py) > 5) moved = true
-      if (moved) position.value = bounded(origin.x + next.clientX - origin.px, origin.y + next.clientY - origin.py)
+      if (Math.hypot(next.clientX - origin.px, next.clientY - origin.py) > 5) dragged = true
+      if (!panel) moved = dragged
+      if (dragged) target.value = clamp(origin.x + next.clientX - origin.px, origin.y + next.clientY - origin.py)
     }
     const end = (next: PointerEvent) => {
       if (next.pointerId !== event.pointerId) return
-      if (next.type === 'pointercancel') { position.value = previous; moved = true }
-      else if (moved && position.value) localStorage.setItem(POSITION_KEY, JSON.stringify(position.value))
+      if (next.type === 'pointercancel') { target.value = previous; if (!panel) moved = true }
+      else if (dragged && target.value) localStorage.setItem(panel ? PANEL_POSITION_KEY : POSITION_KEY, JSON.stringify(target.value))
       stopDrag()
     }
     stopDrag = () => {
-      element.releasePointerCapture?.(event.pointerId)
+      if (element.hasPointerCapture?.(event.pointerId)) element.releasePointerCapture?.(event.pointerId)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
@@ -63,6 +87,7 @@ export function useAssistantLauncher(visible: Ref<boolean>) {
   const resize = () => {
     viewport.value = { width: window.innerWidth, height: window.innerHeight - bottomInset }
     if (position.value) position.value = bounded(position.value.x, position.value.y)
+    if (panelPosition.value) panelPosition.value = boundedPanel(panelPosition.value.x, panelPosition.value.y)
   }
   const hideGreeting = () => { if (document.visibilityState === 'hidden') greeting.value = false }
   onMounted(() => {
@@ -75,6 +100,10 @@ export function useAssistantLauncher(visible: Ref<boolean>) {
         }
       }
       if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) position.value = bounded(saved.x, saved.y)
+    } catch {}
+    try {
+      const savedPanel = JSON.parse(localStorage.getItem(PANEL_POSITION_KEY) || 'null')
+      if (Number.isFinite(savedPanel?.x) && Number.isFinite(savedPanel?.y)) panelPosition.value = boundedPanel(savedPanel.x, savedPanel.y)
     } catch {}
     window.addEventListener('resize', resize)
     document.addEventListener('visibilitychange', hideGreeting)
@@ -92,5 +121,5 @@ export function useAssistantLauncher(visible: Ref<boolean>) {
     window.removeEventListener('resize', resize)
     document.removeEventListener('visibilitychange', hideGreeting)
   })
-  return { position, viewport, style, greeting, start, toggle, interact }
+  return { position, viewport, style, panelStyle, greeting, start, startPanel, toggle, interact }
 }

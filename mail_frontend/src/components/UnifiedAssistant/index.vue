@@ -15,7 +15,7 @@
     </div>
     <section v-if="visible" class="unified-panel fixed z-[3601] flex flex-col overflow-hidden"
              :style="panelStyle" role="dialog" :aria-label="t('unifiedAssistant.title')" @keydown.esc.stop="minimize">
-      <header class="assistant-header">
+      <header class="assistant-header" @pointerdown="launcher.startPanel">
         <span class="assistant-header-avatar"><CatAvatar /><span class="assistant-online-dot" /></span>
         <div class="min-w-0 flex-1">
           <h2 class="assistant-title">{{ t('unifiedAssistant.title') }}</h2>
@@ -117,6 +117,7 @@ import { useAssistantLauncher } from './launcher'
 
 type Message = {
   id: string; role: string; content: string; created_at_ms: number; request_id?: string; human_id?: number; is_read?: boolean
+  human_after_id?: number
   tools?: AssistantActivity[]; sources?: { key: string; title: string }[]; action?: any; attachments?: any[]
 }
 const WorkflowCanvasEditor = defineAsyncComponent(async () => (await import('@/ai/workflow/WorkflowCanvasEditor.vue')).default)
@@ -126,6 +127,7 @@ const userStore = useUserStore()
 const isAdmin = computed(() => !!userStore.user?.is_admin)
 const launcher = useAssistantLauncher(visible)
 const messages = ref<Message[]>([])
+const outgoing = ref<Message[]>([])
 const mode = ref('ai')
 const draft = ref('')
 const loading = ref(false)
@@ -160,7 +162,8 @@ const timeline = computed<Message[]>(() => {
   const workflowRequests = new Set(messages.value.filter(item =>
     item.action?.type === 'workflow' && (activeWorkflowRequests.has(item.request_id || '') ||
       authoring.length && item.request_id === ownedWorkflow.value?.requestId)).map(item => item.request_id))
-  const own = messages.value.filter(item => !(workflowRequests.has(item.request_id) &&
+  const confirmed = new Set(messages.value.filter(item => item.role === 'user').map(item => item.request_id))
+  const own = [...messages.value, ...outgoing.value.filter(item => !confirmed.has(item.request_id))].filter(item => !(workflowRequests.has(item.request_id) &&
     (item.role === 'user' || item.action?.type === 'workflow')))
   const combined = [...own, ...authoring.map((item, index) => ({
     id: `workflow:${index}`, role: item.role, content: item.text, tools: item.tools,
@@ -169,16 +172,7 @@ const timeline = computed<Message[]>(() => {
   return combined.sort((a, b) => a.created_at_ms - b.created_at_ms)
 })
 const lastMessage = computed(() => timeline.value[timeline.value.length - 1])
-const panelStyle = computed(() => {
-  const viewport = launcher.viewport.value
-  const width = Math.min(400, viewport.width - 24)
-  const height = Math.min(600, viewport.height - 32)
-  const x = launcher.position.value?.x ?? viewport.width - 88
-  const y = launcher.position.value?.y ?? viewport.height - 88
-  return { left: `${Math.max(12, Math.min(x - width + 64, viewport.width - width - 12))}px`,
-    top: `${Math.max(12, Math.min(y + 64 - height, viewport.height - height - 12))}px`,
-    width: `${width}px`, height: `${height}px` }
-})
+const panelStyle = computed(() => launcher.panelStyle.value)
 const options = () => ({
   ...(userStore.isAuthenticated ? {} : { headers: { 'X-Guest-Chat-Token': getGuestVisitorId() }, skipAuth: true }),
   silentErrorMessage: true, suppressErrorMessage: true, timeout: 75000,
@@ -191,6 +185,24 @@ const follow = async () => { await nextTick(); if (scrollArea.value) scrollArea.
 function minimize() { visible.value = false; launcher.interact() }
 function fullscreenChange() { portalTarget.value = document.fullscreenElement || 'body' }
 
+function reconcileMessages(items: Message[]) {
+  const humanRequests = new Map(messages.value.filter(item => item.human_id && item.request_id)
+    .map(item => [item.human_id, item.request_id]))
+  const assigned = new Set([...humanRequests.values(), ...items.filter(item => item.role === 'user').map(item => item.request_id)])
+  return items.map(item => {
+    if (item.role !== 'user' || !item.human_id || item.request_id) return item
+    let requestId = humanRequests.get(item.human_id)
+    if (!requestId) {
+      requestId = outgoing.value.find(local => !assigned.has(local.request_id) &&
+        item.human_id! > (local.human_after_id || 0) && item.content === local.content &&
+        JSON.stringify((item.attachments || []).map(image => image.url)) ===
+          JSON.stringify((local.attachments || []).map(image => image.url)))?.request_id
+    }
+    if (requestId) assigned.add(requestId)
+    return requestId ? { ...item, request_id: requestId } : item
+  })
+}
+
 async function load() {
   if (disposed || document.visibilityState === 'hidden') return
   if (request) { loadAgain = true; return request }
@@ -201,7 +213,9 @@ async function load() {
       const response: any = await api.get('/assistant/state', options())
       if (response.code !== 0) throw new Error(response.message || t('unifiedAssistant.failed'))
       if (disposed || current !== generation) return
-      messages.value = response.data.items || []
+      messages.value = reconcileMessages(response.data.items || [])
+      const confirmed = new Set(messages.value.filter(item => item.role === 'user').map(item => item.request_id))
+      outgoing.value = outgoing.value.filter(item => !confirmed.has(item.request_id))
       mode.value = response.data.mode || 'ai'
       unread.value = response.data.unread_count || 0
       if (shouldFollow) await follow()
@@ -238,13 +252,21 @@ async function send() {
   sending.value = true; error.value = ''
   const current = generation
   const id = pending.id
+  const sentImages = JSON.parse(images)
+  if (!outgoing.value.some(item => item.request_id === id)) {
+    outgoing.value.push({ id: `outgoing:${id}`, request_id: id, role: 'user', content,
+      attachments: sentImages, created_at_ms: Date.now(),
+      human_after_id: messages.value.reduce((max, item) => Math.max(max, item.human_id || 0), 0) })
+  }
+  draft.value = ''; attachments.value = []
+  void follow()
   try {
     const response: any = await api.post('/assistant/messages', {
-      content, request_id: id, locale: locale.value, canvas_open: !!workflow.value, attachments: attachments.value,
+      content, request_id: id, locale: locale.value, canvas_open: !!workflow.value, attachments: sentImages,
     }, options())
     if (response.code !== 0) throw new Error(response.message)
     if (current !== generation || disposed) return
-    draft.value = ''; attachments.value = []; pending = null
+    pending = null
     mode.value = response.data.mode
     await load()
     const action = response.data.action
@@ -254,7 +276,12 @@ async function send() {
       else ownedWorkflow.value = { workflow: null, prompt: action.message, requestId: id }
     }
     await follow()
-  } catch (cause) { if (current === generation) error.value = messageError(cause) } finally { sending.value = false }
+  } catch (cause) {
+    if (current === generation && !disposed) {
+      error.value = messageError(cause)
+      if (!draft.value && !attachments.value.length) { draft.value = content; attachments.value = sentImages }
+    }
+  } finally { sending.value = false }
 }
 function onEnter(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229) return
@@ -296,7 +323,7 @@ watch(visible, async value => {
 watch(timeline, () => { if (visible.value && atBottom()) void follow() }, { deep: true })
 watch(workflow, value => { if (!value) activeWorkflowRequests.clear() })
 watch(() => userStore.user?.id, () => {
-  generation++; messages.value = []; attachments.value = []; error.value = ''; draft.value = ''; pending = null
+  generation++; messages.value = []; outgoing.value = []; attachments.value = []; error.value = ''; draft.value = ''; pending = null
   ownedWorkflow.value = null; activeWorkflowRequests.clear(); unread.value = 0; readThrough = 0
   unsubscribeScope?.()
   unsubscribeScope = !userStore.isAuthenticated ? registerRealtimeScope('unified-assistant', { guest_chat_token: getGuestVisitorId() }) : undefined
@@ -319,7 +346,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .unified-panel { border: 1px solid #e4ebe6; border-radius: 24px; background: white; box-shadow: 0 20px 64px #16382424, 0 3px 12px #1638240a; isolation: isolate; animation: assistant-open .18s ease-out; }
-.assistant-header { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 17px 18px; border-bottom: 1px solid #edf1ee; background: linear-gradient(110deg, #f4faf5, white 75%); }
+.assistant-header { cursor: grab; touch-action: none; user-select: none; display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 17px 18px; border-bottom: 1px solid #edf1ee; background: linear-gradient(110deg, #f4faf5, white 75%); }
+.assistant-header:active { cursor: grabbing; }
 .assistant-header-avatar { position: relative; width: 42px; height: 42px; flex-shrink: 0; border: 2px solid white; border-radius: 50%; box-shadow: 0 2px 6px #1838250a; }
 .assistant-online-dot { position: absolute; right: -1px; bottom: 0; width: 10px; height: 10px; border: 2px solid white; border-radius: 50%; background: theme('colors.primary.500'); }
 .assistant-title { margin: 0; color: #24392b; font-size: 15px; font-weight: 650; letter-spacing: .02em; }
