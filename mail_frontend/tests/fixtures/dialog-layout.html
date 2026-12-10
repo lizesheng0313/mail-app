@@ -1,0 +1,159 @@
+<!doctype html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+  </head>
+  <body class="is-android-app">
+    <div id="app"></div>
+    <script type="module">
+      import { createApp, h, ref, nextTick } from 'vue'
+      import { createPinia } from 'pinia'
+      import { createRouter, createMemoryHistory } from 'vue-router'
+      import { i18n } from '/src/i18n'
+      import '/src/style.css'
+      import { installDialogViewport } from '/src/services/dialogViewport'
+      import Batch from '/src/components/Mail/BatchAddAccountModal.vue'
+      import Base from '/src/components/BaseModal/index.vue'
+      import Confirm from '/src/components/ConfirmDialog/index.vue'
+      import OAuth from '/src/components/Mail/OAuth2AuthModal.vue'
+      import Share from '/src/components/Mail/ShareMailboxModal.vue'
+      import Email from '/src/components/Mail/EmailContentModal.vue'
+      import Send from '/src/components/Mail/SendEmailModal.vue'
+      import Custom from '/src/components/Mail/SystemMailbox/CustomGenerateModal.vue'
+      import Shared from '/src/components/Mail/ShareMailboxListDialog.vue'
+      import Navigation from '/src/components/MobileNavigation/index.vue'
+      window.FeiMaoMobile ||= { postMessage() {} }
+      i18n.global.locale.value = 'zh-CN'
+      installDialogViewport()
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }]
+      })
+      await router.push('/user/mailboxes/external')
+      const kind = ref('batch'),
+        visible = ref(true),
+        batch = ref(null),
+        confirm = ref(false),
+        events = []
+      window.dialogCheck = {
+        async show(value) {
+          visible.value = false
+          await nextTick()
+          kind.value = value
+          await nextTick()
+          visible.value = true
+          await nextTick()
+        },
+        async results() {
+          batch.value.initResults(Array.from({ length: 40 }, (_, i) => `owner${i}@example.test`))
+          await nextTick()
+        },
+        async nested() {
+          confirm.value = true
+          await nextTick()
+        },
+        events
+      }
+      const close = () => {
+        events.push('close')
+        visible.value = false
+      }
+      const app = createApp({
+        setup() {
+          return () => [
+            h('div', { style: 'height:1200px' }, '工作台'),
+            h(Navigation),
+            h(
+              'button',
+              { id: 'fake-assistant', style: 'position:fixed;z-index:3600;right:20px;bottom:90px' },
+              '助手'
+            ),
+            kind.value === 'batch'
+              ? h(Batch, {
+                  visible: visible.value,
+                  ref: batch,
+                  onClose: close,
+                  onSubmit: () => events.push('submit')
+                })
+              : kind.value === 'base'
+                ? h(
+                    Base,
+                    {
+                      modelValue: visible.value,
+                      title: '添加邮箱',
+                      onClose: close,
+                      'onUpdate:modelValue': (v) => (visible.value = v)
+                    },
+                    { default: () => Array.from({ length: 80 }, (_, i) => h('p', '长内容 ' + i)) }
+                  )
+                : kind.value === 'confirm'
+                  ? h(Confirm, {
+                      visible: visible.value,
+                      title: '删除邮箱',
+                      message: 'owner@example.test '.repeat(20),
+                      onCancel: close
+                    })
+                  : kind.value === 'oauth'
+                    ? h(OAuth, {
+                        visible: visible.value,
+                        pendingAccounts: Array.from({ length: 40 }, (_, i) => ({
+                          email: `owner${i}@example.test`,
+                          provider: 'google',
+                          status: 'pending'
+                        })),
+                        onClose: close
+                      })
+                    : kind.value === 'share'
+                      ? h(Share, {
+                          visible: visible.value,
+                          mailboxIds: [1],
+                          mailboxType: 'system',
+                          selectedMailboxes: [{ email: 'long-mailbox-address@example.test' }],
+                          onClose: close
+                        })
+                      : kind.value === 'email'
+                        ? h(Email, {
+                            visible: visible.value,
+                            email: {
+                              id: 1,
+                              subject: '测试邮件',
+                              from_addr: 'very-long-sender-address@example.test',
+                              to_addr: 'recipient@example.test',
+                              content_text: '邮件正文\n'.repeat(100)
+                            },
+                            onClose: close
+                          })
+                        : kind.value === 'send'
+                          ? h(Send, { visible: visible.value, mailboxes: [], onClose: close })
+                          : kind.value === 'custom'
+                            ? h(Custom, {
+                                visible: visible.value,
+                                'onUpdate:visible': (v) => (visible.value = v)
+                              })
+                            : h(Shared, {
+                                open: visible.value,
+                                items: Array.from({ length: 80 }, (_, i) => ({
+                                  id: i,
+                                  email: `owner${i}@example.test`
+                                })),
+                                onClose: close
+                              }),
+            confirm.value
+              ? h(Confirm, {
+                  visible: true,
+                  title: '确认删除',
+                  message: 'owner@example.test',
+                  onCancel: () => (confirm.value = false)
+                })
+              : null
+          ]
+        }
+      })
+      app.use(createPinia())
+      app.use(router)
+      app.use(i18n)
+      app.mount('#app')
+      window.dialogReady = true
+    </script>
+  </body>
+</html>

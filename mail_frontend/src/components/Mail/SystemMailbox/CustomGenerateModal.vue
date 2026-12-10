@@ -11,7 +11,7 @@
     @confirm="handleCustomGenerate"
   >
     <div class="grid h-full min-h-0 grid-cols-1 gap-5 overflow-y-auto xl:grid-cols-[minmax(0,1.15fr)_420px] xl:overflow-hidden">
-      <section class="flex min-h-[520px] min-w-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white xl:min-h-0">
+      <section class="flex min-h-[260px] sm:min-h-[520px] min-w-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white xl:min-h-0">
         <div class="border-b border-gray-100 px-5 py-4">
           <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div class="min-w-0">

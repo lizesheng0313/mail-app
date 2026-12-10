@@ -1,25 +1,24 @@
 <template>
   <Teleport to="body">
-    <div v-if="props.visible" class="fixed inset-0 z-[1200] bg-black/20 p-4 sm:p-6">
+    <div v-if="props.visible" class="app-dialog-overlay fixed inset-0 bg-black/20 p-3 sm:p-6">
       <div class="mx-auto flex h-full w-full max-w-5xl items-center justify-center">
-        <div class="flex max-h-[88vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5">
-          <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+        <div role="dialog" aria-modal="true" :aria-label="t('batchAdd.title')" class="app-dialog-panel flex h-full w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 lg:h-auto">
+          <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
             <h3 class="text-lg font-semibold text-slate-900">{{ t('batchAdd.title') }}</h3>
-            <button @click="handleClose" class="text-slate-400 transition hover:text-slate-600">
+            <button @click="handleClose" :aria-label="t('common.close')" class="shrink-0 p-2 text-slate-400 transition hover:text-slate-600">
               <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
           </div>
 
-          <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-6 py-5">
-            <div class="grid min-h-0 flex-1 gap-4" :class="showSidePanel ? 'grid-cols-[minmax(0,1.2fr)_360px]' : 'grid-cols-1'">
-              <section class="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white">
-                <div class="border-b border-slate-100 px-5 py-4">
+          <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-3 py-3 sm:px-6 sm:py-5">
+            <div class="grid min-w-0 shrink-0 grid-cols-1 gap-4 lg:min-h-0 lg:flex-1" :class="showSidePanel ? 'lg:grid-cols-[minmax(0,1.2fr)_360px]' : ''">
+              <section class="flex min-h-0 min-w-0 flex-col rounded-2xl border border-slate-200 bg-white">
+                <div class="shrink-0 border-b border-slate-100 px-3 py-3 sm:px-5 sm:py-4">
                   <div class="flex items-start justify-between gap-4">
                     <div class="min-w-0">
                       <h2 class="text-base font-semibold text-slate-900">{{ t('batchAdd.inputLabel') }}</h2>
-                      <p class="mt-1 text-sm text-slate-500">支持一行一个账号，兼容现有批量添加格式</p>
                     </div>
                     <button
                       type="button"
@@ -32,18 +31,19 @@
 
                 </div>
 
-                <div class="min-h-0 flex-1 p-5">
+                <div class="min-h-0 flex-1 p-3 sm:p-5">
                   <textarea
                     v-model="accountsText"
                     :placeholder="t('batchAdd.inputPlaceholder')"
-                    class="h-full min-h-[360px] w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-sm leading-6 text-slate-900 outline-none transition focus:border-primary-300 focus:bg-white focus:ring-2 focus:ring-primary-100"
+                    :aria-label="t('batchAdd.inputLabel')"
+                    class="block h-44 min-h-24 w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 font-mono text-sm leading-6 text-slate-900 outline-none transition focus:border-primary-300 focus:bg-white focus:ring-2 focus:ring-primary-100 sm:h-64 lg:h-full lg:min-h-[320px]"
                   ></textarea>
                 </div>
               </section>
 
               <section
                 v-if="showSidePanel"
-                class="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white"
+                class="flex min-h-0 min-w-0 flex-col rounded-2xl border border-slate-200 bg-white"
               >
                 <div class="border-b border-slate-100 px-5 py-4">
                   <div class="flex items-center justify-between gap-3">
@@ -78,7 +78,7 @@
                   </div>
                 </div>
 
-                <div class="min-h-0 flex-1 p-3">
+                <div class="h-56 min-h-0 flex-1 p-3 lg:h-auto">
                   <div class="h-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-2">
                     <div v-if="sidePanelRows.length === 0" class="flex h-full items-center justify-center text-sm text-slate-400">
                       {{ showLivePanel ? t('batchAdd.resultEmpty') : '暂无格式异常账号' }}
@@ -185,9 +185,9 @@
             </template>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50 px-6 py-4">
-            <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
-              <div class="flex items-center gap-3">
+          <div class="batch-add-footer shrink-0 border-t border-slate-200 bg-slate-50 px-3 py-3 sm:px-6 sm:py-4">
+            <div class="batch-add-options flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span class="text-sm font-medium text-slate-700">{{ t('batchAdd.loginProtocol') }}</span>
                 <label class="inline-flex items-center text-sm text-slate-700">
                   <input v-model="loginMode" type="radio" value="auto" class="mailbox-checkbox h-4 w-4" />
@@ -204,9 +204,9 @@
                 <span class="ml-2">{{ t('batchAdd.enableSmtp') }}</span>
               </label>
 
-              <div v-if="!isAndroidApp()" class="flex items-center gap-3">
+              <div v-if="!isAndroidApp()" class="flex min-w-0 max-w-full items-center gap-3">
                 <span class="text-sm font-medium text-slate-700">代理</span>
-                <div class="w-[220px]">
+                <div class="w-[220px] min-w-0 max-w-full">
                   <CustomSelect
                     v-model="selectedProxyId"
                     :options="proxySelectOptions"
@@ -216,23 +216,23 @@
                 </div>
               </div>
 
-              <div v-if="loginMode === 'custom'" class="flex flex-wrap items-center gap-3">
+              <div v-if="loginMode === 'custom'" class="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_80px] gap-2 sm:flex sm:w-auto sm:flex-wrap sm:gap-3">
                 <input
                   v-model="customHost"
                   type="text"
                   :placeholder="t('batchAdd.serverPlaceholder')"
-                  class="w-[240px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-primary-300 focus:ring-2 focus:ring-primary-100"
+                  class="w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-primary-300 focus:ring-2 focus:ring-primary-100 sm:w-[240px]"
                 />
                 <input
                   v-model.number="customPort"
                   type="number"
                   :placeholder="t('batchAdd.portPlaceholder')"
-                  class="w-[96px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-primary-300 focus:ring-2 focus:ring-primary-100"
+                  class="w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-primary-300 focus:ring-2 focus:ring-primary-100 sm:w-[96px]"
                 />
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-end gap-3">
+            <div class="batch-add-actions flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 class="inline-flex items-center rounded-xl border border-primary-200 bg-white px-4 py-2.5 text-sm font-medium text-primary-700 transition hover:bg-primary-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-300"
@@ -270,6 +270,16 @@
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.batch-add-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+@media (max-width: 639px) {
+  .batch-add-footer { flex-direction: column; align-items: stretch; gap: .75rem; max-height: 48%; }
+  .batch-add-options { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .batch-add-actions { flex-shrink: 0; justify-content: stretch; }
+  .batch-add-actions > button { flex: 1; justify-content: center; min-width: 0; }
+}
+</style>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'

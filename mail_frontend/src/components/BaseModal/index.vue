@@ -3,26 +3,28 @@
     <Transition name="modal">
       <div
         v-if="modelValue"
-        class="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto px-4 py-4 sm:overflow-hidden sm:py-6"
+        class="app-dialog-overlay fixed inset-0 flex items-center justify-center overflow-hidden px-3 py-3 sm:px-4 sm:py-6"
         @click.self="handleBackdropClick"
       >
         <!-- 背景遮罩 -->
-        <div class="fixed inset-0 bg-black bg-opacity-50 transition-opacity"></div>
+        <div class="absolute inset-0 bg-black bg-opacity-50 transition-opacity" @click="handleBackdropClick"></div>
 
         <!-- 弹窗内容 -->
         <div
-          class="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col rounded-lg bg-white shadow-xl sm:max-h-[calc(100dvh-3rem)]"
+          role="dialog" aria-modal="true" :aria-label="resolvedTitle"
+          class="app-dialog-panel relative flex w-full flex-col overflow-hidden rounded-lg bg-white shadow-xl"
           :class="[sizeClass, contentClass]"
         >
           <!-- 头部 -->
-          <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-            <h3 class="text-lg font-semibold text-gray-900">
+          <div class="flex shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-200">
+            <h3 class="min-w-0 text-lg font-semibold text-gray-900">
               {{ resolvedTitle }}
             </h3>
             <button
               v-if="showClose"
               @click="handleClose"
-              class="text-gray-400 hover:text-gray-600 transition-colors"
+              :aria-label="t('common.close')"
+              class="shrink-0 p-2 text-gray-400 hover:text-gray-600 transition-colors"
             >
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -31,12 +33,12 @@
           </div>
 
           <!-- 内容区域 -->
-          <div class="px-6 py-4 flex-1" :class="bodyClass || 'overflow-y-auto'">
+          <div class="min-h-0 min-w-0 px-4 py-3 sm:px-6 sm:py-4 flex-1 overscroll-contain" :class="bodyClass || 'overflow-y-auto'">
             <slot></slot>
           </div>
 
           <!-- 底部按钮 -->
-          <div v-if="showFooter" class="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-200">
+          <div v-if="showFooter" class="flex shrink-0 flex-wrap items-center justify-end gap-3 px-4 py-3 sm:px-6 sm:py-4 border-t border-gray-200">
             <button
               v-if="showCancel"
               @click="handleCancel"

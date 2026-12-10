@@ -2,7 +2,7 @@
   <Teleport to="body">
     <div
       v-if="current"
-      class="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-black/40 px-4 py-6 backdrop-blur-[1px]"
+      class="app-dialog-overlay fixed inset-0 flex items-center justify-center overflow-y-auto bg-black/40 px-3 py-3 sm:px-4 sm:py-6 backdrop-blur-[1px]"
     >
       <section
         ref="cardRef"
@@ -10,7 +10,7 @@
         aria-modal="true"
         :aria-labelledby="`important-notice-title-${current.id}`"
         :aria-describedby="`important-notice-content-${current.id}`"
-        class="important-notice-card pointer-events-auto relative my-auto max-h-[calc(100dvh-3rem)] w-full overflow-y-auto rounded-2xl border shadow-2xl"
+        class="app-dialog-panel important-notice-card pointer-events-auto relative my-auto w-full overflow-y-auto rounded-2xl border shadow-2xl"
         :class="presentation.amount !== null ? 'max-w-[420px]' : 'max-w-[520px]'"
       >
         <div class="flex items-center gap-3 px-6 pt-6 sm:px-7">

@@ -1,23 +1,19 @@
 <template>
   <Teleport to="body">
-    <div v-if="visible" class="fixed inset-0 z-50 p-4 sm:p-6">
+    <div v-if="visible" class="app-dialog-overlay fixed inset-0 p-3 sm:p-6" style="z-index: 11100">
       <div class="mx-auto flex h-full w-full max-w-3xl items-center justify-center">
-      <div class="w-full overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 max-h-[86vh] flex flex-col">
+      <div role="dialog" aria-modal="true" aria-label="OAuth2 授权登录" class="app-dialog-panel w-full overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 flex flex-col">
         <!-- 标题栏 -->
-        <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between bg-white">
-          <h3 class="text-2xl font-semibold text-gray-800">OAuth2 授权登录</h3>
-          <button @click="handleClose" class="text-gray-400 hover:text-gray-600 transition">
+        <div class="shrink-0 gap-3 px-4 py-3 sm:px-5 sm:py-4 border-b border-gray-200 flex items-center justify-between bg-white">
+          <h3 class="min-w-0 text-lg sm:text-2xl font-semibold text-gray-800">OAuth2 授权登录</h3>
+          <button @click="handleClose" aria-label="关闭" class="shrink-0 p-2 text-gray-400 hover:text-gray-600 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
             </svg>
           </button>
         </div>
 
-        <div class="p-5 overflow-y-auto">
-          <!-- 说明 -->
-          <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 leading-relaxed">
-            <p>以下邮箱需要 OAuth2 授权。点击"开始授权"后将逐个打开浏览器新标签页，请在新标签页中完成登录。</p>
-          </div>
+        <div class="app-dialog-body p-3 sm:p-5">
 
           <!-- 邮箱列表 -->
           <div class="border border-gray-200 rounded-xl overflow-hidden max-h-56 overflow-y-auto">
@@ -40,7 +36,7 @@
               </span>
               
               <!-- 邮箱地址 -->
-              <span class="flex-1 font-mono text-sm truncate" :class="item.status === 'error' ? 'text-red-600' : 'text-gray-700'">
+              <span class="min-w-0 flex-1 font-mono text-sm truncate" :class="item.status === 'error' ? 'text-red-600' : 'text-gray-700'">
                 {{ item.email }}
               </span>
               
@@ -50,7 +46,7 @@
               </span>
               
               <!-- 状态文字 -->
-              <span class="text-xs text-gray-500 w-20 text-right">
+              <span class="shrink-0 text-xs text-gray-500 w-14 sm:w-20 text-right">
                 {{ getStatusText(item.status) }}
               </span>
             </div>
@@ -72,7 +68,7 @@
         </div>
 
         <!-- 底部按钮 -->
-        <div class="px-5 py-4 border-t border-gray-200 flex justify-between items-center bg-gray-50">
+        <div class="shrink-0 flex-wrap gap-3 px-4 py-3 sm:px-5 sm:py-4 border-t border-gray-200 flex justify-between items-center bg-gray-50">
           <div class="text-sm text-gray-500">
             共 {{ accounts.length }} 个邮箱，成功 {{ successCount }} 个，失败 {{ failCount }} 个
           </div>

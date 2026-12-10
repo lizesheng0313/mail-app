@@ -73,9 +73,9 @@
       </div>
     </div>
 
-    <Dialog :open="showPaymentChoice" class="relative z-50" @close="closePayment">
+    <Dialog :open="showPaymentChoice" class="app-dialog-layer relative" @close="closePayment">
       <div class="fixed inset-0 bg-gray-900/60" aria-hidden="true" />
-      <div class="fixed inset-0 overflow-y-auto">
+      <div class="app-dialog-viewport fixed inset-0 overflow-y-auto">
         <div class="flex min-h-full items-center justify-center p-4">
           <DialogPanel class="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div class="flex items-center justify-between gap-3">

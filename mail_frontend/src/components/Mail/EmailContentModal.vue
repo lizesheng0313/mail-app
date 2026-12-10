@@ -3,15 +3,16 @@
     <Transition name="modal">
       <div
         v-if="visible"
-        class="fixed inset-0 z-[120] flex items-center justify-center bg-black bg-opacity-50 p-4"
+        class="app-dialog-overlay fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 p-3 sm:p-4"
         @click.self="closeModal"
       >
         <div
-          class="email-copy-region bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col"
+          role="dialog" aria-modal="true" :aria-label="displaySubject || t('emailDetail.noSubject')"
+          class="app-dialog-panel email-copy-region bg-white rounded-lg shadow-xl w-full max-w-4xl flex flex-col overflow-hidden"
           @click.stop
         >
           <!-- 头部 -->
-          <div class="flex items-center justify-between gap-3 p-4 border-b border-gray-200">
+          <div class="shrink-0 flex items-center justify-between gap-3 p-4 border-b border-gray-200">
             <h2 class="min-w-0 flex-1 truncate text-lg font-semibold text-gray-900">
               {{ displaySubject || t('emailDetail.noSubject') }}
             </h2>
@@ -37,14 +38,14 @@
           </div>
 
           <!-- 邮件信息 -->
-          <div class="p-4 border-b border-gray-200 space-y-2 text-sm">
+          <div class="shrink-0 max-h-[30%] overflow-y-auto p-4 border-b border-gray-200 space-y-2 text-sm">
             <div class="flex">
               <span class="w-20 text-gray-600 flex-shrink-0">{{ t('common.sender') }}:</span>
-              <span class="flex-1 text-gray-900">{{ email?.from_addr }}</span>
+              <span class="min-w-0 flex-1 break-all text-gray-900">{{ email?.from_addr }}</span>
             </div>
             <div class="flex">
               <span class="w-20 text-gray-600 flex-shrink-0">{{ t('common.recipient') }}:</span>
-              <span class="flex-1 text-gray-900">{{ email?.to_addr }}</span>
+              <span class="min-w-0 flex-1 break-all text-gray-900">{{ email?.to_addr }}</span>
             </div>
             <div class="flex">
               <span class="w-20 text-gray-600 flex-shrink-0">{{ t('common.time') }}:</span>
@@ -53,7 +54,7 @@
           </div>
 
           <!-- 邮件内容 -->
-          <div class="flex-1 overflow-y-auto p-6">
+          <div class="app-dialog-body min-w-0 flex-1 p-4 sm:p-6">
             <div v-if="showingTranslation && translatedContent" class="whitespace-pre-wrap text-gray-900">
               {{ translatedContent }}
             </div>

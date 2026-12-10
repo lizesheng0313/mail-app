@@ -1,8 +1,8 @@
 <template>
-  <Dialog :open="open" :initial-focus="closeButton" class="relative z-[200]" @close="$emit('close')">
+  <Dialog :open="open" :initial-focus="closeButton" class="app-dialog-layer relative" @close="$emit('close')">
     <div class="fixed inset-0 bg-gray-900/40" aria-hidden="true" />
-    <div class="fixed inset-0 flex items-center justify-center p-3 sm:p-6">
-      <DialogPanel class="flex h-[34rem] max-h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl bg-white shadow-xl sm:max-h-[calc(100dvh-3rem)]">
+    <div class="app-dialog-viewport fixed inset-0 flex items-center justify-center p-3 sm:p-6">
+      <DialogPanel class="app-dialog-panel flex h-[34rem] w-full max-w-xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         <header class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-100 px-5 py-4">
           <div class="min-w-0">
             <DialogTitle class="text-lg font-semibold text-gray-900">{{ t('shareMailbox.mailboxListTitle') }}</DialogTitle>

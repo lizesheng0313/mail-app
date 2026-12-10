@@ -2,18 +2,18 @@
   <Teleport to="body">
     <div
       v-if="visible"
-      class="fixed inset-0 z-[200] flex items-center justify-center px-4"
+      class="app-dialog-overlay fixed inset-0 flex items-center justify-center p-3 sm:p-4"
       :class="mask ? 'bg-black/45' : 'pointer-events-none bg-transparent'"
       :style="{ zIndex }"
     >
       <!-- 弹窗内容 -->
-      <div class="relative pointer-events-auto bg-white rounded-lg shadow-xl p-6 max-w-md w-full mx-4">
-        <div class="flex items-center mb-4">
+      <div role="alertdialog" aria-modal="true" :aria-label="resolvedTitle" class="app-dialog-panel relative flex flex-col pointer-events-auto overflow-hidden bg-white rounded-lg shadow-xl p-4 sm:p-6 max-w-md w-full">
+        <div class="flex min-h-0 items-start overflow-y-auto overscroll-contain mb-4">
           <div class="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full"
                :class="iconBgClass">
             <component :is="iconComponent" class="h-6 w-6" :class="iconColor" />
           </div>
-          <div class="ml-4">
+          <div class="ml-4 min-w-0 break-words">
             <h3 class="text-lg font-medium text-black">{{ resolvedTitle }}</h3>
             <p class="text-sm text-black mt-1">
               {{ message }}
@@ -22,7 +22,7 @@
           </div>
         </div>
 
-        <div class="flex justify-end space-x-3">
+        <div class="flex shrink-0 flex-wrap justify-end gap-3">
           <button
             type="button"
             class="px-4 py-2 text-sm font-medium text-white border border-transparent rounded-md disabled:opacity-50"
@@ -97,7 +97,7 @@ const props = defineProps({
   },
   zIndex: {
     type: Number,
-    default: 200
+    default: 11200
   },
   position: {
     type: String,

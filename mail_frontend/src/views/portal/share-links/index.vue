@@ -50,10 +50,10 @@
       </template>
     </AdminDataTable>
 
-    <Dialog :open="Boolean(previewBatch)" :initial-focus="previewCloseButton" class="relative z-[200]" @close="previewBatch = null">
+    <Dialog :open="Boolean(previewBatch)" :initial-focus="previewCloseButton" class="app-dialog-layer relative" @close="previewBatch = null">
       <div class="fixed inset-0 bg-gray-900/40" aria-hidden="true" />
-      <div class="fixed inset-0 flex items-center justify-center p-3 sm:p-6">
-        <DialogPanel v-if="previewBatch" class="flex h-[42rem] max-h-[calc(100dvh-1.5rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-xl sm:max-h-[calc(100dvh-3rem)]">
+      <div class="app-dialog-viewport fixed inset-0 flex items-center justify-center p-3 sm:p-6">
+        <DialogPanel v-if="previewBatch" class="app-dialog-panel flex h-[42rem] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
           <DialogTitle class="sr-only">{{ t('shareMailbox.viewBatchLinks') }}</DialogTitle>
           <header class="shrink-0 border-b border-gray-200 px-4 py-3 sm:px-6">
             <div class="flex items-start gap-4">

@@ -11,6 +11,7 @@ import { isAndroidApp } from '@/services/clientPlatform'
 import { openMobileSession } from '@/services/mobileSession'
 import { useUserStore } from '@/stores/user'
 import { installMobileDownloads } from '@/services/mobileDownloads'
+import { installDialogViewport } from '@/services/dialogViewport'
 
 // 桌面端添加标识 class
 if (isTauri()) {
@@ -18,6 +19,7 @@ if (isTauri()) {
 }
 
 async function bootstrap() {
+  installDialogViewport()
   const app = createApp(App)
   const pinia = createPinia()
 

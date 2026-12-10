@@ -2,9 +2,9 @@
   <Teleport to="body">
     <div
       v-if="visible"
-      class="fixed inset-0 z-[11000] flex items-center justify-center bg-black bg-opacity-50 p-4"
+      class="app-dialog-overlay fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 p-3 sm:p-4"
     >
-      <div v-if="!shareUrls.length" class="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+      <div v-if="!shareUrls.length" role="dialog" aria-modal="true" :aria-label="t('shareMailbox.title')" class="app-dialog-panel flex w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
         <!-- 标题栏 -->
         <div class="shrink-0 px-6 py-5 border-b border-gray-200 flex items-center justify-between">
           <div class="flex items-center gap-3">
@@ -71,7 +71,7 @@
                   class="flex items-center gap-2 py-2"
                 >
                   <div class="w-2 h-2 rounded-full bg-primary-500 flex-shrink-0"></div>
-                  <code class="text-sm text-gray-700 font-medium">{{ mailbox.email }}</code>
+                  <code class="min-w-0 break-all text-sm text-gray-700 font-medium">{{ mailbox.email }}</code>
                 </div>
               </div>
             </div>
@@ -270,8 +270,10 @@
               </div>
             </div>
 
+          </div>
+        </div>
             <!-- 操作按钮 -->
-            <div class="flex justify-end gap-3 pt-4 border-t border-gray-200">
+            <div class="shrink-0 flex flex-wrap justify-end gap-3 px-4 py-3 sm:px-6 sm:py-4 border-t border-gray-200">
               <button
                 @click="$emit('close')"
                 class="px-5 py-2.5 text-sm font-medium text-gray-700 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all duration-200"
@@ -317,15 +319,14 @@
                 </button>
               </div>
             </div>
-          </div>
-        </div>
       </div>
 
       <div
         v-else
-        class="flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+        role="dialog" aria-modal="true" :aria-label="t('shareMailbox.linkGenerated')"
+        class="app-dialog-panel flex w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
       >
-        <div class="flex items-center justify-between border-b border-gray-200 px-6 py-5">
+        <div class="shrink-0 flex items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 sm:px-6 sm:py-5">
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-xl font-semibold text-gray-900">
@@ -353,7 +354,7 @@
           </button>
         </div>
 
-        <div class="min-h-0 flex-1 p-5">
+        <div class="app-dialog-body flex-1 p-3 sm:p-5">
           <div class="max-h-[min(60vh,32rem)] space-y-2 overflow-y-auto rounded-lg bg-gray-50 p-3">
             <div
               v-for="(url, index) in shareUrls"
