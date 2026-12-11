@@ -53,10 +53,13 @@ const createWorkbench = async (path: string) => {
         component: UserLayout,
         children: [
           { path: 'automation/workflows', component: page },
+          { path: 'mailboxes/system', component: page, meta: { mailboxType: 'system' } },
           { path: 'mailboxes/external', component: page, meta: { mailboxType: 'external' } },
           { path: 'mailboxes/hosted', component: page, meta: { mailboxType: 'hosted' } },
           { path: 'domains', component: page },
           { path: 'external-bulk-send', component: page },
+          { path: 'external-outbox', component: page },
+          { path: 'external-proxy-management', component: page },
           { path: 'external-batch-verify', component: verification, meta: { keepAlive: true } },
           { path: 'email-reach/templates/25/edit', component: page },
           { path: 'finance', component: page },
@@ -64,16 +67,23 @@ const createWorkbench = async (path: string) => {
         ]
       },
       { path: '/share-links', component: UserLayout, children: [{ path: '', component: page }] },
+      { path: '/', component: UserLayout, children: [{ path: '', component: page, meta: { mailboxType: 'system' } }] },
       { path: '/:pathMatch(.*)*', component: page }
     ]
   })
   await router.push(path)
   await router.isReady()
+  const host = document.createElement('div')
+  document.body.appendChild(host)
   const wrapper = mount(defineComponent({ template: '<router-view />' }), {
+    attachTo: host,
     global: { plugins: [router] }
   })
-  cleanups.push(() => wrapper.unmount())
+  cleanups.push(() => { wrapper.unmount(); host.remove() })
   await flushPromises()
+  if (path.startsWith('/user/external-') || path.startsWith('/user/mailboxes/external')) {
+    await vi.waitFor(() => expect(wrapper.find('button[aria-haspopup="menu"]').exists()).toBe(true))
+  }
   return { wrapper, router }
 }
 
@@ -182,13 +192,16 @@ describe('User workspace navigation', () => {
     expect(wrapper.find('a[href="/user/purchases"]').exists()).toBe(false)
   })
 
-  it('opens original third-party tool URLs with the parent menu and tool tab selected', async () => {
+  it('keeps compose separate from folder tabs while preserving the original route and parent menu', async () => {
     const { wrapper, router } = await createWorkbench('/user/external-bulk-send')
     expect(wrapper.find('a[href="/user/mailboxes/external"]').classes()).toContain(
       'text-primary-700'
     )
     const tools = wrapper.get('nav[aria-label="workspace.mailboxTools"]')
-    expect(tools.get('a[aria-current="page"]').attributes('href')).toBe('/user/external-bulk-send')
+    expect(tools.find('a[aria-current="page"]').exists()).toBe(false)
+    expect(tools.find('a[href="/user/external-bulk-send"]').exists()).toBe(false)
+    expect(wrapper.get('a[href="/user/external-bulk-send"]').attributes('aria-current')).toBe('page')
+    expect(tools.findAll('a').map(item => item.text())).toEqual(['mail.inbox','userLayout.outbox','mailSpam.title','mailTrash.title'])
     await router.push('/user/mailboxes/external')
     await flushPromises()
     expect(tools.get('a[aria-current="page"]').text()).toBe('mail.inbox')
@@ -230,4 +243,79 @@ describe('User workspace navigation', () => {
     const { wrapper } = await createWorkbench('/user/purchases')
     expect(wrapper.get('a[href="/user/finance"]').classes()).toContain('text-primary-700')
   })
+})
+
+it.each(['system','external','hosted'])('keeps folder tabs distinct for %s while preserving the mailbox page', async (kind) => {
+  const path = `/user/mailboxes/${kind}`
+  const { wrapper, router } = await createWorkbench(path)
+  const nav = wrapper.get('nav[aria-label="workspace.mailboxTools"]')
+  expect(nav.get('a[aria-current="page"]').text()).toBe('mail.inbox')
+  await nav.get(`a[href="${path}?folder=spam"]`).trigger('click'); await flushPromises()
+  expect(nav.get('a[aria-current="page"]').text()).toBe('mailSpam.title')
+  await nav.get(`a[href="${path}?folder=trash"]`).trigger('click'); await flushPromises()
+  expect(nav.get('a[aria-current="page"]').text()).toBe('mailTrash.title')
+  expect(router.currentRoute.value.path).toBe(path)
+  await nav.get(`a[href="${path}"]`).trigger('click'); await flushPromises()
+  expect(router.currentRoute.value.query.folder).toBeUndefined()
+})
+it('keeps guest temporary folders on the public homepage', async () => {
+  userStoreState.isAuthenticated = false
+  userStoreState.user = { email: '' }
+  const { wrapper, router } = await createWorkbench('/')
+  const nav = wrapper.get('nav[aria-label="workspace.mailboxTools"]')
+  expect(nav.get('a[aria-current="page"]').text()).toBe('mail.inbox')
+  await nav.get('a[href="/?folder=trash"]').trigger('click'); await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/')
+  expect(nav.get('a[aria-current="page"]').text()).toBe('mailTrash.title')
+})
+
+it('keeps mailbox tools in a keyboard-accessible dropdown and closes it after navigation', async () => {
+  const { wrapper, router } = await createWorkbench('/user/mailboxes/external')
+  const trigger = wrapper.findAll('button').find(button => button.text() === 'workspace.mailboxTools')!
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+  await trigger.trigger('keydown', { key: 'ArrowDown' }); await flushPromises()
+  const menu = wrapper.get('[role="menu"]')
+  const items = menu.findAll('[role="menuitem"]')
+  expect(items.map(item => item.text())).toEqual(['userLayout.batchVerify','userLayout.proxyManagement'])
+  expect(document.activeElement).toBe(items[0].element)
+  await items[0].trigger('keydown', { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(items[1].element)
+  await items[1].trigger('keydown', { key: 'Escape' }); await flushPromises()
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+  expect(document.activeElement).toBe(trigger.element)
+  await trigger.trigger('click'); await flushPromises()
+  await wrapper.get('[role="menuitem"][href="/user/external-batch-verify"]').trigger('click'); await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/user/external-batch-verify')
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+  expect(trigger.classes()).toContain('text-primary-700')
+  expect(wrapper.get('a[href="/user/mailboxes/external"]').classes()).toContain('text-primary-700')
+  await trigger.trigger('click'); await flushPromises()
+  expect(wrapper.get('[role="menuitem"][aria-current="page"]').text()).toBe('userLayout.batchVerify')
+  await wrapper.get('[role="menuitem"][href="/user/external-proxy-management"]').trigger('click'); await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/user/external-proxy-management')
+})
+
+it('closes mailbox tools on an outside pointer, focus change, and route change', async () => {
+  const { wrapper, router } = await createWorkbench('/user/mailboxes/external')
+  const trigger = wrapper.findAll('button').find(button => button.text() === 'workspace.mailboxTools')!
+  await trigger.trigger('click'); await flushPromises()
+  document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); await flushPromises()
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  await trigger.trigger('keydown', { key: 'ArrowUp' }); await flushPromises()
+  expect(document.activeElement).toBe(wrapper.get('[role="menuitem"][href="/user/external-proxy-management"]').element)
+  const outside = wrapper.get('a[href="/about"]').element as HTMLAnchorElement
+  outside.focus(); await flushPromises()
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(outside)
+  await trigger.trigger('click'); await flushPromises()
+  await router.push('/user/external-outbox'); await flushPromises()
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  expect(wrapper.get('nav[aria-label="workspace.mailboxTools"] a[aria-current="page"]').text()).toBe('userLayout.outbox')
+})
+
+it.each(['/','/user/mailboxes/system','/user/mailboxes/hosted','/user/domains'])('keeps third-party compose and tools out of %s', async (path) => {
+  const { wrapper } = await createWorkbench(path)
+  expect(wrapper.find('a[href="/user/external-bulk-send"]').exists()).toBe(false)
+  expect(wrapper.findAll('button').some(button => button.text() === 'workspace.mailboxTools')).toBe(false)
 })

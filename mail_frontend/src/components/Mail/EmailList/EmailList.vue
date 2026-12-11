@@ -33,6 +33,8 @@
       </div>
     </div>
     
+    <slot name="notice" />
+
     <!-- 搜索框 -->
     <div v-if="searchable" class="shrink-0 pb-2">
       <div class="relative flex items-center">

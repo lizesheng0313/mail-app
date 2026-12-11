@@ -12,7 +12,6 @@
       </div>
       <div class="flex shrink-0 items-center gap-2">
         <button v-if="isTauri()" type="button" class="canvas-button" :disabled="locked" @click="directoriesOpen = true">{{ t('workflowCanvas.localDirectories') }}</button>
-        <button type="button" class="canvas-button lg:hidden" :aria-expanded="paletteOpen" @click="paletteOpen = !paletteOpen">{{ t('workflowCanvas.tools') }}</button>
         <button type="button" class="canvas-button" :disabled="locked" @click="testingOpen = true">{{ t('workflowTest.title') }}</button>
         <button v-if="running" type="button" class="canvas-button canvas-button-danger" @click="stopRun">{{ t('workflowCanvas.stop') }}</button>
         <button v-else type="button" class="canvas-button" :disabled="locked" @click="run">{{ t('workflowCanvas.run') }}</button>
@@ -30,48 +29,7 @@
     <WorkflowTest v-if="testingOpen" :draft="draft" @close="testingOpen = false" @result="applyPreview" />
     <LocalDirectories v-if="directoriesOpen" @close="directoriesOpen = false" />
     <div ref="workspaceArea" class="relative flex min-h-0 flex-1">
-      <aside class="workflow-palette hidden shrink-0 flex-col border-r border-gray-200 bg-white lg:flex" :class="{ 'palette-open': paletteOpen }">
-        <div class="flex items-center justify-between px-4 pb-2 pt-5">
-          <span class="text-sm font-semibold text-gray-900">{{ t('workflowCanvas.library') }}</span>
-          <span class="canvas-tip canvas-tip-below canvas-tip-end palette-close">
-            <button type="button" class="canvas-icon-button canvas-panel-button" :aria-label="t('common.close')" @click="paletteOpen = false"><XMarkIcon class="h-4 w-4" /></button>
-            <span class="canvas-tip-label" role="tooltip">{{ t('common.close') }}</span>
-          </span>
-        </div>
-        <div class="flex gap-1 border-b border-gray-100 px-3 pb-3 pt-1">
-          <button v-for="tab in ['tools', 'platformCapabilities', 'triggers']" :key="tab" type="button" class="flex-1 rounded-md py-2 text-xs font-medium"
-                  :class="paletteTab === tab ? 'bg-primary-50 text-primary-700' : 'text-gray-500'" @click="paletteTab = tab">
-            {{ t(`workflowCanvas.${tab}`) }}
-          </button>
-        </div>
-        <div class="relative px-4 py-3">
-          <MagnifyingGlassIcon class="pointer-events-none absolute left-7 top-[23px] h-3.5 w-3.5 text-gray-400" />
-          <input v-model="search" class="w-full rounded-lg border border-gray-200 py-2 pl-9 pr-3 text-xs outline-none focus:border-primary-400"
-                 :placeholder="t('workflowCanvas.search')" :aria-label="t('workflowCanvas.search')" />
-        </div>
-        <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
-          <section v-for="group in paletteGroups" :key="group.id" class="palette-category mb-3" :data-category="group.id">
-            <button type="button" class="mb-1.5 flex w-full items-center gap-2 py-1.5 text-left text-xs font-medium text-gray-700"
-                    :aria-expanded="!!search || !collapsedCategories.has(group.id)" @click="toggleCategory(group.id)">
-              <ChevronDownIcon class="h-3.5 w-3.5 text-gray-400 transition-transform" :class="{ '-rotate-90': !search && collapsedCategories.has(group.id) }" />
-              <span>{{ t(`workflowCanvas.category_${group.id}`) }}</span>
-              <span class="ml-auto text-[11px] font-normal text-gray-400">{{ group.items.length }}</span>
-            </button>
-            <div v-show="search || !collapsedCategories.has(group.id)" class="palette-grid grid grid-cols-2 gap-2">
-              <button v-for="item in group.items" :key="item.name || item.id" type="button"
-                      class="palette-tile flex min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white p-2 text-left transition-colors disabled:opacity-50"
-                      :class="desktopUnavailable(item) ? 'palette-tile-unavailable cursor-not-allowed opacity-50' : 'hover:border-primary-300 hover:bg-primary-50'"
-                      :aria-disabled="locked || desktopUnavailable(item)" :draggable="!locked && !desktopUnavailable(item)"
-                      :disabled="locked" @click="insertItem(item)" @dragstart="dragItem($event, item)">
-                <span class="grid h-6 w-6 shrink-0 place-items-center rounded-md" :class="desktopUnavailable(item) ? 'bg-gray-100 text-gray-400' : group.tone"><component :is="group.icon" class="h-3.5 w-3.5" /></span>
-                <span class="min-w-0 line-clamp-2 text-[11px] leading-4" :class="desktopUnavailable(item) ? 'text-gray-400' : 'text-gray-700'">{{ item.title }}</span>
-              </button>
-            </div>
-          </section>
-          <p v-if="!paletteGroups.length" class="py-4 text-center text-xs text-gray-400">{{ t('workflowCanvas.empty') }}</p>
-        </div>
-      </aside>
-      <main ref="canvasArea" tabindex="0" class="relative min-w-0 flex-1 overflow-hidden outline-none" @dragover.prevent @drop.prevent="dropItem" @keydown="onCanvasKeydown">
+      <main ref="canvasArea" tabindex="0" class="relative min-w-0 flex-1 overflow-hidden outline-none" @keydown="onCanvasKeydown">
         <WorkflowGraph ref="graphRef" :draft="draft" :tools="tools" :selected-id="selectedId" :disabled="locked" :results="graphResults" :active-edges="testEdges" :log-counts="logCounts" :now="serverNow"
                        @select="selectObject" @move="moveNode" @connect="connectNodes" @zoom="zoom = $event" />
         <div class="canvas-toolbar absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-gray-200 bg-white p-1.5 shadow-sm"
@@ -270,9 +228,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowsPointingInIcon, ArrowsPointingOutIcon,
-  ArrowLeftIcon, ArrowsRightLeftIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon, BoltIcon, ChevronDownIcon, ClockIcon,
-  ArrowPathIcon, BellIcon, CheckIcon, EnvelopeIcon, GlobeAltIcon, MagnifyingGlassIcon, MinusIcon, PlusIcon, SparklesIcon,
-  Squares2X2Icon, TrashIcon, VariableIcon, ViewfinderCircleIcon, WrenchScrewdriverIcon, XCircleIcon, XMarkIcon
+  ArrowLeftIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon, ChevronDownIcon,
+  ArrowPathIcon, CheckIcon, MinusIcon, PlusIcon, SparklesIcon,
+  Squares2X2Icon, TrashIcon, ViewfinderCircleIcon, WrenchScrewdriverIcon, XCircleIcon, XMarkIcon
 } from '@heroicons/vue/24/outline'
 import { workflowApi } from '@/api/workflow'
 import { showMessage } from '@/utils/message'
@@ -285,10 +243,10 @@ import WorkflowTriggers from './WorkflowTriggers.vue'
 import WorkflowRunLog from './WorkflowRunLog.vue'
 import { elapsed, formatDuration, type NodeRun, type RunLog } from './execution'
 import { authoringApi, streamChat, streamRun } from './api'
-import { arrange, clone, findInsertionPosition, graphOf, normalizeDraft, savePayload, type Draft } from './model'
+import { arrange, clone, graphOf, normalizeDraft, savePayload, type Draft } from './model'
 import { fieldId, fieldValue, findActionTool, parseField, type ConfigField } from './configuration'
-import { addDraftTrigger, managedTriggers, removeDraftTrigger, scheduleOf, triggersOf, triggerTypes, updateDraftTrigger, type WorkflowTrigger } from './triggers'
-import { containsDesktopTool, desktopOnly } from './availability'
+import { addDraftTrigger, managedTriggers, removeDraftTrigger, scheduleOf, triggersOf, updateDraftTrigger, type WorkflowTrigger } from './triggers'
+import { containsDesktopTool } from './availability'
 import WorkflowTest from './WorkflowTest.vue'
 import { assistantVisible, registerWorkflowAssistant } from '@/services/unifiedAssistant'
 
@@ -301,17 +259,13 @@ const draft = ref<Draft>(normalizeDraft(props.workflow || {}))
 const initial = ref(JSON.stringify(draft.value))
 const tools = ref<any[]>([])
 const agentReady = ref(false)
-const paletteTab = ref('tools')
-const paletteOpen = ref(false)
 const directoriesOpen = ref(false)
 const testingOpen = ref(false)
 const testEdges = ref<string[]>([])
-const collapsedCategories = ref(new Set<string>())
 const appearanceOpen = ref(false)
 const aiOpen = ref(false)
 const assistantDragging = ref(false)
 const assistantPosition = ref<{ x: number; y: number } | null>(null)
-const search = ref('')
 const selectedKind = ref('')
 const selectedId = ref('')
 const saving = ref(false)
@@ -399,54 +353,12 @@ const selectedLogs = computed(() => runLogs.value.filter(log =>
 const selectedTool = computed(() => findActionTool(selectedStep.value, tools.value))
 const triggerSelected = computed(() => selectedKind.value === 'node' && selectedObject.value?.kind === 'start')
 const triggerItems = computed(() => triggersOf(draft.value))
-const triggerPalette = computed(() => triggerTypes.map(kind => ({
-  name: `trigger:${kind}`, title: t(`workflowCanvas.trigger_${kind}`), trigger_type: kind
-})))
 const canRemoveSelection = computed(() => !!selectedObject.value &&
   (selectedKind.value === 'edge' || selectedKind.value === 'node' && selectedObject.value.kind === 'action'))
 const appearanceName = computed(() => selectedObject.value?.title ?? draft.value.name)
 const appearanceTitle = computed(() => t(`workflowCanvas.${triggerSelected.value ? 'triggers' : selectedKind.value === 'node' ? 'nodeAppearance'
   : selectedKind.value === 'edge' ? 'edgeAppearance' : selectedKind.value === 'group' ? 'groupAppearance' : 'workflowAppearance'}`))
-const toolSource = (item: any) => item.source || (/^(mail:|platform:)/.test(item.plugin_id || '') ? 'platform' : 'builtin')
-const desktopUnavailable = (item: any) => !isTauri() && desktopOnly(item)
 const requireDesktop = () => showMessage(t('workflowCanvas.desktopRequired'), 'info')
-const paletteItems = computed(() => (paletteTab.value === 'triggers' ? triggerPalette.value : tools.value.filter(item =>
-  item.workflow_visible !== false && toolSource(item) === (paletteTab.value === 'platformCapabilities' ? 'platform' : 'builtin')))
-  .filter(item => item.title.toLowerCase().includes(search.value.toLowerCase())))
-const categoryDefinitions = [
-  { id: 'triggers', icon: BoltIcon, tone: 'bg-amber-50 text-amber-600' },
-  { id: 'mail', icon: EnvelopeIcon, tone: 'bg-emerald-50 text-emerald-600' },
-  { id: 'receiving', icon: EnvelopeIcon, tone: 'bg-violet-50 text-violet-600' },
-  { id: 'notification', icon: BellIcon, tone: 'bg-cyan-50 text-cyan-600' },
-  { id: 'platform', icon: GlobeAltIcon, tone: 'bg-cyan-50 text-cyan-600' },
-  { id: 'orchestration', icon: ArrowsRightLeftIcon, tone: 'bg-amber-50 text-amber-600' },
-  { id: 'logic', icon: ArrowsRightLeftIcon, tone: 'bg-amber-50 text-amber-600' },
-  { id: 'data', icon: Squares2X2Icon, tone: 'bg-indigo-50 text-indigo-600' },
-  { id: 'file', icon: Squares2X2Icon, tone: 'bg-indigo-50 text-indigo-600' },
-  { id: 'model', icon: SparklesIcon, tone: 'bg-violet-50 text-violet-600' },
-  { id: 'network', icon: GlobeAltIcon, tone: 'bg-cyan-50 text-cyan-600' },
-  { id: 'browser', icon: GlobeAltIcon, tone: 'bg-blue-50 text-blue-600' },
-  { id: 'variable', icon: VariableIcon, tone: 'bg-violet-50 text-violet-600' },
-  { id: 'utility', icon: ClockIcon, tone: 'bg-slate-100 text-slate-600' }
-]
-const itemCategory = (item: any) => {
-  if (paletteTab.value === 'triggers') return 'triggers'
-  const plugin = item.plugin_id || ''
-  if (item.source === 'builtin' && categoryDefinitions.some(group => group.id === item.category)) return item.category
-  if (plugin.startsWith('platform:')) return categoryDefinitions.some(group => group.id === item.category) ? item.category : 'platform'
-  if (item.category === 'receiving') return 'receiving'
-  if (plugin.startsWith('browser:') || plugin.includes('web_crawler')) return 'browser'
-  if (plugin.includes('email') || item.category === 'email') return 'mail'
-  if (['condition', 'delay'].includes(item.action)) return 'logic'
-  return categoryDefinitions.some(group => group.id === item.category) ? item.category : 'utility'
-}
-const paletteGroups = computed(() => categoryDefinitions.map(group => ({
-  ...group, items: paletteItems.value.filter(item => itemCategory(item) === group.id)
-})).filter(group => group.items.length))
-const toggleCategory = (id: string) => {
-  if (collapsedCategories.value.has(id)) collapsedCategories.value.delete(id)
-  else collapsedCategories.value.add(id)
-}
 const assistantStyle = computed(() => assistantPosition.value
   ? { left: `${assistantPosition.value.x}px`, top: `${assistantPosition.value.y}px`, right: 'auto', bottom: 'auto' }
   : { right: '20px', bottom: '20px' })
@@ -553,7 +465,7 @@ const addTrigger = (kind: string) => {
   endVisual(); checkpoint()
   try {
     addDraftTrigger(draft.value, kind, t(`workflowCanvas.trigger_${kind}`))
-    selectStart(); paletteOpen.value = false; errors.value = []
+    selectStart(); errors.value = []
   } catch (error) { reportError(error) }
 }
 const updateTrigger = (id: string | number, patch: Partial<WorkflowTrigger>) => {
@@ -664,53 +576,6 @@ const onCanvasKeydown = (event: KeyboardEvent) => {
   if (!['Delete', 'Backspace'].includes(event.key) || !canRemoveSelection.value || locked.value || event.defaultPrevented) return
   if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]')) return
   event.preventDefault(); removeSelection()
-}
-const insertItem = async (item: any, position?: { x: number; y: number }) => {
-  if (locked.value) return
-  if (desktopUnavailable(item)) { requireDesktop(); return }
-  if (!checkConfiguration()) return
-  if (item.trigger_type) { addTrigger(item.trigger_type); return }
-  mutating.value = true
-  try {
-    const before = JSON.stringify(draft.value)
-    const bounds = canvasArea.value?.getBoundingClientRect()
-    const center = position || (bounds && graphRef.value?.project?.({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 })) || { x: 400, y: 400 }
-    const topLeft = bounds && graphRef.value?.project?.({ x: bounds.left + 16, y: bounds.top + 16 })
-    const bottomRight = bounds && graphRef.value?.project?.({ x: bounds.right - 16, y: bounds.bottom - 96 })
-    const origin = position ? { x: center.x - 122, y: center.y - 42 } : findInsertionPosition(draft.value, center,
-      topLeft && bottomRight ? { left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y } : undefined)
-    const operations = [{
-      op: 'add_action', tool: item.name,
-      parameters: Object.fromEntries(Object.entries(item.inputSchema?.properties || {})
-        .filter(([, value]: any) => value.default !== undefined).map(([key, value]: any) => [key, value.default]))
-    }]
-    const response: any = await authoringApi.apply(draft.value, operations, false)
-    if (response.code === 0) {
-      const existingIds = new Set(graphOf(draft.value).nodes.map(node => node.id))
-      checkpoint(before); draft.value = normalizeDraft(response.data)
-      const added = graphOf(draft.value).nodes.filter(node => !existingIds.has(node.id))
-      added.forEach((node, index) => {
-        node.position = { x: origin.x + index * 300, y: origin.y }
-      })
-      const firstAction = added.find(node => node.kind === 'action')
-      if (firstAction) selectObject('node', firstAction.id)
-      errors.value = []
-      paletteOpen.value = false
-    }
-  } catch (error) { reportError(error) } finally { mutating.value = false }
-}
-const dragItem = (event: DragEvent, item: any) => {
-  if (locked.value || desktopUnavailable(item)) { event.preventDefault(); return }
-  event.dataTransfer?.setData('application/x-workflow-tool', JSON.stringify(item))
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
-}
-const dropItem = (event: DragEvent) => {
-  if (locked.value) return
-  try {
-    const item = JSON.parse(event.dataTransfer?.getData('application/x-workflow-tool') || '{}')
-    const actual = [...tools.value, ...triggerPalette.value].find(value => value.name === item.name && item.name || value.id === item.id && item.id)
-    if (actual) insertItem(actual, graphRef.value?.project?.({ x: event.clientX, y: event.clientY }))
-  } catch { /* unrelated drag */ }
 }
 const reportError = (error: any) => {
   const message = error?.message || error?.response?.data?.message || t('workflowCanvas.failed')
@@ -996,15 +861,11 @@ onBeforeUnmount(() => {
 .canvas-tip-below > .canvas-tip-label { top: calc(100% + 8px); bottom: auto; }
 .canvas-tip-start > .canvas-tip-label { left: 0; transform: none; }
 .canvas-tip-end > .canvas-tip-label { right: 0; left: auto; transform: none; }
-.workflow-palette { width: 256px; }
-.palette-tile { min-height: 52px; }
 .canvas-panel { border: 1px solid #e5e7eb; border-radius: 16px; background: white; box-shadow: 0 12px 40px #0f172a0d, 0 2px 8px #0f172a05; }
 .appearance-panel { width: 296px; max-width: calc(100% - 32px); max-height: calc(100% - 96px); }
 .appearance-panel.has-configuration { width: 336px; }
 .assistant-panel { width: 380px; height: 520px; max-width: calc(100% - 32px); max-height: calc(100% - 32px); }
 .assistant-handle { user-select: none; }
-@media (min-width: 1024px) { .palette-close { display: none; } }
-@media (max-width: 1023px) { .workflow-palette.palette-open { display: flex; position: absolute; inset: 0 auto 0 0; z-index: 40; } }
 @media (max-width: 760px) {
   .workflow-editor > header { height: auto; min-height: 64px; flex-wrap: wrap; padding: 10px 16px; gap: 8px; }
   .workflow-editor > header > div:first-child { width: 100%; }

@@ -50,6 +50,7 @@ export default {
     "previous": "이전 페이지",
     "next": "다음 페이지"
 },
+  mailTrash: { title: '휴지통' },
   mailSpam: {
     "title": "스팸 메일",
     "notSpam": "스팸 아님",

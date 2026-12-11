@@ -6,6 +6,7 @@
     :page-scrollable="currentView === 'send-email'"
     workspace-mode
     resizable-panels
+    :hide-left="isFolderView"
     :mobile-panes="mobilePanes"
     v-model:mobile-active-pane="mobileActivePane"
     :mobile-navigation-label="t('workspace.mailboxTools')"
@@ -155,7 +156,7 @@
 
     <!-- 中栏 -->
     <template #middle>
-      <SpamMailPanel v-if="spamOpen && currentView === 'emails'" ref="spamPanel" :type="mailboxType" :mailbox-id="spamMailboxId" :guest-token="spamGuestToken" :selected-id="mailStore.selectedEmail?.id" @back="spamOpen = false" @select="selectSpamEmail" @changed="spamChanged" />
+      <SpamMailPanel v-if="folder !== 'inbox' && currentView === 'emails'" ref="spamPanel" :type="mailboxType" :folder="folder" :mailbox-id="spamMailboxId" :guest-token="spamGuestToken" :selected-id="mailStore.selectedEmail?.id" @back="router.push({ query: {} })" @select="selectSpamEmail" @changed="spamChanged" />
       <template v-else>
       <!-- 临时邮箱邮件列表 -->
       <div v-if="currentView === 'emails' && mailboxType === 'system'" class="h-full">
@@ -186,7 +187,6 @@
           </template>
 
           <template #actions>
-            <button type="button" class="rounded px-2 py-1 text-xs text-gray-600 hover:bg-gray-50" @click="spamOpen = true; mailStore.clearSelectedEmail()">{{ t('mailSpam.title') }}</button>
             <button
               @click="toggleUnreadFilter"
               :class="[
@@ -269,7 +269,6 @@
           </template>
 
           <template #actions>
-            <button type="button" class="rounded px-2 py-1 text-xs text-gray-600 hover:bg-gray-50" @click="spamOpen = true; mailStore.clearSelectedEmail()">{{ t('mailSpam.title') }}</button>
             <button
               @click="toggleHostedUnread"
               :class="[
@@ -342,7 +341,7 @@
             </button>
           </template>
 
-          <template #actions><button type="button" class="rounded px-2 py-1 text-xs text-gray-600 hover:bg-gray-50" @click="spamOpen = true; mailStore.clearSelectedEmail()">{{ t('mailSpam.title') }}</button></template>
+          <template #actions></template>
 
           <!-- 完全复用EmailItem组件 -->
           <template
@@ -391,7 +390,7 @@
         <EmailDetail
           v-if="mailStore.selectedEmail"
           :email="mailStore.selectedEmail || null"
-          spam-action @classify-spam="classifySelectedSpam"
+          :spam-action="folder !== 'trash'" @classify-spam="classifySelectedSpam"
           @expand="openEmailModal"
           @reply="handleReplyExternalEmail"
         />
@@ -430,12 +429,8 @@
   <ConfirmDialog
     :visible="showDeleteConfirm"
     :mask="false"
-    :title="deletingBatch ? t('home.batchDeleteTitle') : t('home.deleteEmailTitle')"
-    :message="
-      deletingBatch
-        ? t('home.deleteEmailsMessage', { count: pendingEmailDeleteCount })
-        : t('home.deleteEmailMessage')
-    "
+    :title="t('mailTrash.move') + (deletingBatch ? ' · ' + pendingEmailDeleteCount : '')"
+    message=""
     :loading="deleting"
     @confirm="confirmDeleteEmails"
     @cancel="closeDeleteEmailConfirm"
@@ -514,7 +509,7 @@
 import { invokeDesktopMailboxFetch } from '@/services/mailboxCollection'
 import { computed, defineAsyncComponent, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useMailboxStore } from '@/stores/auth'
 import { useMailStore } from '@/stores/mail'
@@ -573,7 +568,8 @@ import {
   GUEST_MAILBOX_DAILY_LIMIT,
   loadStoredGuestMailboxes
 } from '@/utils/guestMailboxes'
-import SpamMailPanel from '@/components/Mail/SpamMailPanel.vue'
+const SpamMailPanel = defineAsyncComponent(() => import('@/components/Mail/SpamMailPanel.vue'))
+import { folderMessages } from '@/components/Mail/folderMessages'
 import { assistantDock } from '@/services/unifiedAssistant'
 
 const ShareMailboxModal = defineAsyncComponent(() => import('@/components/Mail/ShareMailboxModal.vue'))
@@ -605,12 +601,13 @@ const props = withDefaults(defineProps<{
   initialMailboxType?: 'system' | 'hosted' | 'external'
 }>(), { initialMailboxType: 'system' })
 
-const { t } = useI18n()
+const { t } = useI18n({ useScope: 'local', messages: folderMessages, missingWarn: false, fallbackWarn: false })
 
 const userStore = useUserStore()
 const mailboxStore = useMailboxStore()
 const mailStore = useMailStore()
 const router = useRouter()
+const route = useRoute()
 
 const systemMailboxListRef = ref()
 const hostedMailboxListRef = ref()
@@ -621,9 +618,6 @@ const hostedEmailListRef = ref()
 const mailboxType = ref<'system' | 'hosted' | 'external'>(props.initialMailboxType)
 const currentView = ref<'emails' | 'send-email' | 'outbox'>('emails')
 const assistantDockHost = ref<HTMLElement>()
-watch([assistantDockHost, () => currentView.value, () => mailStore.selectedEmail], ([element, view, email]) => {
-  assistantDock.value = element && view === 'emails' ? { element, detailOpen: !!email } : null
-}, { flush: 'post' })
 onBeforeUnmount(() => { if (assistantDock.value?.element === assistantDockHost.value) assistantDock.value = null })
 const mobileActivePane = ref<'left' | 'middle' | 'right' | 'main'>('left')
 const mobilePanes = computed(() => {
@@ -632,8 +626,8 @@ const mobilePanes = computed(() => {
     return [mailboxes, { key: 'main' as const, label: t('sendEmail.title') }]
   }
   return [
-    mailboxes,
-    { key: 'middle' as const, label: currentView.value === 'outbox' ? t('userLayout.outbox') : t('mail.inbox') },
+    ...(isFolderView.value ? [] : [mailboxes]),
+    { key: 'middle' as const, label: currentView.value === 'outbox' ? t('userLayout.outbox') : t(folder.value === 'trash' ? 'mailTrash.title' : folder.value === 'spam' ? 'mailSpam.title' : 'mail.inbox') },
     { key: 'right' as const, label: mailStore.selectedEmail ? t('emailDetail.title') : t('unifiedAssistant.title') + ' AI' }
   ]
 })
@@ -644,26 +638,38 @@ watch(currentView, (view) => {
   } else if (mobileActivePane.value === 'main') mobileActivePane.value = 'middle'
 })
 const selectedMailboxId = ref<number | null>(null)
-const spamOpen = ref(false)
-const spamPanel = ref<InstanceType<typeof SpamMailPanel>>()
-const spamMailboxId = computed(() => mailboxType.value === 'system' ? (userStore.isAuthenticated ? selectedMailboxId.value : mailboxStore.tempMailbox?.id) : mailboxType.value === 'hosted' ? selectedHostedMailboxId.value : selectedExternalMailboxId.value)
+watch([assistantDockHost, currentView, () => mailStore.selectedEmail, selectedMailboxId, mailboxType], ([element, view, email, mailboxId, kind]) => {
+  assistantDock.value = element && view === 'emails' ? {
+    element, detailOpen: !!email,
+    context: { mailbox_id: email?.mailbox_id || mailboxId || undefined,
+      mailbox_type: email?.mailbox_type || kind, email_id: email?.id },
+  } : null
+}, { flush: 'post' })
+const folder = computed<'inbox' | 'spam' | 'trash'>(() => route.query.folder === 'trash' ? 'trash' : route.query.folder === 'spam' ? 'spam' : 'inbox')
+const isFolderView = computed(() => folder.value !== 'inbox' && currentView.value === 'emails')
+const spamPanel = ref<{ load: () => Promise<void> }>()
+const spamMailboxId = computed(() => userStore.isAuthenticated ? null : mailboxStore.tempMailbox?.id)
 const spamGuestToken = computed(() => userStore.isAuthenticated ? '' : String((mailboxStore.tempMailbox as any)?.claim_token || ''))
-watch(mailboxType,() => { spamOpen.value = false })
-watch(spamOpen,() => { mailStore.clearSelectedEmail(); mobileActivePane.value = 'middle' })
 async function selectSpamEmail(email: any) {
-  const type = mailboxType.value
-  mailStore.selectEmail(email); mobileActivePane.value = 'right'
+  const type = mailboxType.value, selectedFolder = folder.value, scope = spamMailboxId.value
+  mailStore.selectedEmail = { ...email, mailbox_type: type, folder: selectedFolder }
+  mobileActivePane.value = 'right'
   try {
-    const response: any = await emailAPI.getEmail(email.id,type,spamGuestToken.value)
-    if (!spamOpen.value || mailboxType.value !== type || mailStore.selectedEmail?.id !== email.id) return
+    const response: any = await (selectedFolder === 'trash' ? (await import('@/api/mailTrash')).trashAPI.getTrashEmail(email.id,{ type, mailbox_id: email.mailbox_id },spamGuestToken.value) : emailAPI.getEmail(email.id,type,spamGuestToken.value))
+    if (folder.value !== selectedFolder || spamMailboxId.value !== scope || mailboxType.value !== type || mailStore.selectedEmail?.id !== email.id) return
     if (response.code !== 0) throw new Error(response.message)
-    mailStore.selectedEmail = { ...email,...response.data,is_spam: true,folder:'spam' }
-    await emailAPI.markAsRead(email.id,type,spamGuestToken.value)
-    if (mailStore.selectedEmail?.id === email.id) mailStore.selectedEmail.is_read = true
+    mailStore.selectedEmail = { ...email,...response.data,is_spam: selectedFolder === 'spam',folder:selectedFolder }
+    if (selectedFolder === 'trash') return
+    if (!email.is_read) {
+      await emailAPI.markAsRead(email.id,type,spamGuestToken.value)
+      if (mailStore.selectedEmail?.id === email.id) mailStore.selectedEmail.is_read = true
+    }
   } catch (cause: any) { showMessage(cause?.message || t('home.loadEmailDetailFailed'),'error') }
 }
 async function spamChanged(email: any) {
-  if (mailStore.selectedEmail?.id === email.id) mailStore.clearSelectedEmail()
+  const kind = email.mailbox_type || mailboxType.value
+  if (mailStore.selectedEmail?.id === email.id && mailboxType.value === kind) mailStore.clearSelectedEmail()
+  if (mailboxType.value !== kind) return
   if (mailboxType.value === 'system') {
     await refreshSystemEmails()
   } else if (mailboxType.value === 'hosted') await loadHostedEmails()
@@ -1633,7 +1639,7 @@ const handleExternalAddMailboxAction = async () => {
 // 切换邮箱类型
 const switchMailboxType = async (type: 'system' | 'hosted' | 'external') => {
   currentView.value = 'emails'
-  mobileActivePane.value = 'left'
+  mobileActivePane.value = folder.value === 'inbox' ? 'left' : 'middle'
   // 保存当前Tab的选中邮件
   if (mailboxType.value === 'system') {
     systemSelectedEmail.value = mailStore.selectedEmail
@@ -2473,6 +2479,7 @@ const refreshSelectedMailAfterChange = async (type: 'system' | 'hosted' | 'exter
   const selected = mailStore.selectedEmail
   if (!selected || (emailId && Number(selected.id) !== emailId)
     || String(selected.mailbox_type || 'system') !== type) return
+  if (folder.value !== 'inbox') return
   const result = await mailStore.fetchEmailDetail(Number(selected.id), type, true)
   if (result.unavailable) {
     clearSavedSelectedEmails(email => Number(email?.id) === Number(selected.id)
@@ -2721,6 +2728,12 @@ watch([mailboxType, currentView, selectedExternalMailboxId, fetchingExternalEmai
   }
 })
 
+watch([folder, spamMailboxId, () => userStore.user?.id, spamGuestToken], ([value], previous) => {
+  if (value !== 'inbox' || (previous?.[0] && previous[0] !== value)) {
+    mailStore.clearSelectedEmail(); mobileActivePane.value = 'middle'
+  }
+}, { flush: 'sync', immediate: true })
+
 watch(() => props.initialMailboxType, type => {
   if (type !== mailboxType.value) switchMailboxType(type)
 })
@@ -2733,7 +2746,16 @@ watch(mailboxType, type => {
 })
 
 // 页面加载时获取数据并启动自动刷新
+async function handleAssistantAccountUpdated() {
+  if (isFolderView.value) {
+    mailStore.clearSelectedEmail()
+    await spamPanel.value?.load()
+  } else {
+    await switchMailboxType(mailboxType.value)
+  }
+}
 onMounted(async () => {
+  window.addEventListener('assistant-account-updated', handleAssistantAccountUpdated)
   window.addEventListener(
     'external-mailbox-recovered',
     handleRecoveredMailboxEvent as EventListener
@@ -2774,6 +2796,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('assistant-account-updated', handleAssistantAccountUpdated)
   mailRealtimeClosed = true
   closeMailRealtime()
   window.removeEventListener(
@@ -3695,14 +3718,22 @@ const confirmDeleteEmails = async () => {
 
     if (deletingBatch.value) {
       // 使用批量删除接口
-      await unifiedAPI.batchDeleteEmails(targetIds, emailType)
-      showMessage(t('home.deleteEmailsSuccess', { count: targetIds.length }), 'success')
-    } else {
-      const result = await unifiedAPI.deleteEmail(targetIds[0], emailType)
-      if (result.data?.code === 0 || result.code === 0) {
-        showMessage(t('home.deleteEmailSuccess'), 'success')
+      if (!userStore.isAuthenticated && emailType === 'system') {
+        for (const id of targetIds) {
+          const result = await emailAPI.deleteEmail(id,emailType,spamGuestToken.value)
+          if (result.code !== 0) throw new Error(result.message || t('home.deleteFailed'))
+        }
       } else {
-        showMessage(result.data?.message || result.message || t('home.deleteFailed'), 'error')
+        const result = await unifiedAPI.batchDeleteEmails(targetIds, emailType)
+        if (result.code !== 0) throw new Error(result.message || t('home.deleteFailed'))
+      }
+      showMessage(t('mailTrash.moved'), 'success')
+    } else {
+      const result = await emailAPI.deleteEmail(targetIds[0], emailType,spamGuestToken.value)
+      if (result.data?.code === 0 || result.code === 0) {
+        showMessage(t('mailTrash.moved'), 'success')
+      } else {
+        throw new Error(result.data?.message || result.message || t('home.deleteFailed'))
       }
     }
 

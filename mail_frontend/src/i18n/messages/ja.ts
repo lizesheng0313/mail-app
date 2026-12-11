@@ -50,6 +50,7 @@ export default {
     "previous": "前のページ",
     "next": "次のページ"
 },
+  mailTrash: { title: 'ゴミ箱' },
   mailSpam: {
     "title": "迷惑メール",
     "notSpam": "迷惑メールではない",

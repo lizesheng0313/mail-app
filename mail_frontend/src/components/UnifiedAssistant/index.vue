@@ -13,7 +13,7 @@
         <span v-if="unread" class="assistant-unread">{{ unread > 99 ? '99+' : unread }}</span>
       </button>
     </div>
-    <button v-if="docked && !visible" type="button" class="assistant-dock-reopen" @click="visible = true; dockMinimized = false">
+    <button v-if="docked && !visible" type="button" class="assistant-dock-reopen" @click="rememberMinimized(false); visible = true">
       <span class="assistant-header-avatar"><CatAvatar /></span>{{ t('unifiedAssistant.title') }} AI
     </button>
     <section v-if="visible" class="unified-panel flex flex-col overflow-hidden"
@@ -60,6 +60,7 @@
             </div>
             <button v-if="item.action?.type === 'login'" type="button" class="assistant-text-button mt-2" @click="router.push('/login')">{{ t('unifiedAssistant.login') }}</button>
             <button v-if="item.action?.workflow_id" type="button" class="assistant-text-button mt-2" @click="openWorkflow(item.action)">{{ t('unifiedAssistant.openWorkflow') }}</button>
+            <AccountActionCard v-for="card in item.cards || []" :key="card.id || card.path" :card="card" @changed="updateAccountCard(item, $event)" />
             <div v-if="item.created_at_ms || item.human_id" class="assistant-message-meta">
               <span v-if="item.role === 'human'">{{ t('unifiedAssistant.human') }}</span>
               <time v-if="item.created_at_ms">{{ messageTime(item.created_at_ms) }}</time>
@@ -123,24 +124,33 @@ import { registerRealtimeScope, subscribeRealtime } from '@/services/realtimeCli
 import { uploadImageFile } from '@/utils/imageUpload'
 import CatAvatar from './CatAvatar.vue'
 import { useAssistantLauncher } from './launcher'
+const AccountActionCard = defineAsyncComponent(() => import('./AccountActionCard.vue'))
 
 type Message = {
   id: string; role: string; content: string; created_at_ms: number; request_id?: string; human_id?: number; is_read?: boolean
   human_after_id?: number
   tools?: AssistantActivity[]; sources?: { key: string; title: string }[]; action?: any; attachments?: any[]
+  cards?: any[]
 }
 const WorkflowCanvasEditor = defineAsyncComponent(async () => (await import('@/ai/workflow/WorkflowCanvasEditor.vue')).default)
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const userStore = useUserStore()
 const isAdmin = computed(() => !!userStore.user?.is_admin)
-const launcher = useAssistantLauncher(visible)
+const launcher = useAssistantLauncher(visible, opened => rememberMinimized(!opened))
 const docked = computed(() => !!assistantDock.value && !assistantDock.value.detailOpen && !workflow.value)
-const dockMinimized = ref(false)
+const MINIMIZED_KEY = 'unified_assistant_minimized'
+const minimized = ref(false)
+try { minimized.value = localStorage.getItem(MINIMIZED_KEY) === '1' } catch {}
+if (minimized.value) { visible.value = false; launcher.interact() }
+function rememberMinimized(value: boolean) {
+  minimized.value = value
+  try { localStorage.setItem(MINIMIZED_KEY, value ? '1' : '0') } catch {}
+}
 const suggestionKeys = ['filter', 'attachments', 'save', 'automation']
 watch(docked, (value, previous) => {
-  if (value && !dockMinimized.value) visible.value = true
-  else if (previous && assistantDock.value?.detailOpen) visible.value = false
+  if (value) visible.value = !minimized.value
+  else if (previous && !workflow.value) visible.value = false
 }, { immediate: true })
 const messages = ref<Message[]>([])
 const outgoing = ref<Message[]>([])
@@ -199,7 +209,7 @@ const messageError = (cause: any) => extractApiErrorMessage(cause?.response?.dat
 const messageTime = (value: number) => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 const atBottom = () => !scrollArea.value || scrollArea.value.scrollHeight - scrollArea.value.scrollTop - scrollArea.value.clientHeight < 48
 const follow = async () => { await nextTick(); if (scrollArea.value) scrollArea.value.scrollTop = scrollArea.value.scrollHeight }
-function minimize() { if (docked.value) dockMinimized.value = true; visible.value = false; launcher.interact() }
+function minimize() { rememberMinimized(true); visible.value = false; launcher.interact() }
 function fullscreenChange() { portalTarget.value = document.fullscreenElement || 'body' }
 
 function reconcileMessages(items: Message[]) {
@@ -287,6 +297,7 @@ async function send() {
   try {
     const response: any = await api.post('/assistant/messages', {
       content, request_id: id, locale: locale.value, canvas_open: !!workflow.value, attachments: sentImages,
+      page: { path: router.currentRoute?.value.path || '', ...assistantDock.value?.context },
     }, options())
     if (response.code !== 0) throw new Error(response.message)
     if (current !== generation || disposed) return
@@ -338,6 +349,10 @@ async function openWorkflow(action: any) {
     if (response.code !== 0) throw new Error(response.message)
     ownedWorkflow.value = { workflow: response.data, prompt: '', requestId: action.request_id }
   } catch (cause) { error.value = messageError(cause) }
+}
+function updateAccountCard(item: Message, card: any) {
+  item.cards = (item.cards || []).map(current => current.id === card.id ? card : current)
+  if (card.status === 'succeeded') window.dispatchEvent(new CustomEvent('assistant-account-updated'))
 }
 watch(visible, async value => {
   if (!value) return

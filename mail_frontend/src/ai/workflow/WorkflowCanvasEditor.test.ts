@@ -5,7 +5,7 @@ import WorkflowGraph from './WorkflowGraph.vue'
 import WorkflowNodeConfig from './WorkflowNodeConfig.vue'
 import WorkflowTriggers from './WorkflowTriggers.vue'
 import WorkflowRunLog from './WorkflowRunLog.vue'
-import { findInsertionPosition, normalizeDraft, savePayload } from './model'
+import { normalizeDraft, savePayload } from './model'
 import { workflowAssistant } from '@/services/unifiedAssistant'
 
 const mocks = vi.hoisted(() => ({
@@ -91,20 +91,6 @@ describe('canvas workflow migration', () => {
       .toEqual([{ id: 'edge:start:end', source: 'start', target: 'end', branch: 'always' }])
   })
 
-  it('keeps click-added nodes inside the viewport without moving existing nodes', () => {
-    const draft = normalizeDraft()
-    const before = JSON.stringify(draft)
-    const position = findInsertionPosition(draft, { x: 318, y: 184.5 }, { left: 0, top: 0, right: 740, bottom: 350 })
-    expect(position.x).toBeGreaterThanOrEqual(0)
-    expect(position.y).toBeGreaterThanOrEqual(0)
-    expect(position.x + 244).toBeLessThanOrEqual(740)
-    expect(position.y + 84).toBeLessThanOrEqual(350)
-    expect(draft.settings.workflow_canvas.nodes.every((node: any) =>
-      position.x + 244 <= node.position.x || position.x >= node.position.x + 136 ||
-      position.y + 84 <= node.position.y || position.y >= node.position.y + 64)).toBe(true)
-    expect(JSON.stringify(draft)).toBe(before)
-  })
-
   it('automatically renders legacy steps without mutating source data when editing appearance', async () => {
     const original = JSON.stringify(legacy)
     const wrapper = shallowMount(Editor, { props: { workflow: legacy } })
@@ -175,8 +161,9 @@ describe('canvas workflow migration', () => {
     })
     const wrapper = shallowMount(Editor, { props: { workflow: legacy } })
     await flushPromises()
-    expect(wrapper.text()).toContain('邮件提取')
-    expect(wrapper.text()).not.toContain('打开网页')
+    expect(wrapper.getComponent(WorkflowGraph).props('tools')).toEqual([
+      expect.objectContaining({ name: 'extract', title: '邮件提取' })
+    ])
     await wrapper.get('textarea[aria-label="workflowCanvas.message"]').setValue('改个流程名称')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -296,22 +283,6 @@ describe('canvas workflow migration', () => {
     wrapper.unmount()
   })
 
-  it('locks palette changes until the current draft mutation finishes', async () => {
-    let finish!: (value: any) => void
-    mocks.apply.mockImplementation(() => new Promise(resolve => { finish = resolve }))
-    const wrapper = shallowMount(Editor, { props: { workflow: legacy } })
-    await flushPromises()
-    const item = wrapper.findAll('button').find(item => item.text().includes('邮件提取'))!
-    await item.trigger('click')
-    expect(item.attributes('disabled')).toBeDefined()
-    await item.trigger('click')
-    expect(mocks.apply).toHaveBeenCalledTimes(1)
-    finish({ code: 0, data: normalizeDraft(legacy) })
-    await flushPromises()
-    expect(item.attributes('disabled')).toBeUndefined()
-    wrapper.unmount()
-  })
-
   it('keeps manual node positions after an AI appearance change', async () => {
     const positioned = normalizeDraft(legacy)
     positioned.settings.workflow_canvas.nodes[1].position = { x: 860, y: -300 }
@@ -369,129 +340,37 @@ describe('canvas workflow migration', () => {
     wrapper.unmount()
   })
 
-  it('groups the authorized palette and expands matching categories during search', async () => {
-    mocks.catalog.mockResolvedValue({ code: 0, data: {
-      tools: [
-        { name: 'extract', title: '提取链接', plugin_id: 'email_content_extractor', action: 'extract_urls_from_email' },
-        { name: 'http', title: 'HTTP 请求', plugin_id: 'builtin:http_request', action: 'http_request', category: 'network' }
-      ], skills: [{ id: 'extract-links', title: '邮件链接提取', operations: [] }], agent_ready: true
-    } })
-    const wrapper = shallowMount(Editor, { props: { workflow: legacy } })
-    await flushPromises()
-    const mail = wrapper.get('[data-category="mail"]')
-    expect(wrapper.find('[data-category="network"]').exists()).toBe(true)
-    expect(button(wrapper, 'workflowCanvas.skills')).toBeUndefined()
-    expect(wrapper.find('[data-category="scenarios"]').exists()).toBe(false)
-    expect(wrapper.findAll('.palette-tile').some(item => item.text().includes('邮件链接提取'))).toBe(false)
-    await mail.get('button').trigger('click')
-    expect(mail.get('button').attributes('aria-expanded')).toBe('false')
-    await wrapper.get('input[aria-label="workflowCanvas.search"]').setValue('提取')
-    expect(mail.get('button').attributes('aria-expanded')).toBe('true')
-    expect(wrapper.find('[data-category="network"]').exists()).toBe(false)
-    expect(mocks.apply).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
-
-  it('separates built-in and platform tabs and keeps hidden APIs out of both palettes', async () => {
+  it.each([false, true])('keeps the tool library hidden while retaining authorized node definitions: unified=%s', async unified => {
     const catalog = [
-      { name: 'http', title: 'HTTP 请求', plugin_id: 'builtin:http_request', action: 'http_request', source: 'builtin', category: 'network', workflow_visible: true },
-      { name: 'ocr', title: '图片识别', plugin_id: 'platform:ocr', action: 'ocr', source: 'builtin', category: 'model', workflow_visible: true },
-      { name: 'export', title: '文件导出', plugin_id: 'platform:export', action: 'export', source: 'builtin', category: 'file', workflow_visible: true },
-      { name: 'text', title: '正文提取', plugin_id: 'email_content_extractor', action: 'extract', source: 'builtin', category: 'data', workflow_visible: true },
-      { name: 'send', title: '发送邮件', plugin_id: 'mail:send_email', action: 'send_email', source: 'platform', category: 'email', workflow_visible: true },
-      { name: 'config', title: '代收配置', plugin_id: 'platform:config', action: 'config', source: 'platform', category: 'platform', workflow_visible: false }
+      { name: 'http', title: 'HTTP 请求', plugin_id: 'builtin:http_request', action: 'http_request', source: 'builtin', workflow_visible: true },
+      { name: 'send', title: '发送邮件', plugin_id: 'mail:send_email', action: 'send_email', source: 'platform', workflow_visible: true },
+      { name: 'config', title: '代收配置', plugin_id: 'platform:config', action: 'config', source: 'platform', workflow_visible: false }
     ]
     mocks.catalog.mockResolvedValue({ code: 0, data: { tools: catalog, skills: [], agent_ready: true } })
-    const wrapper = shallowMount(Editor, { props: { workflow: legacy } })
+    const wrapper = shallowMount(Editor, { props: { workflow: legacy, unified } })
     await flushPromises()
-    const titles = () => wrapper.findAll('.palette-tile').map(item => item.text())
-    expect(titles()).toEqual(expect.arrayContaining(['HTTP 请求', '图片识别', '文件导出']))
-    expect(titles()).not.toContain('发送邮件')
-    expect(titles()).not.toContain('代收配置')
-    expect(wrapper.find('[data-category="model"]').exists()).toBe(true)
-    expect(wrapper.find('[data-category="file"]').exists()).toBe(true)
-    expect(wrapper.find('[data-category="data"]').exists()).toBe(true)
-    await button(wrapper, 'workflowCanvas.platformCapabilities').trigger('click')
-    expect(titles()).toEqual(['发送邮件'])
-    await button(wrapper, 'workflowCanvas.tools').trigger('click')
-    expect(titles()).not.toContain('代收配置')
+    expect(wrapper.find('.workflow-palette').exists()).toBe(false)
+    expect(wrapper.find('.palette-tile').exists()).toBe(false)
+    expect(wrapper.find('input[aria-label="workflowCanvas.search"]').exists()).toBe(false)
+    expect(button(wrapper, 'workflowCanvas.tools')).toBeUndefined()
+    expect(button(wrapper, 'workflowCanvas.platformCapabilities')).toBeUndefined()
+    expect(button(wrapper, 'workflowCanvas.triggers')).toBeUndefined()
     expect(wrapper.getComponent(WorkflowGraph).props('tools')).toEqual(catalog)
+    expect(wrapper.getComponent(WorkflowGraph).props('draft').steps).toEqual(legacy.steps)
     expect(mocks.apply).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
-  it.each([false, true])('shows browser tools only when included in the authorized catalog: %s', async authorized => {
+  it.each([false, true])('retains only authorized browser definitions without showing a picker: %s', async authorized => {
     const tools = [{ name: 'extract', title: '邮件提取', plugin_id: 'email_content_extractor', action: 'extract_urls_from_email' }]
     if (authorized) tools.push({ name: 'navigate', title: '打开网页', plugin_id: 'web_crawler', action: 'navigate_to_url' })
     mocks.catalog.mockResolvedValue({ code: 0, data: { tools, skills: [], agent_ready: false } })
     const wrapper = shallowMount(Editor, { props: { workflow: legacy } })
     await flushPromises()
-    expect(wrapper.find('[data-category="browser"]').exists()).toBe(authorized)
+    expect(wrapper.getComponent(WorkflowGraph).props('tools')).toEqual(tools)
     expect(wrapper.getComponent(WorkflowGraph).props('draft').steps).toEqual(legacy.steps)
-    expect(wrapper.findAll('.palette-tile').some(item => item.text().includes('打开网页'))).toBe(authorized)
+    expect(wrapper.find('.workflow-palette').exists()).toBe(false)
     wrapper.unmount()
-  })
-
-  it('keeps local saving gray and clickable on the web and rejects both drag and drop', async () => {
-    const local = { name: 'local-save', title: '保存到本地硬盘', plugin_id: 'platform:local-save',
-      action: 'local-save', source: 'builtin', category: 'file', desktop_only: true }
-    mocks.catalog.mockResolvedValue({ code: 0, data: { tools: [local], skills: [], agent_ready: true } })
-    const wrapper = shallowMount(Editor, { props: { workflow: legacy } })
-    await flushPromises()
-    const tile = wrapper.get('.palette-tile')
-    expect(tile.text()).toBe('保存到本地硬盘')
-    expect(tile.attributes('aria-disabled')).toBe('true')
-    expect(tile.attributes('disabled')).toBeUndefined()
-    expect(tile.attributes('draggable')).toBe('false')
-    expect(tile.classes()).toContain('palette-tile-unavailable')
-    expect(tile.classes()).toContain('opacity-50')
-    await tile.trigger('click')
-    tile.element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
-    expect(mocks.message).toHaveBeenCalledTimes(2)
-    expect(mocks.message).toHaveBeenLastCalledWith('workflowCanvas.desktopRequired', 'info')
-    const transfer = { setData: vi.fn(), getData: () => JSON.stringify({ name: local.name }) }
-    const drag = new Event('dragstart', { bubbles: true, cancelable: true })
-    Object.defineProperty(drag, 'dataTransfer', { value: transfer })
-    tile.element.dispatchEvent(drag)
-    expect(drag.defaultPrevented).toBe(true)
-    expect(transfer.setData).not.toHaveBeenCalled()
-    await wrapper.get('main').trigger('drop', { dataTransfer: transfer })
-    expect(mocks.apply).not.toHaveBeenCalled()
-    expect(wrapper.getComponent(WorkflowGraph).props('draft').steps).toEqual(legacy.steps)
-    wrapper.unmount()
-  })
-
-  it('allows local saving on desktop and leaves ordinary file exports available on the web', async () => {
-    const local = { name: 'local-save', title: '保存到本地硬盘', plugin_id: 'platform:local-save',
-      action: 'local-save', source: 'builtin', category: 'file', desktop_only: true }
-    const exportFile = { name: 'export-file', title: '导出文件', plugin_id: 'platform:export-file',
-      action: 'export-file', source: 'builtin', category: 'file' }
-    mocks.catalog.mockResolvedValue({ code: 0, data: { tools: [local, exportFile], skills: [], agent_ready: true } })
-    mocks.apply.mockResolvedValue({ code: 0, data: normalizeDraft(legacy) })
-    const web = shallowMount(Editor, { props: { workflow: legacy } })
-    await flushPromises()
-    const exportTile = web.findAll('.palette-tile').find(item => item.text() === '导出文件')!
-    expect(exportTile.attributes('aria-disabled')).toBe('false')
-    await exportTile.trigger('click')
-    await flushPromises()
-    expect(mocks.apply).toHaveBeenCalledTimes(1)
-    web.unmount()
-    mocks.apply.mockClear()
-    mocks.desktop.mockReturnValue(true)
-    const desktop = shallowMount(Editor, { props: { workflow: legacy } })
-    await flushPromises()
-    const tile = desktop.findAll('.palette-tile').find(item => item.text() === local.title)!
-    expect(tile.attributes('aria-disabled')).toBe('false')
-    expect(tile.attributes('draggable')).toBe('true')
-    expect(tile.classes()).not.toContain('palette-tile-unavailable')
-    const transfer = { setData: vi.fn(), effectAllowed: '' }
-    await tile.trigger('dragstart', { dataTransfer: transfer })
-    expect(transfer.setData).toHaveBeenCalledWith('application/x-workflow-tool', JSON.stringify(local))
-    await tile.trigger('click')
-    await flushPromises()
-    expect(mocks.apply).toHaveBeenCalledTimes(1)
-    expect(mocks.message).not.toHaveBeenCalledWith('workflowCanvas.desktopRequired', 'info')
-    desktop.unmount()
   })
 
   it.each([false, true])('checks the client before manually running an existing local-save workflow: desktop=%s', async desktop => {
@@ -605,26 +484,37 @@ describe('canvas workflow migration', () => {
     wrapper.unmount()
   })
 
-  it('adds a detached action without rearranging existing nodes and can undo it', async () => {
-    const positioned = normalizeDraft(legacy)
-    positioned.settings.workflow_canvas.nodes[1].position = { x: -650, y: 830 }
-    const updated = normalizeDraft(positioned)
-    updated.steps.push({ step_id: 'new', name: '邮件提取' })
-    updated.settings.workflow_canvas.nodes.push({
-      id: 'step:new', kind: 'action', step_id: 'new', title: '邮件提取', position: { x: 0, y: 0 }
+  it('adds an authorized business node through the shared AI and preserves its editable parameters and undo', async () => {
+    const tool = { name: 'mail_send', title: '发送邮件', plugin_id: 'mail:send_email', action: 'send_email',
+      source: 'platform', workflow_visible: true, inputSchema: { type: 'object', properties: {
+        to: { type: 'string' }, subject: { type: 'string' }
+      } } }
+    mocks.catalog.mockResolvedValue({ code: 0, data: { tools: [tool], skills: [], agent_ready: true } })
+    const generated = normalizeDraft({ name: '邮件通知', steps: [{ step_id: 'notify', plugin_id: tool.plugin_id,
+      action: tool.action, name: tool.title, parameters: { to: 'owner@example.invalid', subject: '新邮件' } }] })
+    generated.settings.workflow_canvas.execution = 'graph'
+    mocks.streamChat.mockImplementation(async (_draft, _message, _history, _signal, event) => {
+      event({ type: 'draft', draft: generated })
+      event({ type: 'text', text: '已添加邮件通知。' })
     })
-    mocks.apply.mockResolvedValue({ code: 0, data: updated })
-    const wrapper = shallowMount(Editor, { props: { workflow: positioned } })
+    const wrapper = shallowMount(Editor, { props: { unified: true } })
     await flushPromises()
-    await wrapper.get('.palette-tile').trigger('click')
+    await workflowAssistant.value!.submit('添加邮件通知')
     await flushPromises()
-    expect(mocks.apply).toHaveBeenCalledWith(expect.anything(), expect.any(Array), false)
-    const current = wrapper.getComponent(WorkflowGraph).props('draft')
-    expect(wrapper.getComponent(WorkflowGraph).props('selectedId')).toBe('step:new')
-    expect(current.settings.workflow_canvas.edges).toEqual(positioned.settings.workflow_canvas.edges)
-    expect(current.settings.workflow_canvas.nodes.find((node: any) => node.id === 'step:email').position).toEqual({ x: -650, y: 830 })
+    const graph = wrapper.getComponent(WorkflowGraph)
+    expect(graph.props('draft').steps).toEqual(generated.steps)
+    expect(graph.props('draft').settings.workflow_canvas.edges).toHaveLength(2)
+    graph.vm.$emit('select', 'node', 'step:notify')
+    await flushPromises()
+    expect(wrapper.getComponent(WorkflowNodeConfig).props('tool')).toEqual(tool)
+    expect(wrapper.getComponent(WorkflowNodeConfig).props('step').parameters).toEqual({
+      to: 'owner@example.invalid', subject: '新邮件'
+    })
     await wrapper.get('button[aria-label="workflowCanvas.undo"]').trigger('click')
-    expect(wrapper.getComponent(WorkflowGraph).props('draft').steps).toHaveLength(3)
+    expect(graph.props('draft').steps).toEqual([])
+    await wrapper.get('button[aria-label="workflowCanvas.redo"]').trigger('click')
+    expect(graph.props('draft').steps).toEqual(generated.steps)
+    expect(mocks.executeWorkflow).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -1145,10 +1035,6 @@ describe('canvas trigger configuration', () => {
     graph.vm.$emit('select', 'node', 'start')
     await flushPromises()
     const tab = (kind: string) => wrapper.findAll('[role="tab"]').find(item => item.text() === `workflowCanvas.trigger_${kind}`)!
-    await button(wrapper, 'workflowCanvas.triggers').trigger('click')
-    expect(wrapper.findAll('.palette-tile').map(item => item.text())).toEqual([
-      'workflowCanvas.trigger_email', 'workflowCanvas.trigger_schedule'
-    ])
     await tab('email').trigger('click')
     await tab('email').trigger('click')
     expect(graph.props('draft').settings.workflow_triggers.items).toHaveLength(1)
@@ -1250,18 +1136,26 @@ describe('canvas trigger configuration', () => {
     wrapper.unmount()
   })
 
-  it('adds trigger types from the palette without inserting an action or changing edges and can undo them', async () => {
+  it('adds a trigger through AI without inserting an action and keeps its settings editable and undoable', async () => {
     const wrapper = await mountTriggers()
     const graph = wrapper.getComponent(WorkflowGraph)
-    const edges = normalizeDraft(graph.props('draft')).settings.workflow_canvas.edges
-    await button(wrapper, 'workflowCanvas.triggers').trigger('click')
-    const tile = wrapper.findAll('.palette-tile').find(item => item.text().includes('workflowCanvas.trigger_schedule'))!
-    await tile.trigger('click')
+    const before = normalizeDraft(graph.props('draft'))
+    const generated = normalizeDraft(before)
+    generated.settings.workflow_triggers.items.push({ id: 'new_schedule', name: '定时邮件', trigger_type: 'schedule',
+      is_enabled: false, trigger_config: { cron_expression: '0 9 * * *', timezone: 'Asia/Shanghai' } })
+    mocks.streamChat.mockImplementation(async (_draft, _message, _history, _signal, event) => {
+      event({ type: 'draft', draft: generated })
+    })
+    await wrapper.get('textarea[aria-label="workflowCanvas.message"]').setValue('增加一个每天九点的定时触发器')
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(graph.props('selectedId')).toBe('start')
-    expect(graph.props('draft').steps).toEqual(legacy.steps)
-    expect(graph.props('draft').settings.workflow_canvas.edges).toEqual(edges)
+    expect(graph.props('draft').steps).toEqual(before.steps)
+    expect(graph.props('draft').settings.workflow_canvas.edges).toEqual(before.settings.workflow_canvas.edges)
+    expect(graph.props('draft').settings.workflow_triggers.items).toHaveLength(2)
     expect(mocks.apply).not.toHaveBeenCalled()
+    const triggerPanel = wrapper.getComponent(WorkflowTriggers)
+    const scheduleHeader = triggerPanel.findAll('section button[aria-expanded]').find(item => item.text().includes('定时邮件'))!
+    if (scheduleHeader.attributes('aria-expanded') !== 'true') await scheduleHeader.trigger('click')
     expect(wrapper.get<HTMLInputElement>('input[aria-label="workflowCanvas.triggerCron"]').element.value).toBe('0 9 * * *')
     await editTriggerField(wrapper, 'triggerCron', '*/15 * * * *')
     await wrapper.get('button[aria-label="workflowCanvas.undo"]').trigger('click')

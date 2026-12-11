@@ -49,6 +49,7 @@ const zhCN = {
     "previous": "上一页",
     "next": "下一页"
 },
+  mailTrash: { title: '回收站' },
   mailSpam: {
     "title": "垃圾邮件",
     "notSpam": "不是垃圾邮件",
@@ -869,7 +870,7 @@ const zhCN = {
     account: '个人中心',
     accountMenu: '账户菜单',
     register: '注册',
-    mailboxTools: '邮箱功能',
+    mailboxTools: '邮箱工具',
     platformChannel: '使用平台通道发送',
   },
   userLayout: {

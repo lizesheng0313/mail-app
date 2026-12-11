@@ -71,16 +71,17 @@
           <div
             v-else
             ref="resizableGridRef"
-            :class="['mail-resizable-grid mail-resizable-grid--triple flex-1', pageScrollable ? '' : 'min-h-0', (pageScrollable || compactPanels) ? '' : 'lg:overflow-hidden', mobilePanes.length ? 'mail-mobile-pane-grid' : '']"
+            :class="['mail-resizable-grid flex-1', hideLeft ? 'mail-resizable-grid--dual' : 'mail-resizable-grid--triple', pageScrollable ? '' : 'min-h-0', (pageScrollable || compactPanels) ? '' : 'lg:overflow-hidden', mobilePanes.length ? 'mail-mobile-pane-grid' : '']"
             :style="tripleGridStyle"
           >
-            <div class="mail-pane mail-pane--left min-h-0 min-w-0 relative z-0" :class="{ 'mail-pane--active': mobileActivePane === 'left' }">
+            <div v-if="!hideLeft" class="mail-pane mail-pane--left min-h-0 min-w-0 relative z-0" :class="{ 'mail-pane--active': mobileActivePane === 'left' }">
               <div :class="panelContainerClasses">
                 <slot name="left"></slot>
               </div>
             </div>
 
             <button
+              v-if="!hideLeft"
               type="button"
               class="mail-resize-handle"
               aria-label="调整左侧分栏宽度"
@@ -116,14 +117,14 @@
           v-else
           :class="[
             'mail-three-column-grid grid grid-cols-1 gap-6 flex-1',
-            useMain && $slots.main ? 'mail-three-column-grid--main' : 'mail-three-column-grid--triple',
+            useMain && $slots.main ? 'mail-three-column-grid--main' : hideLeft ? 'mail-three-column-grid--dual' : 'mail-three-column-grid--triple',
             workspaceMode ? 'mail-three-column-grid--workspace' : '',
             (pageScrollable || compactPanels) ? '' : 'lg:overflow-hidden',
             mobilePanes.length ? 'mail-mobile-pane-grid' : ''
           ]"
         >
           <!-- 左栏 -->
-          <div class="mail-pane mail-pane--left lg:col-span-1 relative z-0" :class="{ 'mail-pane--active': mobileActivePane === 'left' }">
+          <div v-if="!hideLeft" class="mail-pane mail-pane--left lg:col-span-1 relative z-0" :class="{ 'mail-pane--active': mobileActivePane === 'left' }">
             <div :class="panelContainerClasses">
               <slot name="left"></slot>
             </div>
@@ -189,6 +190,7 @@ const props = withDefaults(
     workspaceMode?: boolean
     resizablePanels?: boolean
     embedded?: boolean
+    hideLeft?: boolean
     mobilePanes?: Array<{ key: MobilePane; label: string }>
     mobileActivePane?: MobilePane
     mobileNavigationLabel?: string
@@ -200,6 +202,7 @@ const props = withDefaults(
     workspaceMode: false,
     resizablePanels: false,
     embedded: false,
+    hideLeft: false,
     mobilePanes: () => [],
     mobileActivePane: 'left',
     mobileNavigationLabel: '邮箱视图',
@@ -214,8 +217,10 @@ const isDesktop = ref(false)
 const leftWidth = ref(IDEAL_LEFT_WIDTH)
 const middleWidth = ref(IDEAL_LEFT_WIDTH)
 const mainLeftWidth = ref(IDEAL_LEFT_WIDTH)
+const dualMiddleWidth = ref(IDEAL_LEFT_WIDTH)
 const tripleWidthRatios = ref<{ left: number; middle: number } | null>(null)
 const mainLeftRatio = ref<number | null>(null)
+const dualMiddleRatio = ref<number | null>(null)
 const activeResizeMode = ref<ResizeMode | null>(null)
 let didResize = false
 
@@ -233,6 +238,7 @@ const restorePanelWidths = () => {
       tripleWidthRatios.value = { left: triple.left, middle: triple.middle }
     }
     if (isValidRatio(saved.main)) mainLeftRatio.value = saved.main
+    if (isValidRatio(saved.dual)) dualMiddleRatio.value = saved.dual
   } catch {
     // 无法读取或设置已损坏时，保留默认布局。
   }
@@ -243,6 +249,7 @@ const savePanelWidths = () => {
     window.localStorage.setItem(panelStorageKey(), JSON.stringify({
       triple: tripleWidthRatios.value,
       main: mainLeftRatio.value,
+      dual: dualMiddleRatio.value,
     }))
   } catch {
     // 本地存储不可用时，仍允许调整当前页面的分栏。
@@ -261,6 +268,9 @@ const panelContainerClasses = computed(() => [
 const tripleGridStyle = computed(() => {
   if (!props.resizablePanels || props.compactPanels || props.useMain || !isDesktop.value) {
     return undefined
+  }
+  if (props.hideLeft) {
+    return { gridTemplateColumns: `${dualMiddleWidth.value}px ${HANDLE_SIZE}px minmax(${RIGHT_MIN}px, 1fr)` }
   }
   return {
     gridTemplateColumns: `${leftWidth.value}px ${HANDLE_SIZE}px ${middleWidth.value}px ${HANDLE_SIZE}px minmax(${getTripleMinWidths(resizableGridRef.value?.clientWidth || 0).rightMin}px, 1fr)`,
@@ -363,7 +373,22 @@ const syncDesktopWidths = () => {
     syncMainWidths()
     return
   }
+  if (props.hideLeft) {
+    syncDualWidths()
+    return
+  }
   syncTripleWidths()
+}
+
+const syncDualWidths = (preferredMiddle?: number) => {
+  const containerWidth = resizableGridRef.value?.clientWidth || 0
+  if (!containerWidth) return
+  const contentWidth = Math.max(containerWidth - HANDLE_SIZE, MIDDLE_MIN + RIGHT_MIN)
+  dualMiddleWidth.value = Math.round(clamp(
+    preferredMiddle ?? contentWidth * (dualMiddleRatio.value ?? 0.42),
+    MIDDLE_MIN, contentWidth - RIGHT_MIN,
+  ))
+  if (preferredMiddle !== undefined) dualMiddleRatio.value = dualMiddleWidth.value / contentWidth
 }
 
 const updateDesktopState = () => {
@@ -406,6 +431,12 @@ const handlePointerMove = (event: PointerEvent) => {
   if (!container) return
   const rect = container.getBoundingClientRect()
 
+  if (props.hideLeft) {
+    syncDualWidths(event.clientX - rect.left)
+    didResize = true
+    return
+  }
+
   if (mode === 'left-middle') {
     syncTripleWidths(event.clientX - rect.left, middleWidth.value)
     didResize = true
@@ -427,7 +458,7 @@ const startResize = (mode: ResizeMode, event: PointerEvent) => {
 }
 
 watch(
-  () => [props.useMain, props.resizablePanels, props.compactPanels, resizableGridRef.value, resizableMainRef.value],
+  () => [props.useMain, props.hideLeft, props.resizablePanels, props.compactPanels, resizableGridRef.value, resizableMainRef.value],
   () => {
     observePanels()
     nextTick(syncDesktopWidths)
@@ -611,6 +642,14 @@ onBeforeUnmount(() => {
 
   .mail-resizable-grid--triple {
     grid-template-columns: minmax(0, 30fr) 10px minmax(0, 30fr) 10px minmax(0, 40fr);
+  }
+
+  .mail-three-column-grid--dual {
+    grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  }
+
+  .mail-resizable-grid--dual {
+    grid-template-columns: minmax(0, 42fr) 10px minmax(0, 58fr);
   }
 }
 

@@ -9,6 +9,8 @@ import { useMailStore } from '@/stores/mail'
 import { emailAPI } from '@/api/email'
 import { batchLoginAPI } from '@/api/batchLogin'
 import { showMessage } from '@/utils/message'
+import { trashAPI } from '@/api/mailTrash'
+import SpamMailPanel from '@/components/Mail/SpamMailPanel.vue'
 
 vi.mock('@/utils/message', () => ({ showMessage: vi.fn() }))
 vi.mock('@/services/realtimeClient', () => ({
@@ -21,6 +23,67 @@ afterEach(() => {
   vi.useRealTimers()
   localStorage.clear()
   vi.restoreAllMocks()
+})
+
+describe('aggregate spam and trash folders', () => {
+  it.each([
+    ['system','spam'], ['system','trash'], ['hosted','spam'],
+    ['hosted','trash'], ['external','spam'], ['external','trash']
+  ] as const)('ignores inbox selection for %s %s and restores the inbox layout', async (type, folder) => {
+    localStorage.setItem('token','folder-preview-session')
+    vi.spyOn(document,'hidden','get').mockReturnValue(true)
+    await setI18nLocale('zh-CN')
+    const pinia=createPinia();setActivePinia(pinia)
+    const user=useUserStore();user.isAuthenticated=true;user.user={ id: 1 } as any
+    vi.spyOn(useMailboxStore(),'fetchMailboxes').mockResolvedValue({ success:true } as any)
+    vi.spyOn(useMailStore(),'fetchUserEmails').mockResolvedValue({ success:true } as any)
+    const empty={ code:0,data:{ emails:[],pagination:{total:0,total_pages:1} } }
+    const spam=vi.spyOn(emailAPI,'getSpam').mockResolvedValue(empty as any)
+    const trash=vi.spyOn(trashAPI,'getTrash').mockResolvedValue(empty as any)
+    const read=vi.spyOn(emailAPI,'markAsRead').mockResolvedValue({code:0} as any)
+    const detail={code:0,data:{id:55,content:'folder message',is_read:false,mailbox_type:type}}
+    const inboxDetail=vi.spyOn(emailAPI,'getEmail').mockResolvedValue(detail as any)
+    const trashDetail=vi.spyOn(trashAPI,'getTrashEmail').mockResolvedValue(detail as any)
+    const router=createRouter({ history:createMemoryHistory(),routes:[{ path:'/:pathMatch(.*)*',component:{template:'<div />'} }] })
+    await router.push('/')
+    const wrapper=mount(HomePage,{ shallow:true,global:{plugins:[pinia,router,i18n],stubs:{
+      ThreeColumnLayout:{ name:'ThreeColumnLayout',props:['hideLeft','mobilePanes','mobileActivePane'],template:'<div><slot name="middle" /><slot name="right" /></div>' },
+      SpamMailPanel,
+      EmailDetail:{name:'EmailDetail',props:['email'],template:'<section data-detail><slot name="actions" /></section>'}
+    }} })
+    try {
+      await flushPromises()
+      const page=(wrapper.vm as any).$.setupState
+      page.mailboxType=type
+      page.selectedMailboxId=7;page.selectedHostedMailboxId=8;page.selectedExternalMailboxId=9
+      await flushPromises()
+      await router.push({query:{folder}});await flushPromises()
+      expect((folder==='trash'?trash:spam)).toHaveBeenLastCalledWith(
+        expect.objectContaining({type,mailbox_id:undefined}),''
+      )
+      expect(page.mobilePanes.map((pane:any)=>pane.key)).toEqual(['middle','right'])
+      expect(page.mobileActivePane).toBe('middle')
+      expect(wrapper.findComponent({name:'ThreeColumnLayout'}).props('hideLeft')).toBe(true)
+      await page.selectSpamEmail({id:55,mailbox_id:10,mailbox_type:type,is_read:false})
+      await flushPromises()
+      expect(useMailStore().selectedEmail).toMatchObject({id:55,content:'folder message',folder})
+      if (folder==='trash') {
+        expect(trashDetail).toHaveBeenCalledExactlyOnceWith(55,{type,mailbox_id:10},'')
+        expect(inboxDetail).not.toHaveBeenCalled()
+        expect(read).not.toHaveBeenCalled()
+        expect(useMailStore().selectedEmail?.is_read).toBe(false)
+        expect(wrapper.get('[data-detail]').findAll('button')).toHaveLength(0)
+      } else {
+        expect(read).toHaveBeenCalledExactlyOnceWith(55,type,'')
+        expect(trashDetail).not.toHaveBeenCalled()
+      }
+      await router.push({query:{}});await flushPromises()
+      expect(page.selectedMailboxId).toBe(7)
+      expect(page.selectedHostedMailboxId).toBe(8)
+      expect(page.selectedExternalMailboxId).toBe(9)
+      expect(page.mobilePanes.map((pane:any)=>pane.key)).toEqual(['left','middle','right'])
+    } finally {wrapper.unmount()}
+  })
 })
 
 describe('manual inbox refresh', () => {
@@ -59,7 +122,7 @@ describe('manual inbox refresh', () => {
       page.mailboxType = 'external'
       await flushPromises()
       const button = wrapper.get('[data-region="title"] button[aria-label="立即刷新"]')
-      expect(wrapper.get('[data-region="actions"] button').text()).toBe('垃圾邮件')
+      expect(wrapper.get('[data-region="actions"]').text()).not.toContain('垃圾邮件')
       expect(button.text()).toBe('')
       await button.trigger('click')
       expect(showMessage).toHaveBeenCalledWith('请选择邮箱', 'warning')

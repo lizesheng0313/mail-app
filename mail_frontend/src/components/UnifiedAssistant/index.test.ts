@@ -431,6 +431,53 @@ describe('cat launcher', () => {
 })
 
 describe('workspace assistant dock', () => {
+  it('keeps automatic dock visibility from opening a floating panel on another page', async () => {
+    const host=document.createElement('div');document.body.appendChild(host)
+    assistantDock.value={element:host,detailOpen:false}
+    const wrapper=mountAssistant();await flushPromises()
+    expect(wrapper.get('.unified-panel').classes()).toContain('assistant-docked')
+    assistantDock.value=null;await nextTick()
+    expect(assistantVisible.value).toBe(false)
+    expect(wrapper.find('.unified-panel').exists()).toBe(false)
+    expect(localStorage.getItem('unified_assistant_minimized')).toBeNull()
+    assistantDock.value={element:host,detailOpen:false};await nextTick()
+    expect(wrapper.get('.unified-panel').classes()).toContain('assistant-docked')
+  })
+
+  it('persists an explicit collapse across page changes and remounts until manually reopened', async () => {
+    const wrapper=mountAssistant()
+    await wrapper.get('[data-testid="assistant-launcher"]').trigger('click');await flushPromises()
+    await wrapper.get('header button').trigger('click')
+    expect(localStorage.getItem('unified_assistant_minimized')).toBe('1')
+    wrapper.unmount()
+    assistantVisible.value=true
+    const restored=mountAssistant();await flushPromises()
+    expect(restored.find('.unified-panel').exists()).toBe(false)
+    const host=document.createElement('div');document.body.appendChild(host)
+    assistantDock.value={element:host,detailOpen:false};await nextTick()
+    expect(restored.find('.unified-panel').exists()).toBe(false)
+    await restored.get('.assistant-dock-reopen').trigger('click');await flushPromises()
+    expect(localStorage.getItem('unified_assistant_minimized')).toBe('0')
+    expect(restored.get('.unified-panel').classes()).toContain('assistant-docked')
+    await restored.get('.unified-panel').trigger('keydown',{key:'Escape'});await nextTick()
+    expect(localStorage.getItem('unified_assistant_minimized')).toBe('1')
+    assistantDock.value=null;await nextTick()
+    expect(restored.find('.unified-panel').exists()).toBe(false)
+    await restored.get('[data-testid="assistant-launcher"]').trigger('click');await flushPromises()
+    expect(localStorage.getItem('unified_assistant_minimized')).toBe('0')
+    expect(restored.get('.unified-panel').classes()).not.toContain('assistant-docked')
+  })
+
+  it('keeps the assistant available when the user opens workflow authoring from the dock', async () => {
+    const host=document.createElement('div');document.body.appendChild(host)
+    assistantDock.value={element:host,detailOpen:false}
+    const wrapper=mountAssistant();await flushPromises()
+    registerWorkflowAssistant({name:ref('Workflow'),messages:ref([]),busy:ref(false),ready:ref(true),errors:ref([]),submit:vi.fn(),stop:vi.fn()})
+    await nextTick()
+    expect(assistantVisible.value).toBe(true)
+    expect(wrapper.get('.unified-panel').classes()).not.toContain('assistant-docked')
+  })
+
   it('opens in the empty detail column, suggests drafts and yields the column to selected mail', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)

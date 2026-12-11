@@ -50,6 +50,7 @@ export default {
     "previous": "Page précédente",
     "next": "Page suivante"
 },
+  mailTrash: { title: 'Corbeille' },
   mailSpam: {
     "title": "Courrier indésirable",
     "notSpam": "Non indésirable",

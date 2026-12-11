@@ -50,6 +50,7 @@ export default {
     "previous": "Página anterior",
     "next": "Próxima página"
 },
+  mailTrash: { title: 'Lixeira' },
   mailSpam: {
     "title": "Spam",
     "notSpam": "Não é spam",

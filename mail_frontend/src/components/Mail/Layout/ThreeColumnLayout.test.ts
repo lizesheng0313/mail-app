@@ -7,6 +7,27 @@ vi.mock('@/components/PageHeader/index.vue', () => ({
 }))
 
 describe('ThreeColumnLayout', () => {
+  it.each([false, true])('hides the mailbox pane for folder views and restores it for inbox (resizable=%s)', async (resizablePanels) => {
+    const wrapper = mount(ThreeColumnLayout, {
+      props: { embedded: true, workspaceMode: true, hideLeft: true, resizablePanels },
+      slots: {
+        left: '<section>Mailbox list</section>',
+        middle: '<section>Folder messages</section>',
+        right: '<section>Message detail</section>'
+      }
+    })
+    expect(wrapper.find('.mail-pane--left').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Mailbox list')
+    expect(wrapper.text()).toContain('Folder messages')
+    expect(wrapper.text()).toContain('Message detail')
+    expect(wrapper.findAll('.mail-pane')).toHaveLength(2)
+    if (resizablePanels) expect(wrapper.findAll('.mail-resize-handle')).toHaveLength(1)
+    await wrapper.setProps({ hideLeft: false })
+    expect(wrapper.text()).toContain('Mailbox list')
+    expect(wrapper.findAll('.mail-pane')).toHaveLength(3)
+    wrapper.unmount()
+  })
+
   it('renders the embedded workspace without the old guest landing or standalone header', () => {
     const wrapper = mount(ThreeColumnLayout, {
       props: { embedded: true, workspaceMode: true, compactPanels: true },

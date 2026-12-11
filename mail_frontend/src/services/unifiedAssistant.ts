@@ -17,4 +17,7 @@ export function registerWorkflowAssistant(context: WorkflowAssistantContext) {
   return () => { if (workflowAssistant.value === context) workflowAssistant.value = null }
 }
 
-export const assistantDock = shallowRef<{ element: HTMLElement; detailOpen: boolean } | null>(null)
+export const assistantDock = shallowRef<{
+  element: HTMLElement; detailOpen: boolean
+  context?: { mailbox_id?: number; mailbox_type?: string; email_id?: number }
+} | null>(null)

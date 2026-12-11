@@ -49,6 +49,7 @@ const en = {
     "previous": "Previous page",
     "next": "Next page"
 },
+  mailTrash: { title: 'Trash' },
   mailSpam: {
     "title": "Spam",
     "notSpam": "Not spam",

@@ -6,7 +6,7 @@ const PANEL_POSITION_KEY = 'unified_assistant_panel_position'
 const GREETING_KEY = 'unified_assistant_greeted'
 const SIZE = 64
 
-export function useAssistantLauncher(visible: Ref<boolean>) {
+export function useAssistantLauncher(visible: Ref<boolean>, onToggle?: (opened: boolean) => void) {
   const bottomInset = isAndroidApp() ? 64 : 0
   const position = ref<{ x: number; y: number } | null>(null)
   const panelPosition = ref<{ x: number; y: number } | null>(null)
@@ -44,6 +44,7 @@ export function useAssistantLauncher(visible: Ref<boolean>) {
     interact()
     if (moved) { moved = false; return }
     visible.value = !visible.value
+    onToggle?.(visible.value)
   }
   function start(event: PointerEvent) { startDrag(event, false) }
   function startPanel(event: PointerEvent) {

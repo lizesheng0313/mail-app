@@ -51,31 +51,6 @@ export const savePayload = (draft: Draft) => ({
   variables: clone(draft.variables), settings: clone(draft.settings),
   ...(draft.updated_at !== undefined ? { expected_updated_at: draft.updated_at } : {})
 })
-export function findInsertionPosition(
-  draft: Draft, center: { x: number; y: number },
-  viewport?: { left: number; top: number; right: number; bottom: number }
-) {
-  const desired = { x: center.x - 122, y: center.y - 42 }
-  if (!viewport) return desired
-  const maxX = Math.max(viewport.left, viewport.right - 244)
-  const maxY = Math.max(viewport.top, viewport.bottom - 84)
-  const origin = {
-    x: Math.max(viewport.left, Math.min(desired.x, maxX)),
-    y: Math.max(viewport.top, Math.min(desired.y, maxY))
-  }
-  const xs = new Set([origin.x, viewport.left, maxX])
-  const ys = new Set([origin.y, viewport.top, maxY])
-  for (let x = viewport.left; x <= maxX; x += 268) xs.add(x)
-  for (let y = viewport.top; y <= maxY; y += 110) ys.add(y)
-  const candidates = [...xs].flatMap(x => [...ys].map(y => ({ x, y })))
-    .sort((a, b) => Math.hypot(a.x - origin.x, a.y - origin.y) - Math.hypot(b.x - origin.x, b.y - origin.y))
-  return candidates.find(point => !graphOf(draft).nodes.some(node => {
-    const width = node.kind === 'action' ? 244 : 136
-    const height = node.kind === 'action' ? 84 : 64
-    return point.x < node.position.x + width + 16 && point.x + 260 > node.position.x &&
-      point.y < node.position.y + height + 16 && point.y + 100 > node.position.y
-  })) || origin
-}
 export function arrange(draft: Draft) {
   const graph = graphOf(draft)
   const rank = new Map<string, number>()

@@ -49,6 +49,7 @@ const zhTW = {
     "previous": "上一頁",
     "next": "下一頁"
 },
+  mailTrash: { title: '回收筒' },
   mailSpam: {
     "title": "垃圾郵件",
     "notSpam": "不是垃圾郵件",
@@ -1065,7 +1066,7 @@ const zhTW = {
     account: '個人中心',
     accountMenu: '帳戶選單',
     register: '註冊',
-    mailboxTools: '郵箱功能',
+    mailboxTools: '郵箱工具',
     platformChannel: '使用平台通道發送',
   },
   userLayout: {

@@ -4,6 +4,7 @@
     <div class="mb-3 flex min-h-8 shrink-0 items-center justify-between border-b border-gray-200 pb-3">
       <h2 class="text-base font-semibold text-black">{{ title }}</h2>
       <div class="flex flex-wrap items-center justify-end gap-2">
+        <slot name="actions" />
         <button v-if="spamAction && email" type="button" :disabled="!email.mailbox_id" class="rounded-md px-2 py-1.5 text-xs text-primary-700 hover:bg-primary-50" @click="$emit('classifySpam',!(email.is_spam || email.folder === 'spam'))">{{ t(email.is_spam || email.folder === 'spam' ? 'mailSpam.notSpam' : 'mailSpam.markSpam') }}</button>
         <button
           v-if="canReplyWithMailbox"

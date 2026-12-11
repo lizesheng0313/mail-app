@@ -25,25 +25,32 @@
       <AccountActions />
     </template>
     <div class="flex h-full min-h-0 flex-col">
-      <nav
+      <div
         v-if="mailboxTabs.length"
-        :aria-label="t('workspace.mailboxTools')"
-        class="mb-3 flex shrink-0 gap-5 overflow-x-auto border-b border-gray-200"
+        class="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-gray-200"
       >
-        <router-link
-          v-for="item in mailboxTabs"
-          :key="item.path"
-          :to="item.path"
-          class="whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors"
-          :class="
-            route.path === item.path
-              ? 'border-primary-600 text-primary-600'
-              : 'border-transparent text-gray-500 hover:text-gray-700'
-          "
-          :aria-current="route.path === item.path ? 'page' : undefined"
-          >{{ item.label }}</router-link
-        >
-      </nav>
+        <nav :aria-label="t('workspace.mailboxTools')" class="flex min-w-0 max-w-full gap-4 overflow-x-auto sm:gap-5">
+          <router-link
+            v-for="item in mailboxTabs"
+            :key="`${item.path}:${item.folder || ''}`"
+            :to="{ path: item.path, query: item.folder ? { folder: item.folder } : {} }"
+            class="whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors"
+            :class="
+              isMailboxTabActive(item)
+                ? 'border-primary-600 text-primary-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            "
+            :aria-current="isMailboxTabActive(item) ? 'page' : undefined"
+            >{{ item.label }}</router-link
+          >
+        </nav>
+        <ExternalMailboxActions
+          v-if="isExternalMailboxPage"
+          class="ml-auto"
+          :compose="externalMailboxNavigation.compose"
+          :tools="externalMailboxNavigation.tools"
+        />
+      </div>
       <div class="min-h-0 flex-1">
         <router-view v-slot="{ Component, route: childRoute }">
           <KeepAlive>
@@ -58,7 +65,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { HomeIcon, UserIcon } from '@heroicons/vue/24/outline'
@@ -68,6 +75,8 @@ import AccountActions from '@/components/AccountActions/index.vue'
 import ImportantNotificationCenter from '@/components/ImportantNotificationCenter/index.vue'
 import PublicNavigation from '@/components/PublicNavigation/index.vue'
 import { createWorkspaceMenu, externalMailboxTabs } from '@/config/workspaceNavigation'
+
+const ExternalMailboxActions = defineAsyncComponent(() => import('@/components/Mail/ExternalMailboxActions.vue'))
 
 const router = useRouter()
 const route = useRoute()
@@ -83,18 +92,36 @@ const activeMailboxType = computed(() => route.meta.mailboxType)
 const isExternalMailboxPage = computed(() =>
   externalMailboxTabs(t).some((item) => item.path === route.path)
 )
+const externalMailboxNavigation = computed(() => {
+  const [, compose, sent, ...tools] = externalMailboxTabs(t)
+  return { compose, sent, tools }
+})
 const isMailboxPage = computed(() =>
   Boolean(activeMailboxType.value) || isExternalMailboxPage.value || route.path === '/user/domains'
 )
 const mailboxTabs = computed(() => {
-  if (isExternalMailboxPage.value) return externalMailboxTabs(t)
+  const folders = (type) => {
+    const path = type === 'system' && route.path === '/' ? '/' : `/user/mailboxes/${type}`
+    return [
+      { path, label: t('mail.inbox') },
+      { path, folder: 'spam', label: t('mailSpam.title') },
+      { path, folder: 'trash', label: t('mailTrash.title') }
+    ]
+  }
+  if (isExternalMailboxPage.value) {
+    const [inbox, ...otherFolders] = folders('external')
+    return [inbox, externalMailboxNavigation.value.sent, ...otherFolders]
+  }
   if (activeMailboxType.value === 'hosted' || route.path === '/user/domains')
     return [
-      { path: '/user/mailboxes/hosted', label: t('mail.inbox') },
+      ...folders('hosted'),
       { path: '/user/domains', label: t('userLayout.myDomains') }
     ]
+  if (activeMailboxType.value === 'system' || route.path === '/') return folders('system')
   return []
 })
+const isMailboxTabActive = (item) => route.path === item.path &&
+  (item.folder || 'inbox') === (['spam', 'trash'].includes(route.query.folder) ? route.query.folder : 'inbox')
 
 // 当前页面标题
 const currentPageTitle = computed(() => {
