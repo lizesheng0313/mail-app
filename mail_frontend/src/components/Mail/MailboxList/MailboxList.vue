@@ -96,11 +96,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBatchSelection } from '@/composables/useBatchSelection'
-import MultiSelectToolbar from '@/components/MultiSelectToolbar/index.vue'
 import { showMessage } from '@/utils/message'
+
+const MultiSelectToolbar = defineAsyncComponent(() => import('@/components/MultiSelectToolbar/index.vue'))
 
 interface Mailbox {
   id: number

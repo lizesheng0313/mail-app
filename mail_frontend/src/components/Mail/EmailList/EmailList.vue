@@ -114,10 +114,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, toRef } from 'vue'
+import { computed, defineAsyncComponent, ref, watch, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBatchSelection } from '@/composables/useBatchSelection'
-import MultiSelectToolbar from '@/components/MultiSelectToolbar/index.vue'
+const MultiSelectToolbar = defineAsyncComponent(() => import('@/components/MultiSelectToolbar/index.vue'))
 
 interface Email {
   id: number
