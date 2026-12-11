@@ -120,7 +120,7 @@
           </td>
           <td class="px-6 py-4 whitespace-nowrap">
             <div class="text-sm font-medium text-gray-900">{{ getAccountName(item) }}</div>
-            <div class="text-xs text-gray-500">{{ getAccountType(item) }} · ID: {{ getAccountId(item) }}</div>
+            <div class="text-xs text-gray-500">{{ getAccountDescription(item) }}</div>
           </td>
           <td class="px-6 py-4 whitespace-nowrap">
             <span :class="getTypeClass(item.transaction_type)" class="px-2 py-1 text-xs font-medium rounded-full">
@@ -181,8 +181,8 @@
                 <div class="text-sm font-medium">{{ getAccountName(selectedItem) }}</div>
               </div>
               <div>
-                <div class="text-sm text-gray-600 mb-1">账户来源 / 用户 ID</div>
-                <div class="text-sm font-medium">{{ getAccountType(selectedItem) }} · ID: {{ getAccountId(selectedItem) }}</div>
+                <div class="text-sm text-gray-600 mb-1">账户类型 / 用户ID</div>
+                <div class="text-sm font-medium">{{ getAccountType(selectedItem) }} · {{ getAccountDescription(selectedItem) }}</div>
               </div>
               <div>
                 <div class="text-sm text-gray-600 mb-1">{{ selectedItem.amount > 0 ? '充值金额' : '消费金额' }}</div>
@@ -320,9 +320,19 @@ const viewDetail = (item) => {
   showDetailModal.value = true
 }
 
-const getAccountType = (item) => item.account_type === 'wechat' ? '小程序' : '网站'
+const getAccountType = (item) => item.account_type === 'wechat' ? '小程序账户' : '站内账户'
 const getAccountId = (item) => item.account_type === 'wechat' ? item.wechat_user_id : item.user_id
-const getAccountName = (item) => item.user_display_name?.trim() || item.user_email || `${getAccountType(item)}用户 ${getAccountId(item)}`
+const getAccountName = (item) => {
+  const prefix = item.account_identity === 'app_guest' ? 'App访客'
+    : item.account_identity === 'wechat' || item.account_type === 'wechat' ? '微信用户' : '站内用户'
+  return item.user_display_name?.trim() || item.user_email?.trim() || `${prefix}${getAccountId(item)}`
+}
+const getAccountDescription = (item) => {
+  if (item.account_type === 'wechat') {
+    return `小程序ID：${item.wechat_user_id}` + (item.linked_user_id ? ` · 关联站内ID：${item.linked_user_id}` : '')
+  }
+  return `站内ID：${item.user_id}` + (item.linked_wechat_user_id ? ` · 关联微信ID：${item.linked_wechat_user_id}` : '')
+}
 
 const formatDate = (timestamp) => {
   if (!timestamp) return '-'
