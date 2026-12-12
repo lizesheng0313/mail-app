@@ -158,6 +158,7 @@ const currentPageTitle = computed(() => {
     '/user/external-group-management': t('userLayout.groupManagement'),
     '/user/external-batch-repair': t('userLayout.batchRepair'),
     '/user/external-proxy-management': t('userLayout.proxyManagement'),
+    '/user/external-microsoft': t('workspace.microsoftMail'),
     '/user/purchases': t('userLayout.financeCenter'),
     '/user/finance': t('userLayout.financeCenter'),
     '/user/settings': t('userLayout.personalSettings'),

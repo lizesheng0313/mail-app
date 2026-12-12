@@ -1063,6 +1063,7 @@ export default {
     "deleteConfirm": "Les livraisons en attente seront également annulées. Continuer?"
   },
   "workspace": {
+    microsoftMail: 'Messagerie Microsoft',
     "brandName": "FeiMao Mail",
     "mailboxes": "Boîtes aux lettres",
     "developer": "Développeur",

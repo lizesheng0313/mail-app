@@ -55,6 +55,7 @@ const UserExternalOutbox = () => import('@/views/user/external-outbox/index.vue'
 const UserExternalGroupManagement = () => import('@/views/user/external-group-management/index.vue')
 const UserExternalBatchRepair = () => import('@/views/user/external-batch-repair/index.vue')
 const UserExternalProxyManagement = () => import('@/views/user/external-proxy-management/index.vue')
+const UserExternalMicrosoft = () => import('@/views/user/external-microsoft/index.vue')
 const UserEmailReachDashboard = () => import('@/views/user/email-reach/dashboard.vue')
 const UserEmailReachTemplates = () => import('@/views/user/email-reach/templates.vue')
 const UserEmailReachTemplateEditor = () => import('@/views/user/email-reach/template-editor.vue')
@@ -424,6 +425,11 @@ const router = createRouter({
           path: 'external-proxy-management',
           name: 'user-external-proxy-management',
           component: UserExternalProxyManagement
+        },
+        {
+          path: 'external-microsoft',
+          name: 'user-external-microsoft',
+          component: UserExternalMicrosoft
         },
         {
           path: 'settings',

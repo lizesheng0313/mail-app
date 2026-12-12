@@ -880,6 +880,7 @@ const en = {
     rotateConfirm: 'The old secret will stop working immediately. Continue?', deleteConfirm: 'Pending deliveries will also be canceled. Continue?'
   },
   workspace: {
+    microsoftMail: 'Microsoft mail',
     brandName: 'FeiMao Mail',
     mailboxes: 'Mailboxes',
     developer: 'Developer',

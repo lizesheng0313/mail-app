@@ -857,6 +857,7 @@ const zhCN = {
     rotateConfirm: '轮换后旧密钥立即失效，确认继续？', deleteConfirm: '删除后未投递的通知也会取消，确认继续？'
   },
   workspace: {
+    microsoftMail: '微软邮箱',
     brandName: '肥猫猫邮箱',
     mailboxes: '邮箱',
     developer: '开发者',

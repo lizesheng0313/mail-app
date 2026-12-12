@@ -1063,6 +1063,7 @@ export default {
     "deleteConfirm": "대기 중인 배송도 취소됩니다. 계속하다?"
   },
   "workspace": {
+    microsoftMail: 'Microsoft 메일',
     "brandName": "FeiMao Mail",
     "mailboxes": "사서함",
     "developer": "개발자",

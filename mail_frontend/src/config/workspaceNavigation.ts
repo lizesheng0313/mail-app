@@ -35,7 +35,8 @@ export const externalMailboxTabs = (t: (key: string) => string) => [
   { path: '/user/external-bulk-send', label: t('userLayout.bulkSend') },
   { path: '/user/external-outbox', label: t('userLayout.outbox') },
   { path: '/user/external-batch-verify', label: t('userLayout.batchVerify') },
-  { path: '/user/external-proxy-management', label: t('userLayout.proxyManagement') }
+  { path: '/user/external-proxy-management', label: t('userLayout.proxyManagement') },
+  { path: '/user/external-microsoft', label: t('workspace.microsoftMail') }
 ]
 
 export const createWorkspaceMenu = (

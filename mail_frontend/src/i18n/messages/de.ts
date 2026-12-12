@@ -1063,6 +1063,7 @@ export default {
     "deleteConfirm": "Ausstehende Lieferungen werden ebenfalls storniert. Weitermachen?"
   },
   "workspace": {
+    microsoftMail: 'Microsoft-Postfach',
     "brandName": "FeiMao Mail",
     "mailboxes": "Postfächer",
     "developer": "Entwickler",

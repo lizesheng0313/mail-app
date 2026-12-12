@@ -1063,6 +1063,7 @@ export default {
     "deleteConfirm": "También se cancelarán las entregas pendientes. ¿Continuar?"
   },
   "workspace": {
+    microsoftMail: 'Correo Microsoft',
     "brandName": "FeiMao Mail",
     "mailboxes": "Buzones",
     "developer": "Desarrollador",

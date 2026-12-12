@@ -1053,6 +1053,7 @@ const zhTW = {
     rotateConfirm: '輪換後舊密鑰立即失效，確認繼續？', deleteConfirm: '刪除後未投遞的通知也會取消，確認繼續？'
   },
   workspace: {
+    microsoftMail: '微軟信箱',
     brandName: '肥貓貓郵箱',
     mailboxes: '郵箱',
     developer: '開發者',
