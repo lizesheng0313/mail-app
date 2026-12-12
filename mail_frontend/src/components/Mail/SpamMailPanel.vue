@@ -6,7 +6,7 @@
       <div v-for="email in rows" :key="email.id" class="rounded-lg p-3" :class="selectedId === email.id ? 'bg-primary-100' : 'bg-gray-50'">
         <button type="button" class="block w-full min-w-0 text-left" @click="onSelect(email)"><span class="block truncate text-sm text-gray-900" :class="{ 'font-semibold': !email.is_read }">{{ email.subject || t('emailItem.noSubject') }}</span><span class="mt-1 block truncate text-xs text-gray-500">{{ email.from_addr }}</span><span v-if="email.mailbox_email" class="mt-1 block truncate text-xs text-gray-400">{{ email.mailbox_email }}</span></button>
         <div v-if="folder === 'trash'" class="mt-2 flex items-center justify-between gap-2">
-          <span class="text-xs text-gray-500">{{ email.deleted_at_ms ? t('folderStatus.deletedAt', { date: new Date(email.deleted_at_ms).toLocaleDateString(locale) }) : '' }}</span>
+          <span class="text-xs text-gray-500">{{ email.deleted_at_ms ? t('folderStatus.deletedAt', { date: new Date(email.deleted_at_ms).toLocaleDateString(locale) }) : t('folderStatus.deletedAtUnknown') }}</span>
           <HoverTooltip :text="t('mailTrash.restore')" placement="left">
             <button type="button" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-primary-700 transition-colors hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-50" :aria-label="t('mailTrash.restore')" :disabled="!!moving" @click.stop="requestRestore(email)">
               <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 10H4V5m0 5 4-4a8 8 0 1 1-1.4 10" /></svg>

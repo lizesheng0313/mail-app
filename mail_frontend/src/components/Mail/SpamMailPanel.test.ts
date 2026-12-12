@@ -8,7 +8,8 @@ vi.mock('@/api/email', () => ({ emailAPI: mocks }))
 vi.mock('@/api/mailTrash', () => ({ trashAPI: mocks }))
 vi.mock('@/services/realtimeClient', () => ({ subscribeRealtime: () => mocks.unsubscribe }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({
-  t: (key: string, params?: { date?: string }) => key === 'folderStatus.deletedAt' ? `删除时间：${params?.date}` : key,
+  t: (key: string, params?: { date?: string }) => key === 'folderStatus.deletedAt' ? `删除时间：${params?.date}`
+    : key === 'folderStatus.deletedAtUnknown' ? '删除时间未知' : key,
   locale: 'zh-CN'
 }) }))
 const mountPanel = (props: any) => mount(SpamMailPanel, { props, global: { stubs: { Teleport: true } } })
@@ -170,13 +171,16 @@ it.each(['system', 'external', 'hosted'])('shows the deletion date rather than t
   wrapper.unmount()
 })
 
-it('does not substitute the expiry date when the deletion timestamp is missing', async () => {
+it('shows unknown instead of substituting a retention start or expiry for the missing deletion time', async () => {
   mocks.getTrash.mockResolvedValue({ code: 0, data: { emails: [{
-    id: 17, mailbox_id: 7, subject: '历史邮件', purge_at_ms: Date.UTC(2027, 0, 11, 8)
+    id: 17, mailbox_id: 7, subject: '历史邮件', deleted_at_ms: null,
+    retention_started_at_ms: Date.UTC(2026, 11, 12, 8), purge_at_ms: Date.UTC(2027, 0, 11, 8)
   }], pagination: { total: 1, total_pages: 1 } } })
   const wrapper = mountPanel({ type: 'system', folder: 'trash' })
   await flushPromises()
   expect(wrapper.text()).not.toContain('删除时间：')
+  expect(wrapper.text()).toContain('删除时间未知')
+  expect(Object.values(folderMessages).every(messages => !!messages.folderStatus.deletedAtUnknown)).toBe(true)
   expect(wrapper.text()).not.toContain('2027')
   wrapper.unmount()
 })
