@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => ({ getSpam: vi.fn(), getTrash: vi.fn(), restoreEm
 vi.mock('@/api/email', () => ({ emailAPI: mocks }))
 vi.mock('@/api/mailTrash', () => ({ trashAPI: mocks }))
 vi.mock('@/services/realtimeClient', () => ({ subscribeRealtime: () => mocks.unsubscribe }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({
+  t: (key: string, params?: { date?: string }) => key === 'folderStatus.deletedAt' ? `删除时间：${params?.date}` : key,
+  locale: 'zh-CN'
+}) }))
 const mountPanel = (props: any) => mount(SpamMailPanel, { props, global: { stubs: { Teleport: true } } })
 const confirmButton = (wrapper: ReturnType<typeof mountPanel>) => wrapper.get('[role="alertdialog"]').findAll('button').find(button => button.text() === 'mailTrash.restore')!
 beforeEach(() => {
@@ -151,5 +154,29 @@ it('keeps the retention warning on an empty trash folder and off the spam folder
   expect(folderMessages['zh-CN'].mailTrash.retentionNotice).toContain('超过30天')
   expect(folderMessages['zh-CN'].mailTrash.retentionNotice).toContain('无法恢复')
   expect(Object.values(folderMessages).every(messages=>!!messages.mailTrash.retentionNotice)).toBe(true)
+  wrapper.unmount()
+})
+
+it.each(['system', 'external', 'hosted'])('shows the deletion date rather than the thirty-day expiry date for %s', async type => {
+  const deletedAt = Date.UTC(2026, 11, 12, 8)
+  const purgeAt = deletedAt + 30 * 24 * 60 * 60 * 1000
+  mocks.getTrash.mockResolvedValue({ code: 0, data: { emails: [{
+    id: 17, mailbox_id: 7, subject: '已删除邮件', deleted_at_ms: deletedAt, purge_at_ms: purgeAt
+  }], pagination: { total: 1, total_pages: 1 } } })
+  const wrapper = mountPanel({ type, folder: 'trash' })
+  await flushPromises()
+  expect(wrapper.text()).toContain(`删除时间：${new Date(deletedAt).toLocaleDateString('zh-CN')}`)
+  expect(wrapper.text()).not.toContain(new Date(purgeAt).toLocaleDateString('zh-CN'))
+  wrapper.unmount()
+})
+
+it('does not substitute the expiry date when the deletion timestamp is missing', async () => {
+  mocks.getTrash.mockResolvedValue({ code: 0, data: { emails: [{
+    id: 17, mailbox_id: 7, subject: '历史邮件', purge_at_ms: Date.UTC(2027, 0, 11, 8)
+  }], pagination: { total: 1, total_pages: 1 } } })
+  const wrapper = mountPanel({ type: 'system', folder: 'trash' })
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('删除时间：')
+  expect(wrapper.text()).not.toContain('2027')
   wrapper.unmount()
 })
