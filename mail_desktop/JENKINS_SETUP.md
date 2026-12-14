@@ -1,84 +1,26 @@
-# Jenkins 桌面应用部署配置
+# 桌面应用构建与部署
 
-## 1. 在 Jenkins 创建新任务
+## 任务
 
-1. 访问 Jenkins: http://localhost:8081
-2. 点击"新建任务"
-3. 输入任务名称：`mail_desktop_deploy`
-4. 选择"流水线"
-5. 点击"确定"
+| 项目 | 配置 |
+| --- | --- |
+| Jenkins | `mail_desktop_deploy`，禁止并发 |
+| 来源 | `main`，`mail_desktop/Jenkinsfile.simple` |
+| 构建 | `.github/workflows/build.yml`，macOS 通用包和 Windows x64 |
+| 版本 | `DESKTOP_VERSION` 留空时递增最新正式版补丁号，指定版本必须高于当前正式版 |
+| 重新部署 | `DEPLOY_ONLY` 默认关闭，开启时必须指定最新已发布版本 |
+| 签名 | GitHub Actions 的 Tauri 签名凭据，Jenkins 不接收签名密码 |
+| 网站 | 桌面部署成功后自动触发 `mail_fronted` 并等待结果 |
 
-## 2. 配置任务
+## 发布规则
 
-### 基本配置
-- 描述：`邮件管理桌面应用自动构建和部署`
+- Jenkins 使用 `github-ssh` 推送 `desktop-ci/<版本>/<构建号>` 标签，按标签、提交和 GitHub Actions 运行编号等待。手动触发入口保留。发布时禁止覆盖正式版本标签。
+- macOS 和 Windows 的安装包、更新包及签名全部齐备后，写入 `mail_frontend/src/config/desktopRelease.ts` 并创建正式 Release。
+- 部署使用 Jenkins 的 `server-ssh-key` 和流水线配置的服务器。下载路径为 `/var/www/html/downloads`，更新清单目录为 `/var/www/html/desktop-updates`。任一平台失败时不部署旧包。
+- 验收入口为 [下载页](https://zjkdongao.cn/download)、[Apple Silicon 清单](https://zjkdongao.cn/desktop-updates/darwin-aarch64/latest)、[Intel 清单](https://zjkdongao.cn/desktop-updates/darwin-x86_64/latest) 和 [Windows 清单](https://zjkdongao.cn/desktop-updates/x86_64-pc-windows-msvc/latest)。
+- 核对版本、下载文件与更新签名后，公告管理发布本版唯一的桌面端版本更新公告。使用 `release_note` 场景、`desktop` 客户端和不带 v 的版本号。公告包含更新内容和下载入口，公开版本说明接口返回相同内容。
 
-### 参数化构建
-已在 Jenkinsfile 中定义，会自动显示：
-- `DESKTOP_VERSION`: 版本号（例如：0.2.0）
-- `SIGNING_PASSWORD`: 签名私钥密码（密码类型）
-- `AUTO_DEPLOY`: 是否自动部署（默认：true）
-
-### 流水线配置
-- 定义：Pipeline script from SCM
-- SCM：Git
-- Repository URL：你的 Git 仓库地址
-- Credentials：选择你的 Git 凭据
-- 分支：`*/main` 或 `*/master`
-- 脚本路径：`mail_desktop/Jenkinsfile.simple`
-
-## 3. 配置 SSH 凭据
-
-如果还没有配置服务器 SSH 凭据：
-
-1. Jenkins 首页 → 系统管理 → Manage Credentials
-2. 选择 "全局凭据"
-3. 点击 "添加凭据"
-4. 类型：SSH Username with private key
-5. ID：`server-ssh-key`
-6. Username：`root`
-7. Private Key：选择"直接输入"，粘贴你的私钥
-8. 点击"确定"
-
-## 4. 准备签名密钥
-
-在 Jenkins 服务器上生成签名密钥（只需一次）：
-
-```bash
-# SSH 到 Jenkins 服务器
-ssh jenkins@your-jenkins-server
-
-# 切换到 Jenkins 用户
-sudo su - jenkins
-
-# 生成签名密钥
-cd /path/to/workspace/mail_desktop/src-tauri
-pnpm tauri signer generate -w ~/.tauri/mailapp.key
-
-# 记住你设置的密码！
-```
-
-## 5. 配置服务器目录
-
-在部署服务器上创建必要的目录：
-
-```bash
-ssh root@8.140.27.159
-
-# 创建下载目录
-mkdir -p /var/www/html/downloads
-
-# 创建更新清单目录
-mkdir -p /var/www/html/desktop-updates/{darwin-aarch64,darwin-x86_64,windows-x86_64}
-
-# 设置权限
-chmod 755 /var/www/html/downloads
-chmod 755 /var/www/html/desktop-updates
-```
-
-## 6. 配置 Nginx
-
-在服务器的 Nginx 配置中添加：
+## Nginx
 
 ```nginx
 server {
@@ -100,97 +42,3 @@ server {
     }
 }
 ```
-
-重启 Nginx：
-```bash
-nginx -t
-systemctl reload nginx
-```
-
-## 7. 首次构建
-
-1. 访问 Jenkins 任务页面
-2. 点击"Build with Parameters"
-3. 填写参数：
-   - DESKTOP_VERSION: `0.1.0`
-   - SIGNING_PASSWORD: 你的签名密钥密码
-   - AUTO_DEPLOY: ✓
-4. 点击"开始构建"
-
-## 8. 构建流程
-
-Jenkins 会自动执行以下步骤：
-
-1. ✅ 准备环境，检查签名密钥
-2. ✅ 更新版本号
-3. ✅ 安装依赖
-4. ✅ 构建前端资源
-5. ✅ 构建桌面应用（10-15分钟）
-6. ✅ 上传安装包到服务器
-7. ✅ 生成自动更新清单
-8. ✅ 更新下载页面版本号
-9. ✅ 自动触发前端部署（更新下载页面）
-
-**注意**：整个流程会自动完成，包括前端部署，无需手动操作。
-
-## 9. 发布新版本
-
-每次发布新版本：
-
-1. 修改代码
-2. 提交到 Git
-3. 访问 Jenkins
-4. 点击"Build with Parameters"
-5. 输入新版本号（例如：0.2.0）
-6. 输入签名密钥密码
-7. 开始构建
-8. **等待完成**（会自动触发前端部署，更新下载页面）
-
-**整个流程完全自动化**，无需手动部署前端！
-
-## 10. 验证部署
-
-构建完成后：
-
-1. 访问下载页面：https://zjkdongao.cn/download
-2. 检查版本号是否更新
-3. 下载安装包测试
-4. 测试自动更新功能（用旧版本打开，应该提示更新）
-
-## 11. 查看更新清单
-
-```bash
-# macOS Apple Silicon
-curl https://zjkdongao.cn/desktop-updates/darwin-aarch64/0.1.0
-
-# macOS Intel
-curl https://zjkdongao.cn/desktop-updates/darwin-x86_64/0.1.0
-
-# Windows
-curl https://zjkdongao.cn/desktop-updates/windows-x86_64/0.1.0
-```
-
-## 12. 故障排查
-
-### 构建失败
-- 检查 Jenkins 日志
-- 确认签名密钥密码正确
-- 确认依赖已安装
-
-### 上传失败
-- 检查 SSH 凭据配置
-- 确认服务器目录权限
-- 检查网络连接
-
-### 自动更新不工作
-- 检查更新清单是否生成
-- 确认 Nginx 配置正确
-- 检查签名是否正确
-
-## 注意事项
-
-⚠️ **重要**：
-1. 签名密钥密码必须保密
-2. 每次构建都需要输入密码
-3. 构建时间较长（10-15分钟），请耐心等待
-4. 发布新版本后，记得重新部署前端（更新下载页面）
