@@ -8,6 +8,8 @@ import { useMailboxStore } from '@/stores/auth'
 import { useMailStore } from '@/stores/mail'
 import { emailAPI } from '@/api/email'
 import { batchLoginAPI } from '@/api/batchLogin'
+import { mailboxTagsAPI } from '@/api/mailboxTags'
+import smtpAccountsAPI from '@/api/smtpAccounts'
 import { showMessage } from '@/utils/message'
 import { trashAPI } from '@/api/mailTrash'
 import SpamMailPanel from '@/components/Mail/SpamMailPanel.vue'
@@ -26,6 +28,59 @@ afterEach(() => {
 })
 
 describe('aggregate spam and trash folders', () => {
+  it.each(['inbox', 'trash'])('shows actual external mailbox rows after returning from folders (initial %s)', async initial => {
+    vi.useFakeTimers()
+    localStorage.setItem('token', 'folder-test')
+    await setI18nLocale('zh-CN')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useUserStore().isAuthenticated = true
+    useUserStore().user = { id: 1 } as any
+    const accounts = [{ id: 9, email: 'owner@example.test', status: 'active' }]
+    const list = vi.spyOn(batchLoginAPI, 'getAccounts').mockResolvedValue({ code: 0, data: { accounts } } as any)
+    const mail = vi.spyOn(batchLoginAPI, 'getExternalEmails').mockResolvedValue({ code: 0, data: { emails: [] } } as any)
+    vi.spyOn(batchLoginAPI, 'getExternalMailFetchAllStatus').mockResolvedValue({ code: 0, data: null } as any)
+    vi.spyOn(smtpAccountsAPI, 'getAccounts').mockResolvedValue({ code: 0, data: { accounts: [] } } as any)
+    vi.spyOn(mailboxTagsAPI, 'getBatchMailboxTags').mockResolvedValue({ code: 0, data: {} } as any)
+    const path = '/user/mailboxes/external'
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path, component: HomePage }] })
+    await router.push({ path, query: initial === 'trash' ? { folder: 'trash' } : {} })
+    const wrapper = mount(HomePage, { shallow: true, props: { initialMailboxType: 'external' },
+      global: { plugins: [pinia, router, i18n], stubs: {
+        ThreeColumnLayout: false, ExternalMailboxList: false, MailboxList: false, MailboxCard: false, SpamMailPanel: true
+      } }
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(150)
+      await flushPromises()
+      const row = '.mail-pane--left code[title="owner@example.test"]'
+      if (initial === 'inbox') {
+        expect(wrapper.get(row).text()).toBe(accounts[0].email)
+        await wrapper.get(row).trigger('click')
+        await vi.advanceTimersByTimeAsync(150)
+        await router.push({ query: { folder: 'trash' } })
+      }
+      expect(wrapper.find('.mail-pane--left').exists()).toBe(false)
+      list.mockClear()
+      mail.mockClear()
+      const returnToInbox = async () => {
+        expect(list).not.toHaveBeenCalled()
+        await router.push(path)
+        await flushPromises()
+        expect(wrapper.find(row).exists()).toBe(true)
+        expect(list).toHaveBeenCalledTimes(1)
+        if (initial === 'inbox') expect((wrapper.vm as any).$.setupState.selectedExternalMailboxId).toBe(9)
+        list.mockClear()
+      }
+      await returnToInbox()
+      await router.push({ query: { folder: 'trash' } })
+      await router.push({ query: { folder: 'spam' } })
+      await returnToInbox()
+      await vi.advanceTimersByTimeAsync(150)
+      expect(mail).not.toHaveBeenCalled()
+    } finally { wrapper.unmount() }
+  })
+
   it.each([
     ['system','spam'], ['system','trash'], ['hosted','spam'],
     ['hosted','trash'], ['external','spam'], ['external','trash']

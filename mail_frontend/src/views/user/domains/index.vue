@@ -73,15 +73,17 @@
             </div>
             <button
               type="button"
-              class="shrink-0 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+              class="shrink-0 rounded-md border border-gray-300 bg-white px-3 h-10 text-sm text-gray-700 hover:bg-gray-50"
               @click="applyFilters"
             >
               {{ t('domainsPage.query') }}
             </button>
           </div>
+          <button type="button" class="ml-auto shrink-0 rounded-md border border-gray-300 bg-white px-3 h-10 text-sm text-gray-700 hover:bg-gray-50"
+            @click="showGrants = true">{{ t('autoDns.grants') }}</button>
           <button
             type="button"
-            class="ml-auto shrink-0 rounded-md bg-primary-600 px-3 py-2 text-sm text-white hover:bg-primary-700"
+            class="shrink-0 rounded-md bg-primary-600 px-3 h-10 text-sm text-white hover:bg-primary-700"
             @click="openCreateModal"
           >
             {{ t('domainsPage.addDomain') }}
@@ -260,6 +262,7 @@
       </template>
     </AdminDataTable>
 
+    <DnsGrants v-if="showGrants" :saved="savedProviders" @close="showGrants = false" @changed="changeGrant" />
     <BaseModal
       v-model="showDomainModal"
       :title="domainModalTitle"
@@ -294,9 +297,16 @@
           v-model="createForm.expires_at"
           :label="t('domainsPage.expiresAt')"
           type="date"
-          size="lg"
           auto-show-picker
         />
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 p-3 text-sm">
+          <label class="flex items-center gap-2">
+            <input type="checkbox" class="accent-primary-600" v-model="createForm.auto_dns_enabled" data-auto-create
+              :disabled="!savedProviders.length || creatingDomain" />
+            {{ t('autoDns.onCreate') }}
+          </label>
+          <button type="button" class="text-primary-700" :disabled="creatingDomain" @click="showGrants = true">{{ t('autoDns.grants') }}</button>
+        </div>
         <CatchAllSettingCard
           :enabled="createForm.catch_all_enabled"
           @update:enabled="createForm.catch_all_enabled = $event"
@@ -372,7 +382,16 @@
           </div>
         </div>
         <div>
-          <h3 class="text-sm font-semibold text-black mb-3">DNS 配置</h3>
+          <div v-if="creationDns" class="mb-3 flex flex-wrap items-center gap-2 text-xs" role="status">
+            <span v-if="creationDns.provider">{{ creationDns.provider === 'aliyun' ? t('autoDns.aliyun') : 'Cloudflare' }}</span>
+            <span v-for="(status, type) in creationDns.records" :key="type" class="rounded bg-gray-100 px-2 py-1">{{ type }} · {{ t('autoDns.' + status) }}</span>
+            <span v-if="!creationDns.records">{{ t('autoDns.' + creationDns.status) }}</span>
+          </div>
+          <AutoDns v-if="!domainModalDetail.domain.is_deleted && domainModalDetail.domain.status !== 'disabled'"
+            :saved="savedProviders"
+            :key="domainModalDetail.domain.id" :domain="domainModalDetail.domain"
+            :verifying="!!refreshingDomainId" @verify="refreshDns" />
+          <h3 v-else class="text-sm font-semibold text-black mb-3">DNS 配置</h3>
           <p class="mb-3 text-xs text-gray-500">
             {{ domainModalDetail.dns_zone ? t('dnsDiagnosis.zone', { zone: domainModalDetail.dns_zone }) : t('dnsDiagnosis.zoneUnknown') }}
           </p>
@@ -488,7 +507,6 @@
           v-model="editForm.expires_at"
           :label="t('domainsPage.expiresAt')"
           type="date"
-          size="lg"
           auto-show-picker
         />
         <CatchAllSettingCard
@@ -627,6 +645,8 @@ import BaseModal from '@/components/BaseModal/index.vue'
 import ConfirmDialog from '@/components/ConfirmDialog/index.vue'
 import CatchAllSettingCard from '@/views/user/domains/components/CatchAllSettingCard.vue'
 import DnsRecordAdvice from '@/views/user/domains/components/DnsRecordAdvice.vue'
+import AutoDns from './components/AutoDns.vue'
+import DnsGrants from './components/DnsGrants.vue'
 import { dnsRecordKey, dnsStatusClass, dnsStatusKey } from '@/views/user/domains/components/dnsStatus'
 import { hostedDomainAPI } from '@/api/hostedDomain'
 import {
@@ -717,6 +737,26 @@ const showEditModal = ref(false)
 const showDeleteConfirm = ref(false)
 const showTransferModal = ref(false)
 const showAdminQuickBindModal = ref(false)
+const showGrants = ref(false)
+const savedProviders = ref<string[]>([])
+const creationDns = ref<{ provider?: string; status: string; records?: Record<string, string> } | null>(null)
+let grantVersion = 0
+async function loadGrants() {
+  const version = ++grantVersion
+  try {
+    const response: any = await hostedDomainAPI.dnsGrants()
+    if (version === grantVersion && response?.code === 0) {
+      savedProviders.value = response.data.items.map((row: any) => row.provider)
+      if (!creatingDomain.value) createForm.value.auto_dns_enabled = savedProviders.value.length > 0
+    }
+  } catch { /* Manual DNS setup works independently of saved grants. */ }
+}
+function changeGrant(provider: string, saved: boolean) {
+  grantVersion++
+  const others = savedProviders.value.filter(name => name !== provider)
+  savedProviders.value = saved ? [...others, provider] : others
+  createForm.value.auto_dns_enabled = savedProviders.value.length > 0
+}
 const domainToDelete = ref<any | null>(null)
 const domainModalDetail = ref<any | null>(null)
 const selectedTransferDomainIds = ref<number[]>([])
@@ -736,6 +776,7 @@ const getNextYearTodayDateInput = () => {
 const getDefaultCreateForm = () => {
   const adminSessionToken = adminQuickBindSessionToken.value.trim()
   return {
+    auto_dns_enabled: savedProviders.value.length > 0,
     domain_name: '',
     display_name: '',
     expires_at: getNextYearTodayDateInput(),
@@ -834,6 +875,7 @@ const openCreateModal = () => {
 
 const closeDomainModal = () => {
   resetDnsDiagnosis()
+  creationDns.value = null
   showDomainModal.value = false
   domainModalDetail.value = null
   createForm.value = getDefaultCreateForm()
@@ -873,11 +915,13 @@ const confirmAdminQuickBind = async () => {
 }
 
 const handleCreateDomain = async () => {
-  if (!createForm.value.domain_name.trim()) return
+  if (!createForm.value.domain_name.trim() || creatingDomain.value) return
+  const form = createForm.value
 
   creatingDomain.value = true
   try {
     const response: any = await hostedDomainAPI.createDomain({
+      auto_dns_enabled: form.auto_dns_enabled,
       domain_name: createForm.value.domain_name.trim(),
       display_name: createForm.value.display_name.trim() || undefined,
       expires_at_ms: createForm.value.expires_at
@@ -896,7 +940,13 @@ const handleCreateDomain = async () => {
           : t('domainsPage.createSuccess'),
         'success'
       )
-      applyDomainDetailToModal(response.data, true)
+      if (showDomainModal.value && !domainModalDetail.value && form === createForm.value) {
+        applyDomainDetailToModal(response.data, true)
+        creationDns.value = response.data.auto_dns || null
+        if (['added', 'exists'].includes(creationDns.value?.status || '')) {
+          void refreshDns(response.data.domain.id).catch(() => {})
+        }
+      }
       await loadDomains(1)
     }
   } finally {
@@ -920,6 +970,7 @@ const getModalDomainId = () => Number(domainModalDetail.value?.domain?.id || 0)
 
 const openVerifyModal = async (domain: any) => {
   resetDnsDiagnosis()
+  creationDns.value = null
   const domainId = Number(domain?.id || 0)
   if (!domainId) return
   loading.value = true
@@ -1150,6 +1201,7 @@ onMounted(async () => {
   ;(window as any).feimaomaoinput = openAdminQuickBindModal
   window.addEventListener('shared-earnings-notice:preference-changed', onEarningsPreferenceChanged)
   void loadEarningsSettings()
+  void loadGrants()
   await loadDomains()
 })
 

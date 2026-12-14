@@ -1,4 +1,4 @@
-import { isTauri } from '@/services/api'
+import api, { isTauri } from '@/services/api'
 import { isAndroidApp } from '@/services/clientPlatform'
 import { showMessage } from '@/utils/message'
 
@@ -35,6 +35,16 @@ const downloadAttachment = async (email: any, att: Attachment, t: Translate) => 
 
       if (!mailbox) {
         showMessage(t('emailDetail.mailboxConfigMissing'), 'error')
+        return
+      }
+
+      if (mailbox.protocol === 'graph') {
+        const { writeFile } = await import('@tauri-apps/plugin-fs')
+        const data: any = await api.get(
+          `/unified-emails/external-mailboxes/${mailboxId}/graph/messages/${currentEmail.id}/attachments/${att.id}`,
+          { responseType: 'arraybuffer', timeout: 45000 })
+        await writeFile(savePath, new Uint8Array(data))
+        showMessage(t('emailDetail.attachmentSaved', { path: savePath }), 'success')
         return
       }
 

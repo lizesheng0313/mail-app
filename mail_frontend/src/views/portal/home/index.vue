@@ -549,7 +549,6 @@ import { canDesktopSmtpSend, normalizeSmtpEmail } from '@/utils/smtpCapability'
 import {
   DEFAULT_BATCH_LOGIN_OAUTH_TOKEN_CONCURRENCY,
   DEFAULT_PASSWORD_BATCH_LOGIN_CONCURRENCY,
-  resolveOAuthProviderByDomain,
   resolveOAuthProviderByEmail,
   runPasswordMailboxPool
 } from '@/utils/externalMailboxRules'
@@ -694,7 +693,7 @@ const modalEmail = ref<any>(null)
 const showBatchAddModal = ref(false)
 const batchAddModalRef = ref<any>(null)
 const batchAddRunId = ref(0)
-const pendingOAuthAccounts = ref<Array<{ email: string; provider: string }>>([])
+const pendingOAuthAccounts = ref<Array<{ email: string; provider: string; protocol?: string }>>([])
 const showDownloadDialog = ref(false)
 const showGuestRegisterDialog = ref(false)
 const guestRegisterFeature = ref('')
@@ -1228,7 +1227,7 @@ const openOAuthReauthorizeModal = async (account: any) => {
     throw new Error(t('home.oauthReauthorizeUnsupported'))
   }
 
-  pendingOAuthAccounts.value = [{ email: account.email, provider }]
+  pendingOAuthAccounts.value = [{ email: account.email, provider, protocol: account.protocol }]
   showBatchAddModal.value = true
   await nextTick()
   batchAddModalRef.value?.clearResults?.()
@@ -1245,6 +1244,7 @@ const fetchOAuthMailboxOnceById = async (
   const token = localStorage.getItem('token') || ''
   const serverUrl = getServerUrl()
   const account = options.account || (await loadExternalMailboxAccountById(mailboxId))
+  if (account?.protocol === 'graph') return fetchExternalMailboxThroughRelay(account)
   const runtimeProxy = await loadMailboxRuntimeProxy(mailboxId)
 
   try {
@@ -1921,16 +1921,16 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
       updateResultForAccount(account, index, 'success', t('home.batchAddAlreadyExists'))
     }
 
-    const enqueueOAuthPending = (email: string, provider: string) => {
+    const enqueueOAuthPending = (email: string, provider: string, protocol?: string) => {
       const key = `${provider}:${normalizeEmail(email)}`
       if (pendingOAuthSet.has(key)) return
       pendingOAuthSet.add(key)
-      pendingOAuthAccounts.value.push({ email, provider })
+      pendingOAuthAccounts.value.push({ email, provider, protocol })
     }
 
     const existingEmailSet = new Set<string>()
     try {
-      const existingResponse = await batchLoginAPI.getAllAccounts(100, {
+      const existingResponse: any = await batchLoginAPI.getAllAccounts(100, {
         suppressErrorMessage: true
       })
       if (existingResponse.code === 0) {
@@ -1952,14 +1952,10 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
     })
 
     // ========== OAuth Token 批量导入（4段格式：邮箱----密码----Client_ID----Refresh_Token） ==========
-    const tokenAccounts = accountsToAdd.filter(
-      (a: any) =>
-        a.oauth_refresh_token && a.oauth_client_id && !!resolveOAuthProviderByEmail(a.email)
-    )
-    const normalAccounts = accountsToAdd.filter(
-      (a: any) =>
-        !(a.oauth_refresh_token && a.oauth_client_id && resolveOAuthProviderByEmail(a.email))
-    )
+    const providerFor = (account: any) => account.protocol === 'graph' ? 'microsoft' : resolveOAuthProviderByEmail(account.email)
+    const isTokenImport = (account: any) => !!(account.oauth_refresh_token && account.oauth_client_id && providerFor(account))
+    const tokenAccounts = accountsToAdd.filter(isTokenImport)
+    const normalAccounts = accountsToAdd.filter(account => !isTokenImport(account))
 
       await runPromisePool(
         tokenAccounts,
@@ -1967,13 +1963,13 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
         async (account: any, index: number) => {
         if (isBatchAddCancelled()) return
         try {
-          const provider = resolveOAuthProviderByEmail(account.email)
+          const provider = providerFor(account)
           if (!provider) {
             throw new Error(t('home.oauthReauthorizeUnsupported'))
           }
           let refreshedToken: any = null
 
-          if (provider === 'microsoft') {
+          if (provider === 'microsoft' && account.protocol !== 'graph') {
             if (isTauri()) {
               const tauriInvoke = await getTauriInvoke()
               if (!tauriInvoke) {
@@ -1994,7 +1990,7 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
           const importItems = [{
             email: account.email,
             provider,
-            password: account.password,
+            ...(account.protocol === 'graph' ? { protocol: 'graph' } : { password: account.password }),
             refresh_token: refreshedToken?.refresh_token || account.oauth_refresh_token,
             client_id: account.oauth_client_id,
             access_token: refreshedToken?.access_token,
@@ -2013,7 +2009,8 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
               account,
               index,
               'success',
-              t('home.oauthTokenImportSuccess', { status: t('home.manualFetchReadySuffix') })
+              account.protocol === 'graph' ? t('batchAdd.graphActive')
+                : t('home.oauthTokenImportSuccess', { status: t('home.manualFetchReadySuffix') })
             )
           } else {
             failCount++
@@ -2029,12 +2026,12 @@ const handleBatchAddAccounts = async (accounts: any[]) => {
     // ========== 普通账号：走密码登录流程 ==========
     const processNormalAccount = async (account: any, index: number) => {
       if (isBatchAddCancelled()) return
-      const domain = account.email.split('@')[1]?.toLowerCase()
-      const oauthProvider = domain ? resolveOAuthProviderByDomain(domain) : null
+      const oauthProvider = providerFor(account)
 
       if (account.oauth_only && oauthProvider) {
-        enqueueOAuthPending(account.email, oauthProvider)
-        updateResultForAccount(account, index, 'error', t('home.oauthAuthorizationRequired'))
+        enqueueOAuthPending(account.email, oauthProvider, account.protocol)
+        if (account.protocol === 'graph') updatePendingForAccount(account, index, t('batchAdd.authPending'))
+        else updateResultForAccount(account, index, 'error', t('home.oauthAuthorizationRequired'))
         return
       }
 
@@ -2323,6 +2320,13 @@ const handleOAuth2Complete = async (result: {
 }) => {
   pendingOAuthAccounts.value = []
 
+  for (const account of result.accounts || []) {
+    if (account.protocol === 'graph' && account.status !== 'pending') {
+      const ok = account.status === 'success'
+      batchAddModalRef.value?.updateResult(account.email, ok ? 'success' : 'error',
+        t(ok ? 'batchAdd.graphActive' : 'batchAdd.authFailed'))
+    }
+  }
   if (result.successCount > 0) {
     showMessage(t('home.oauthCompleteSuccess', { count: result.successCount }), 'success')
 
@@ -2733,6 +2737,13 @@ watch([folder, spamMailboxId, () => userStore.user?.id, spamGuestToken], ([value
     mailStore.clearSelectedEmail(); mobileActivePane.value = 'middle'
   }
 }, { flush: 'sync', immediate: true })
+
+// 汇总文件夹会卸载左栏，第三方邮箱数据在列表组件内，需等它重新挂载后再加载。
+watch(isFolderView, hidden => {
+  if (!hidden && folder.value === 'inbox' && mailboxType.value === 'external' && userStore.isAuthenticated) {
+    void externalMailboxListRef.value?.loadAccounts()
+  }
+}, { flush: 'post' })
 
 watch(() => props.initialMailboxType, type => {
   if (type !== mailboxType.value) switchMailboxType(type)

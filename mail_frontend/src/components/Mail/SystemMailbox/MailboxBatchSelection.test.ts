@@ -82,6 +82,7 @@ describe('SystemMailbox batch selection', () => {
     })
 
     await wrapper.get('button').trigger('click')
+    await vi.dynamicImportSettled()
 
     const checkboxes = wrapper.findAll('input[type="checkbox"]')
     expect(checkboxes).toHaveLength(4)

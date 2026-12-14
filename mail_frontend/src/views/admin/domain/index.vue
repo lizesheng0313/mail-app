@@ -21,7 +21,7 @@
             </BaseInput>
             <button
               @click="searchDomains"
-              class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
+              class="px-4 h-10 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
             >
               查询
             </button>
@@ -29,7 +29,7 @@
           <div class="flex items-center space-x-2">
             <button 
               @click="showCreateModal = true"
-              class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
+              class="px-4 h-10 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
             >
               添加域名
             </button>

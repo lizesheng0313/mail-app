@@ -10,32 +10,34 @@
 
       <template v-else>
         <div class="shrink-0 bg-white rounded-lg shadow-sm border p-4">
-          <div class="flex justify-between items-center">
-            <div class="flex items-center space-x-4">
-              <BaseInput
-                v-model="filters.keyword"
-                :placeholder="t('developer.searchPlaceholder')"
-                class="w-64"
-                size="sm"
-                @enter="applyFilters"
-              >
-                <template #left-icon>
-                  <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
-                </template>
-              </BaseInput>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto sm:gap-4">
+              <div class="w-full sm:w-64">
+                <BaseInput
+                  v-model="filters.keyword"
+                  :placeholder="t('developer.searchPlaceholder')"
+                  size="sm"
+                  @enter="applyFilters"
+                >
+                  <template #left-icon>
+                    <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </template>
+                </BaseInput>
+              </div>
 
               <CustomSelect
+                size="sm"
                 v-model="filters.status"
                 :options="statusOptions"
                 :placeholder="t('developer.allStatus')"
-                class="w-40"
+                class="min-w-0 flex-1 sm:w-40 sm:flex-none"
               />
 
               <button
                 @click="applyFilters"
-                class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
+                class="px-4 h-10 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
               >
                 {{ t('developer.query') }}
               </button>
@@ -43,7 +45,7 @@
 
             <button
               @click="openCreateKeyModal"
-              class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
+              class="px-4 h-10 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
             >
               {{ t('developer.createApiKey') }}
             </button>

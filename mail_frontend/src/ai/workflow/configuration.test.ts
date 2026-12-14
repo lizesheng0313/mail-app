@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest'
+import { upstreamOutputs } from './configuration'
+import { normalizeDraft, graphOf } from './model'
 import { fieldKind, findActionTool, formatField, parameterFields, parseField, runtimeFields, type ConfigField } from './configuration'
 const field = (schema: any, required = false): ConfigField => ({ key: 'value', scope: 'parameters', schema, required })
 describe('workflow parameter parsing', () => {
+  it('uses the current edges and output names for reference choices', () => {
+    const draft = normalizeDraft({ steps: [
+      { step_id: 'a', name: '选择', plugin_id: 'mail:request_mailboxes', action: 'request_mailboxes', output_name: 'input' },
+      { step_id: 'b', name: '判断', plugin_id: 'builtin:condition', output_name: 'flag' },
+      { step_id: 'c', name: '生成', plugin_id: 'mail:generate_mailboxes' }
+    ] })
+    const tools = [{ plugin_id: 'mail:request_mailboxes', action: 'request_mailboxes',
+      _meta: { outputs: [{ path: 'count', label: '数量', type: 'integer' }] } }]
+    const references = () => upstreamOutputs(draft, 'step:c', tools).map(option => option.value)
+    expect(references()).toEqual(['${flag}', '${input.count}'])
+    draft.steps[0].output_name = 'renamed'
+    expect(references()).toContain('${renamed.count}')
+    graphOf(draft).edges = graphOf(draft).edges.filter(edge => edge.source !== 'step:a')
+    expect(references()).toEqual(['${flag}'])
+  })
   it('preserves JSON types, nested variable references, and whole variable expressions', () => {
     expect(parseField('{"token":"${token}","enabled":false,"zero":0,"nil":null}', field({}))).toEqual({
       value: { token: '${token}', enabled: false, zero: 0, nil: null }

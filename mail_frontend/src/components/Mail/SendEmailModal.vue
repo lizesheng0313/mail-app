@@ -13,20 +13,8 @@
       <!-- 发件邮箱选择 -->
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('sendEmail.fromMailbox') }}</label>
-        <select
-          v-model="form.mailboxId"
-          class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-          :disabled="!!presetMailboxId"
-        >
-          <option value="">{{ t('sendEmail.selectFromMailbox') }}</option>
-          <option 
-            v-for="mailbox in availableMailboxes" 
-            :key="mailbox.id" 
-            :value="mailbox.id"
-          >
-            {{ mailbox.email }}
-          </option>
-        </select>
+        <CustomSelect v-model="form.mailboxId" size="sm" :options="senderOptions"
+          :aria-label="t('sendEmail.fromMailbox')" :disabled="!!presetMailboxId" />
         <!-- 没有可用邮箱的提示 -->
         <p v-if="availableMailboxes.length === 0 && mailboxes.length > 0" class="mt-2 text-sm text-amber-600">
           {{ t('sendEmail.noSendMailbox') }}
@@ -55,7 +43,7 @@
           v-model="form.to"
           type="text"
           :placeholder="t('sendEmail.recipientPlaceholder')"
-          class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+          class="w-full px-3 h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
         />
       </div>
 
@@ -67,7 +55,7 @@
             v-model="form.cc"
             type="text"
             :placeholder="t('sendEmail.ccPlaceholder')"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
           />
         </div>
         <div>
@@ -76,7 +64,7 @@
             v-model="form.bcc"
             type="text"
             :placeholder="t('sendEmail.bccPlaceholder')"
-            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            class="w-full px-3 h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
           />
         </div>
       </div>
@@ -90,7 +78,7 @@
           v-model="form.subject"
           type="text"
           :placeholder="t('sendEmail.subjectPlaceholder')"
-          class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+          class="w-full px-3 h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
         />
       </div>
 
@@ -133,6 +121,7 @@
 </template>
 
 <script setup>
+import CustomSelect from '@/components/CustomSelect/index.vue'
 import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isTauri } from '@/services/api'
@@ -210,6 +199,11 @@ const availableMailboxes = computed(() => {
   )
 })
 
+const senderOptions = computed(() => [
+  { value: '', label: t('sendEmail.selectFromMailbox') },
+  ...availableMailboxes.value.map(mailbox => ({ value: mailbox.id, label: mailbox.email }))
+])
+
 const unavailableMailboxes = computed(() => {
   return props.mailboxes.filter((mailbox) =>
     !activeSmtpAccountMap.value.has(String(mailbox.email || '').toLowerCase())
@@ -219,7 +213,7 @@ const unavailableMailboxes = computed(() => {
 const sending = ref(false)
 
 const form = ref({
-  mailboxId: null,
+  mailboxId: '',
   to: '',
   cc: '',
   bcc: '',
@@ -255,7 +249,7 @@ watch(() => props.visible, async (newVal) => {
     form.value = {
       mailboxId: presetMailboxAvailable
         ? props.presetMailboxId
-        : (availableMailboxes.value.length === 1 ? availableMailboxes.value[0].id : null),
+        : (availableMailboxes.value.length === 1 ? availableMailboxes.value[0].id : ''),
       to: props.replyTo || '',
       cc: '',
       bcc: '',

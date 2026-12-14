@@ -43,7 +43,7 @@
               v-model.trim="domainSearchKeyword"
               type="text"
               :placeholder="t('home.searchDomainsPlaceholder')"
-              class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+              class="w-full rounded-xl border border-gray-300 px-3 h-10 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
             />
           </div>
         </div>
@@ -139,7 +139,7 @@
                 min="1"
                 max="200"
                 :readonly="isSpecifiedMode"
-                class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+                class="w-full rounded-xl border border-gray-300 px-3 h-10 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
               />
             </label>
 
@@ -148,6 +148,7 @@
                 {{ t('home.customGenerateStrategyLabel') }}
               </span>
               <CustomSelect
+                size="sm"
                 v-model="customGenerateForm.domain_strategy"
                 :options="domainStrategyOptions"
               />
@@ -157,7 +158,7 @@
               <span class="mb-2 block text-sm font-medium text-gray-900">
                 {{ t('home.customGenerateValidityModeLabel') }}
               </span>
-              <div class="rounded-xl border border-gray-300 bg-gray-50 px-3 py-2.5 text-sm text-gray-700">
+              <div class="flex min-h-10 items-center rounded-xl border border-gray-300 bg-gray-50 px-3 text-sm text-gray-700">
                 {{ customGenerateValidityDisplay }}
               </div>
             </div>
@@ -228,7 +229,7 @@
                 v-model.trim="customGenerateForm.custom_prefix"
                 type="text"
                 maxlength="32"
-                class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+                class="w-full rounded-xl border border-gray-300 px-3 h-10 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
                 :placeholder="t('home.customGeneratePrefixPlaceholder')"
               />
             </label>
@@ -244,7 +245,7 @@
                 v-model.trim="customGenerateForm.exact_local_part"
                 type="text"
                 maxlength="64"
-                class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+                class="w-full rounded-xl border border-gray-300 px-3 h-10 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
                 :placeholder="t('home.customGenerateSpecifiedLocalPartPlaceholder')"
               />
             </label>
@@ -261,7 +262,7 @@
                 type="number"
                 min="1"
                 max="24"
-                class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+                class="w-full rounded-xl border border-gray-300 px-3 h-10 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
               />
             </label>
 
@@ -278,7 +279,7 @@
                   type="number"
                   min="1"
                   max="8"
-                  class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+                  class="w-full rounded-xl border border-gray-300 px-3 h-10 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
                 />
               </label>
 
@@ -290,7 +291,7 @@
                   v-model.number="customGenerateForm.sequence_start"
                   type="number"
                   min="1"
-                  class="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+                  class="w-full rounded-xl border border-gray-300 px-3 h-10 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
                 />
               </label>
             </div>
@@ -356,7 +357,7 @@ import { useUserStore } from '@/stores/user'
 import { showMessage } from '@/utils/message'
 import { isInsufficientBalanceError } from '@/services/api'
 import { formatTimestamp } from '@/utils/timeUtils'
-import { isNewDomain, sortDomainsByCreatedAt } from './domainFreshness'
+import { canGenerateHostedMailbox, isNewDomain, sortDomainsByCreatedAt } from './domainFreshness'
 
 const props = defineProps({
   visible: {
@@ -670,17 +671,7 @@ const syncCustomGenerateDomainSelection = () => {
 
 const normalizeHostedDomainRows = (items: any[] = []) =>
   items
-    .filter((item: any) => {
-      const verificationStatus = String(
-        item?.verification_status || item?.status || ''
-      ).toLowerCase()
-      const isVerified = verificationStatus === 'verified'
-      const isActive = item?.is_active !== false
-      const isDeleted = Boolean(item?.is_deleted)
-      const expiresAt = Number(item?.expires_at || 0)
-      const isExpired = expiresAt > 0 && expiresAt < Date.now()
-      return isVerified && isActive && !isDeleted && !isExpired
-    })
+    .filter(canGenerateHostedMailbox)
     .map((item: any) => ({
       id: String(item.id),
       raw_id: Number(item.id),

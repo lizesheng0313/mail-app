@@ -1,8 +1,8 @@
+import { chooseOption } from '@/components/CustomSelect/testUtils'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
-vi.mock('@/components/CustomSelect/index.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/services/api', () => ({ isTauri: () => false }))
 vi.mock('@/api/batchLogin', () => ({ default: {} }))
 vi.mock('@/api/mailboxProxy', () => ({ default: { getOptions: vi.fn() } }))
@@ -96,6 +96,31 @@ describe('Batch add external mailbox input', () => {
 
     expect(wrapper.emitted('submit')).toBeUndefined()
     expect(wrapper.text()).toContain('缺少密码或授权码')
+    wrapper.unmount()
+  })
+
+  it('selects Graph for Microsoft authorization and token import without submitting passwords', async () => {
+    const wrapper = mountModal()
+    const choice = wrapper.get('[data-testid="microsoft-receive"] [role="combobox"]')
+    expect(choice.text()).toBe('batchAdd.autoMode')
+    await chooseOption(choice, 'Microsoft Graph')
+    await wrapper.get('textarea').setValue([
+      'owner@outlook.com', 'user@hotmail.com----unused----demo-client----synthetic-token',
+      'work@tenant.test', 'mail@gmail.com', 'owner@163.com----ordinary',
+      'example@tenant.test--------demo-client----synthetic--token----end'
+    ].join('\n'))
+    await wrapper.get('.batch-add-actions button').trigger('click')
+    const rows = wrapper.emitted('submit')![0][0] as any[]
+    expect(rows[0]).toMatchObject({ protocol: 'graph', oauth_only: true, verify_smtp: false })
+    expect(rows[1]).toMatchObject({ protocol: 'graph', oauth_client_id: 'demo-client', oauth_refresh_token: 'synthetic-token' })
+    expect(JSON.stringify(rows)).not.toContain('unused')
+    expect(rows[2]).toMatchObject({ protocol: 'graph', oauth_only: true })
+    expect(rows[3]).toMatchObject({ protocol: 'auto', oauth_only: true })
+    expect(rows[4]).toMatchObject({ protocol: 'auto', password: 'ordinary' })
+    expect(rows[5]).toMatchObject({ protocol: 'graph', oauth_refresh_token: 'synthetic--token----end' })
+    await wrapper.setProps({ visible: false })
+    await wrapper.setProps({ visible: true })
+    expect(wrapper.get('[data-testid="microsoft-receive"] [role="combobox"]').text()).toBe('batchAdd.autoMode')
     wrapper.unmount()
   })
 })

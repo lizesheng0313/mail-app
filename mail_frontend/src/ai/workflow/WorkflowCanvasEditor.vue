@@ -1,36 +1,52 @@
 <template>
-  <div ref="editorRoot" :style="{ zIndex: testingOpen ? 4000 : undefined }" class="workflow-editor fixed inset-0 z-[3000] flex flex-col bg-white" role="dialog" aria-modal="true" :aria-label="t('workflowCanvas.title')">
-    <header class="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-gray-200 px-5">
-      <div class="flex min-w-0 items-center gap-3">
+  <div ref="editorRoot" :style="{ zIndex: testingOpen || interaction ? 4000 : undefined }" class="workflow-editor fixed inset-0 z-[3000] flex flex-col bg-white" role="dialog" aria-modal="true" :aria-label="t('workflowCanvas.title')">
+    <header class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-gray-200 px-2 sm:px-3">
+      <div class="flex min-w-0 flex-1 items-center gap-1.5">
         <span class="canvas-tip canvas-tip-below canvas-tip-start">
-          <button type="button" class="canvas-icon-button canvas-back-button" :aria-label="t('workflowCanvas.back')" @click="close"><ArrowLeftIcon /></button>
+          <button type="button" class="canvas-icon-button canvas-back-button" :aria-label="previousCanvas ? t('workflowCanvas.templates.back') : t('workflowCanvas.back')" @click="close"><ArrowLeftIcon /></button>
           <span class="canvas-tip-label" role="tooltip">{{ t('workflowCanvas.back') }}</span>
         </span>
         <input v-model="draft.name" :aria-label="t('workflowEditor.name')" :placeholder="t('workflowEditor.name')"
-               class="min-w-0 max-w-xs border-0 bg-transparent text-sm font-semibold outline-none" :disabled="locked" @focus="beginVisual" @blur="endVisual" />
+               class="min-w-0 max-w-xs truncate border-0 bg-transparent text-[13px] font-semibold outline-none focus:text-clip" :disabled="locked" @focus="beginVisual" @blur="endVisual" />
         <span v-if="dirty" class="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" :aria-label="t('workflowCanvas.unsaved')" />
       </div>
-      <div class="flex shrink-0 items-center gap-2">
-        <button v-if="isTauri()" type="button" class="canvas-button" :disabled="locked" @click="directoriesOpen = true">{{ t('workflowCanvas.localDirectories') }}</button>
-        <button type="button" class="canvas-button" :disabled="locked" @click="testingOpen = true">{{ t('workflowTest.title') }}</button>
-        <button v-if="running" type="button" class="canvas-button canvas-button-danger" @click="stopRun">{{ t('workflowCanvas.stop') }}</button>
-        <button v-else type="button" class="canvas-button" :disabled="locked" @click="run">{{ t('workflowCanvas.run') }}</button>
-        <button v-if="!draft.inventory_enabled" type="button" class="canvas-button" :aria-label="t('workflowList.export')" :disabled="locked"
-                :aria-busy="exporting" @click="exportWorkflow">{{ t('workflowCanvas.export') }}</button>
-        <button type="button" class="canvas-button bg-primary-600 text-white hover:bg-primary-700" :disabled="locked" @click="save">
-          {{ saving ? t('workflowEditor.saving') : t('workflowCanvas.save') }}
+      <div class="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <button type="button" class="canvas-button" :disabled="locked" @click="testingOpen = true">
+          <BeakerIcon aria-hidden="true" /><span>{{ t('workflowTest.title') }}</span>
         </button>
-        <span class="canvas-tip canvas-tip-below canvas-tip-end ml-1">
+        <button v-if="running" type="button" class="canvas-button canvas-button-danger" @click="stopRun">
+          <StopIcon aria-hidden="true" /><span>{{ t('workflowCanvas.stop') }}</span>
+        </button>
+        <button v-else type="button" class="canvas-button" :disabled="locked" @click="run">
+          <PlayIcon aria-hidden="true" /><span>{{ t('workflowCanvas.run') }}</span>
+        </button>
+        <button v-if="!draft.inventory_enabled" type="button" class="canvas-button" :aria-label="t('workflowList.export')" :disabled="locked"
+                :aria-busy="exporting" @click="exportWorkflow">
+          <ArrowDownTrayIcon aria-hidden="true" /><span>{{ t('workflowCanvas.export') }}</span>
+        </button>
+        <button type="button" class="canvas-button bg-primary-600 text-white hover:bg-primary-700" :disabled="locked" @click="save">
+          <CheckIcon aria-hidden="true" /><span>{{ saving ? t('workflowEditor.saving') : t('workflowCanvas.save') }}</span>
+        </button>
+        <span class="canvas-tip canvas-tip-below canvas-tip-end">
           <button type="button" class="canvas-icon-button canvas-close-button" :aria-label="t('common.close')" @click="close"><XMarkIcon class="h-[18px] w-[18px]" /></button>
           <span class="canvas-tip-label" role="tooltip">{{ t('common.close') }}</span>
         </span>
       </div>
     </header>
+    <WorkflowInteraction v-if="interaction && currentExecution" :key="interaction.request_id" :prompt="interaction"
+      :execution="currentExecution" @stop="stopRun" />
     <WorkflowTest v-if="testingOpen" :draft="draft" @close="testingOpen = false" @result="applyPreview" />
     <LocalDirectories v-if="directoriesOpen" @close="directoriesOpen = false" />
+    <WorkflowBrowser v-if="browserOpen" :channel="browserChannel" :busy="locked" :previous="onlineSteps.length"
+      @close="browserOpen = false" @bind="bindBrowser" @convert="convertBrowser" />
     <div ref="workspaceArea" class="relative flex min-h-0 flex-1">
-      <main ref="canvasArea" tabindex="0" class="relative min-w-0 flex-1 overflow-hidden outline-none" @keydown="onCanvasKeydown">
-        <WorkflowGraph ref="graphRef" :draft="draft" :tools="tools" :selected-id="selectedId" :disabled="locked" :results="graphResults" :active-edges="testEdges" :log-counts="logCounts" :now="serverNow"
+      <WorkflowNodePicker :steps="manualSteps" :locked="locked" :desktop="isTauri()" :start-collapsed="!!initialPrompt"
+        :browser-channel="browserChannel" :previous="onlineSteps.length" :other-device="otherBrowserDevice"
+        @dock="paletteRight = $event"
+        @add="addManualStep" @drag="draggedStep = $event" @browser="browserOpen = true" @directories="directoriesOpen = true" />
+      <main ref="canvasArea" tabindex="0" class="relative min-w-0 flex-1 overflow-hidden outline-none"
+        @dragover="allowStepDrop" @drop="dropStep" @keydown="onCanvasKeydown">
+        <WorkflowGraph :key="graphOf(draft).direction || 'horizontal'" ref="graphRef" :draft="draft" :tools="tools" :selected-id="selectedId" :disabled="locked" :results="graphResults" :active-edges="testEdges" :log-counts="logCounts" :now="serverNow"
                        @select="selectObject" @move="moveNode" @connect="connectNodes" @zoom="zoom = $event" />
         <div class="canvas-toolbar absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-gray-200 bg-white p-1.5 shadow-sm"
              role="toolbar" :aria-label="t('workflowCanvas.canvasTools')">
@@ -86,7 +102,8 @@
           <span v-if="totalDuration != null" class="ml-2 font-mono tabular-nums">{{ formatDuration(totalDuration) }}</span>
           <span v-if="logError" class="ml-2 text-amber-600">{{ logError }}</span>
         </div>
-        <section v-if="appearanceOpen" class="appearance-panel canvas-panel absolute right-4 top-4 z-20 overflow-y-auto p-4" :class="{ 'has-configuration': selectedStep || triggerSelected }"
+        <section v-if="appearanceOpen" class="appearance-panel canvas-panel absolute top-4 z-20 overflow-y-auto p-4"
+                 :class="[panelLeft ? 'left-4' : 'right-4', { 'has-configuration': selectedStep || triggerSelected }]"
                  :aria-label="appearanceTitle">
           <div class="mb-4 flex items-center justify-between gap-3">
             <span class="truncate text-xs font-semibold text-gray-700">{{ inspectionTab === 'logs' ? selectedObject?.title : appearanceTitle }}</span>
@@ -122,9 +139,10 @@
                      @change="setAppearance('line', ($event.target as HTMLInputElement).checked ? 'dashed' : 'solid')" />
             </label>
           </div>
-          <WorkflowNodeConfig v-if="selectedStep" :step="selectedStep" :tool="selectedTool" :disabled="locked"
+          <WorkflowNodeConfig v-if="selectedStep" :step="selectedStep" :tool="selectedTool" :disabled="locked" :references="references"
+                              :extractors="extractors" @extraction="changeExtraction"
                               :edits="configEdits[selectedStep.step_id] || {}" :errors="configErrors[selectedStep.step_id] || {}"
-                              @begin="beginVisual" @end="endVisual" @edit="updateConfiguration" />
+                              @begin="beginVisual" @end="endVisual" @edit="updateConfiguration" @mailboxes="changeMailboxes" />
           <label v-if="selectedStep" class="mt-4 flex items-center gap-3 text-xs text-gray-500">
             <span>{{ t('workflowCanvas.branch_failure') }}</span>
             <input type="checkbox"
@@ -227,7 +245,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowsPointingInIcon, ArrowsPointingOutIcon,
+  ArrowsPointingInIcon, ArrowsPointingOutIcon, ArrowDownTrayIcon, BeakerIcon, PlayIcon, StopIcon,
   ArrowLeftIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon, ChevronDownIcon,
   ArrowPathIcon, CheckIcon, MinusIcon, PlusIcon, SparklesIcon,
   Squares2X2Icon, TrashIcon, ViewfinderCircleIcon, WrenchScrewdriverIcon, XCircleIcon, XMarkIcon
@@ -237,20 +255,30 @@ import { showMessage } from '@/utils/message'
 import api from '@/services/api'
 import { isTauri } from '@/services/clientPlatform'
 import LocalDirectories from './LocalDirectories.vue'
+import WorkflowBrowser from './WorkflowBrowser.vue'
+import { browserDeviceId } from '@/services/workflowDevice'
 import WorkflowGraph from './WorkflowGraph.vue'
+import WorkflowNodePicker from './WorkflowNodePicker.vue'
+import { isPlatform, paletteSteps, platformRestriction, type PaletteStep } from './platformNodes'
+import { isMailExtractor, switchExtraction } from './mailExtraction'
+import { isRobot, notificationDefaults, notificationKey } from './notificationNodes'
+import { taskTemplates, templateDraft, type TaskTemplate } from './taskTemplates'
+import WorkflowInteraction from './WorkflowInteraction.vue'
+import type { RunPrompt } from './interaction'
 import WorkflowNodeConfig from './WorkflowNodeConfig.vue'
+import type { Selection } from '@/components/Mail/MailboxPicker/api'
 import WorkflowTriggers from './WorkflowTriggers.vue'
 import WorkflowRunLog from './WorkflowRunLog.vue'
 import { elapsed, formatDuration, type NodeRun, type RunLog } from './execution'
 import { authoringApi, streamChat, streamRun } from './api'
-import { arrange, clone, graphOf, normalizeDraft, savePayload, type Draft } from './model'
-import { fieldId, fieldValue, findActionTool, parseField, type ConfigField } from './configuration'
+import { arrange, clone, findInsertionPosition, graphOf, normalizeDraft, savePayload, type Draft } from './model'
+import { fieldId, fieldValue, findActionTool, parseField, setFieldValue, upstreamOutputs, type ConfigField } from './configuration'
 import { addDraftTrigger, managedTriggers, removeDraftTrigger, scheduleOf, triggersOf, updateDraftTrigger, type WorkflowTrigger } from './triggers'
-import { containsDesktopTool } from './availability'
+import { asLocalBrowser, containsDesktopTool, onlineBrowserSteps } from './availability'
 import WorkflowTest from './WorkflowTest.vue'
 import { assistantVisible, registerWorkflowAssistant } from '@/services/unifiedAssistant'
 
-const props = defineProps<{ workflow?: Record<string, any> | null; unified?: boolean; initialPrompt?: string; autoSave?: boolean }>()
+const props = defineProps<{ workflow?: Record<string, any> | null; unified?: boolean; initialPrompt?: string; autoSave?: boolean; initialPreset?: 'links' | 'auxiliary' }>()
 const emit = defineEmits<{ close: []; saved: [workflow: Draft] }>()
 type ToolActivity = { id: string; tool: string; status: 'running' | 'completed' | 'failed' | 'stopped'; error?: string }
 type ChatMessage = { role: string; text: string; tools?: ToolActivity[]; created_at_ms?: number }
@@ -258,8 +286,29 @@ const { t, te } = useI18n()
 const draft = ref<Draft>(normalizeDraft(props.workflow || {}))
 const initial = ref(JSON.stringify(draft.value))
 const tools = ref<any[]>([])
+const draggedStep = ref('')
+const manualSteps = computed<PaletteStep[]>(() => paletteSteps(tools.value, isTauri()))
+const interaction = ref<RunPrompt>()
+const previousCanvas = ref<{ draft: Draft; initial: string; undo: string[]; redo: string[]; messages: ChatMessage[] }>()
 const agentReady = ref(false)
+const extractors = computed(() => manualSteps.value.filter(isMailExtractor))
+const paletteRight = ref(false)
+const panelLeft = ref(false)
+type Point = { x: number; y: number }
 const directoriesOpen = ref(false)
+const browserOpen = ref(false)
+const browserChannel = ref<string>()
+async function detectBrowser() {
+  if (!isTauri()) return
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    browserChannel.value = await invoke<string>('workflow_browser_status')
+  } catch { browserChannel.value = '' }
+}
+const onlineSteps = computed(() => onlineBrowserSteps(draft.value.steps))
+const usesBrowser = computed(() => containsDesktopTool(draft.value.steps, tools.value, 0, true))
+const otherBrowserDevice = computed(() => isTauri() && usesBrowser.value &&
+  draft.value.settings.local_browser_device !== browserDeviceId())
 const testingOpen = ref(false)
 const testEdges = ref<string[]>([])
 const appearanceOpen = ref(false)
@@ -331,6 +380,8 @@ const chatScroll = ref<HTMLElement>()
 const dirty = computed(() => initial.value !== JSON.stringify(draft.value) ||
   [...Object.values(configErrors.value), ...Object.values(triggerErrors.value)].some(fields => Object.keys(fields).length))
 const locked = computed(() => busy.value || saving.value || exporting.value || running.value || mutating.value)
+const blankCanvas = computed(() => !props.workflow && !props.initialPrompt && !draft.value.workflow_id &&
+  !draft.value.steps.length && !dirty.value && !messages.value.length)
 let visualBefore = ''
 let controller: AbortController | null = null
 let runController: AbortController | null = null
@@ -351,6 +402,7 @@ const canInspectRun = computed(() => selectedKind.value === 'node' &&
 const selectedLogs = computed(() => runLogs.value.filter(log =>
   selectedObject.value?.kind === 'action' ? log.node_id === selectedId.value : !log.node_id))
 const selectedTool = computed(() => findActionTool(selectedStep.value, tools.value))
+const references = computed(() => upstreamOutputs(draft.value, selectedId.value, tools.value))
 const triggerSelected = computed(() => selectedKind.value === 'node' && selectedObject.value?.kind === 'start')
 const triggerItems = computed(() => triggersOf(draft.value))
 const canRemoveSelection = computed(() => !!selectedObject.value &&
@@ -404,6 +456,54 @@ const endVisual = () => {
   if (visualBefore && visualBefore !== JSON.stringify(draft.value)) checkpoint(visualBefore)
   visualBefore = ''
 }
+function choosePreset(preset: 'links' | 'auxiliary') {
+  if (locked.value || !blankCanvas.value) return
+  const interactive = taskTemplates.find(item => item.id === preset)
+  if (interactive) {
+    loadTemplate(interactive)
+    return
+  }
+  const name = t('automationWorkflows.links')
+  const template = normalizeDraft({ name, steps: [{
+    step_id: 'links', name, plugin_id: 'email_content_extractor', action: 'extract_urls_from_email',
+    parameters: { source: 'all' }, config: {}, output_name: 'links'
+  }] })
+  graphOf(template).execution = 'graph'
+  const trigger = addDraftTrigger(template, 'email', t('workflowCanvas.trigger_email'))
+  trigger.is_enabled = false
+  trigger.trigger_config = { match_type: 'content_contains', match_content: 'http' }
+  endVisual()
+  checkpoint()
+  draft.value = template
+  selectObject('', '')
+}
+function changeMailboxes(value: Selection) {
+  const step = selectedStep.value
+  if (step?.plugin_id !== 'mail:select_mailboxes' || locked.value) return
+  const parameters = { mode: value.mode, mailboxes: value.mailboxes.map(({ type, id }) => ({ type, id })) }
+  if (JSON.stringify(step.parameters) === JSON.stringify(parameters)) return
+  endVisual()
+  checkpoint()
+  step.parameters = parameters
+  errors.value = []
+}
+function changeExtraction(action: string) {
+  const step = selectedStep.value
+  const tool = extractors.value.find(item => item.action === action)
+  if (!step || !tool || !isMailExtractor(step) || step.action === action || locked.value) return
+  endVisual()
+  checkpoint()
+  const oldNames = [selectedTool.value?.title, t('automationWorkflows.links')]
+  const title = t('workflowCanvas.extraction.title')
+  if (oldNames.includes(step.name)) step.name = title
+  if (oldNames.includes(selectedObject.value.title)) selectedObject.value.title = title
+  switchExtraction(step, tool)
+  for (const state of [configEdits.value, configErrors.value]) {
+    const fields = state[step.step_id]
+    if (fields) for (const key of Object.keys(fields)) if (key.startsWith('parameters:')) delete fields[key]
+  }
+  errors.value = []
+}
 const updateConfiguration = (field: ConfigField, raw: string) => {
   const step = selectedStep.value
   if (!step || locked.value) return
@@ -418,9 +518,21 @@ const updateConfiguration = (field: ConfigField, raw: string) => {
   errors.value = []
   if (JSON.stringify(fieldValue(step, field)) === JSON.stringify(result.value)) return
   if (!visualBefore) checkpoint()
-  const target = field.scope === 'parameters' ? (step.parameters ||= {}) : step
-  if (result.value === undefined) delete target[field.key]
-  else target[field.key] = clone(result.value)
+  if (step.plugin_id === 'mail:group_notify' && field.key === 'provider' &&
+      isRobot(step.parameters?.provider) && isRobot(result.value)) {
+    const oldTitle = t(notificationKey(step.parameters.provider))
+    const nextTitle = t(notificationKey(result.value))
+    if (step.name === oldTitle) step.name = nextTitle
+    if (selectedObject.value.title === oldTitle) selectedObject.value.title = nextTitle
+  }
+  setFieldValue(step, field, result.value === undefined ? undefined : clone(result.value))
+  if (isMailExtractor(step) && field.key === 'result_mode') {
+    delete step.parameters.return_first
+    if (result.value === 'index') step.parameters.return_index ??= 1
+    else delete step.parameters.return_index
+    delete configEdits.value[id]['parameters:return_index']
+    if (configErrors.value[id]) delete configErrors.value[id]['parameters:return_index']
+  }
 }
 const checkConfiguration = () => {
   endVisual()
@@ -451,6 +563,7 @@ const setAppearance = (key: string, value: any) => {
 }
 const selectObject = (kind: string, id: string) => {
   endVisual(); selectedKind.value = kind; selectedId.value = id
+  panelLeft.value = false
   inspectionTab.value = canInspectRun.value ? 'logs' : 'config'
   appearanceOpen.value = !!id
   canvasArea.value?.focus({ preventScroll: true })
@@ -530,35 +643,136 @@ const openAssistant = async () => {
   if (chatScroll.value) chatScroll.value.scrollTop = chatScroll.value.scrollHeight
   promptInput.value?.focus()
 }
-const moveNode = (id: string, position: { x: number; y: number }) => {
+const moveNode = (id: string, position: Point) => {
+  if (locked.value) return
   const node = graphOf(draft.value).nodes.find(item => item.id === id)
   if (node) { checkpoint(); node.position = position }
 }
-const undo = () => {
+const restoreHistory = (from: string[], to: string[]) => {
   endVisual()
-  if (!undoStack.value.length || locked.value) return
-  redoStack.value.push(JSON.stringify(draft.value))
-  draft.value = JSON.parse(undoStack.value.pop()!)
+  if (!from.length || locked.value) return
+  to.push(JSON.stringify(draft.value))
+  draft.value = JSON.parse(from.pop()!)
 }
-const redo = () => {
-  endVisual()
-  if (!redoStack.value.length || locked.value) return
-  undoStack.value.push(JSON.stringify(draft.value))
-  draft.value = JSON.parse(redoStack.value.pop()!)
-}
+const undo = () => restoreHistory(undoStack.value, redoStack.value)
+const redo = () => restoreHistory(redoStack.value, undoStack.value)
 const autoArrange = async () => {
   endVisual(); checkpoint(); arrange(draft.value); await nextTick(); graphRef.value?.readable?.()
 }
-const editGraph = async (operations: any[]) => {
+const editGraph = async (operations: any[], attachToFlow = true) => {
   if (locked.value || !checkConfiguration()) return false
   endVisual(); mutating.value = true
   try {
     const before = JSON.stringify(draft.value)
-    const response: any = await authoringApi.apply(draft.value, operations)
+    const response: any = await authoringApi.apply(draft.value, operations, attachToFlow)
     if (response.code !== 0) return false
     checkpoint(before); draft.value = normalizeDraft(response.data); errors.value = []
     return true
   } catch (error) { reportError(error); return false } finally { mutating.value = false }
+}
+const bindBrowser = () => {
+  if (!isTauri() || !browserChannel.value || locked.value) return
+  checkpoint()
+  draft.value.settings.local_browser_device = browserDeviceId()
+  browserOpen.value = false
+}
+const convertBrowser = () => {
+  if (!isTauri() || !browserChannel.value || locked.value || !onlineSteps.value.length) return
+  const steps = [...onlineSteps.value]
+  const converted = steps.map(step => asLocalBrowser(step, tools.value))
+  if (converted.some(step => !step)) {
+    showMessage(t('workflowBrowser.incompatible'), 'error')
+    return
+  }
+  bindBrowser()
+  steps.forEach((step, index) => Object.assign(step, converted[index]))
+  graphOf(draft.value).execution = 'graph'
+}
+const manualPosition = (drop?: Point) => {
+  const project = graphRef.value?.project
+  const bounds = canvasArea.value?.getBoundingClientRect()
+  if (!project || !bounds) return { x: 400, y: 400 }
+  if (drop) return findInsertionPosition(draft.value, project(drop))
+  const topLeft = project({ x: bounds.left + 16, y: bounds.top + 16 })
+  const width = bounds.width > 700 ? bounds.width - 352 : bounds.width
+  const bottomRight = project({ x: bounds.left + width - 16, y: bounds.bottom - 96 })
+  return findInsertionPosition(draft.value, project({ x: bounds.left + width / 2, y: bounds.top + bounds.height / 2 }),
+    { left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y })
+}
+function selectAddedNode(id: string, drop?: Point) {
+  selectObject('node', id)
+  const bounds = canvasArea.value?.getBoundingClientRect()
+  if (drop && bounds && bounds.width > 700) panelLeft.value = drop.x > bounds.left + bounds.width / 2
+}
+const addManualStep = async (tool: string, drop?: Point) => {
+  if (locked.value) return
+  if (tool.startsWith('template:')) {
+    endVisual()
+    const template = taskTemplates.find(item => 'template:' + item.id === tool)
+    if (template) loadTemplate(template)
+    return
+  }
+  const choice = manualSteps.value.find(step => step.name === tool)
+  if (!choice || (isPlatform(choice) && platformRestriction(choice, isTauri()))) return
+  const preset = choice.notification
+  if (preset) tool = preset.tool
+  // A child task shares the parent's execution budget and recursion limit.
+  if (choice.canvas_mode === 'subworkflow') {
+    const child = manualSteps.value.find(step => step.plugin_id === 'builtin:subworkflow')
+    if (!child) return
+    tool = child.name
+  }
+  const item = tools.value.find(step => step.name === tool)
+  if (!item) return
+  const local = item.plugin_id === 'local_browser'
+  if (local) {
+    if (!isTauri() || !browserChannel.value) return
+    if (onlineSteps.value.length || otherBrowserDevice.value) { browserOpen.value = true; return }
+  }
+  const position = manualPosition(drop)
+  const parameters = Object.fromEntries(Object.entries(item.inputSchema?.properties || {})
+    .filter(([, field]: any) => field.default !== undefined).map(([key, field]: any) => [key, field.default]))
+  if (preset) Object.assign(parameters, notificationDefaults(preset.kind))
+  if (isMailExtractor(item) && item.inputSchema?.properties?.result_mode) {
+    parameters.result_mode = 'first'
+    delete parameters.return_first
+  }
+  if (isPlatform(item) && item.inputSchema?.required?.includes('body') && item.inputSchema.properties.body?.type === 'object') {
+    parameters.body ??= {}
+  }
+  const existing = new Set(graphOf(draft.value).nodes.map(node => node.id))
+  const label = 'workflowBrowser.nodes.' + item.action
+  const title = preset ? { title: t(notificationKey(preset.kind)) }
+    : isMailExtractor(item) ? { title: t('workflowCanvas.extraction.title') }
+    : item.plugin_id === 'mail:select_mailboxes' ? { title: t('workflowCanvas.mailboxPicker.title') }
+    : local && te?.(label) ? { title: t(label) } : {}
+  const output: { output_name?: string } = {}
+  if (item.interactive) {
+    const taken = new Set(draft.value.steps.map(step => step.output_name))
+    let variable = item.action
+    for (let i = 2; taken.has(variable); i++) variable = item.action + '_' + i
+    output.output_name = variable
+  }
+  if (!await editGraph([{ op: 'add_action', tool, parameters, ...title, ...output }], false)) return
+  const added = graphOf(draft.value).nodes.find(node => node.kind === 'action' && !existing.has(node.id))
+  if (added) {
+    if (preset?.kind === 'webhook') added.icon = 'webhook'
+    if (local) draft.value.settings.local_browser_device = browserDeviceId()
+    added.position = position
+    selectAddedNode(added.id, drop)
+  }
+}
+const allowStepDrop = (event: DragEvent) => {
+  if (!draggedStep.value || locked.value) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+}
+const dropStep = (event: DragEvent) => {
+  const name = draggedStep.value
+  draggedStep.value = ''
+  if (!name || event.dataTransfer?.getData('application/x-workflow-tool') !== name) return
+  event.preventDefault()
+  void addManualStep(name, { x: event.clientX, y: event.clientY })
 }
 const connectNodes = (connection: { source: string; target: string; branch: string }) =>
   editGraph([{ op: 'connect', ...connection }])
@@ -583,6 +797,10 @@ const reportError = (error: any) => {
 }
 const save = async (): Promise<boolean> => {
   if (locked.value || !checkConfiguration()) return false
+  if (usesBrowser.value && !isTauri()) { requireDesktop(); return false }
+  if (usesBrowser.value && !draft.value.settings.local_browser_device) draft.value.settings.local_browser_device = browserDeviceId()
+  if (otherBrowserDevice.value) { browserOpen.value = true; return false }
+  if (!usesBrowser.value) delete draft.value.settings.local_browser_device
   if (!draft.value.name.trim()) { errors.value = [t('workflowEditor.namePlaceholder')]; return false }
   saving.value = true; errors.value = []
   try {
@@ -658,6 +876,7 @@ const followRun = (execution: number) => {
       clock.value = Date.now()
       runStatus.value = data.stopped ? 'stopped' : data.status
       running.value = ['pending', 'running', 'executing'].includes(data.status)
+      interaction.value = running.value && !data.stopped ? data.interaction || undefined : undefined
       logError.value = ''
     }
   }).catch(() => {
@@ -668,7 +887,9 @@ const followRun = (execution: number) => {
 const run = async () => {
   testEdges.value = []
   if (locked.value) return
+  appearanceOpen.value = false
   if (!isTauri() && containsDesktopTool(draft.value.steps, tools.value)) { requireDesktop(); return }
+  if (otherBrowserDevice.value) { browserOpen.value = true; return }
   if (!checkConfiguration()) return
   if ((!draft.value.workflow_id || dirty.value) && !await save()) return
   mutating.value = true
@@ -676,6 +897,7 @@ const run = async () => {
     const response: any = await workflowApi.executeWorkflow(draft.value.workflow_id, {})
     if (response.code !== 0) return
     runController?.abort()
+    interaction.value = undefined
     currentExecution.value = response.data.execution_id || null
     runStatus.value = response.data.status
     nodeResults.value = {}
@@ -689,6 +911,7 @@ const stopRun = async () => {
   try {
     const response: any = await api.post(`/ai/workflows/runs/${currentExecution.value}/stop`)
     if (response.code === 0) {
+      interaction.value = undefined
       running.value = false; runStatus.value = response.data?.stopped === false ? response.data.status : 'stopped'
     }
   } catch (error) { reportError(error) }
@@ -762,7 +985,51 @@ const onPromptEnter = (event: KeyboardEvent) => {
   event.preventDefault()
   sendMessage()
 }
-const close = () => { controller?.abort(); runController?.abort(); emit('close') }
+function loadTemplate(template: TaskTemplate) {
+  if (locked.value || !checkConfiguration()) return
+  endVisual()
+  if (!previousCanvas.value) previousCanvas.value = {
+    draft: draft.value, initial: initial.value, undo: undoStack.value, redo: redoStack.value, messages: messages.value
+  }
+  resetWorkspace()
+  draft.value = templateDraft(template, t)
+  initial.value = JSON.stringify(normalizeDraft())
+  undoStack.value = []
+  redoStack.value = []
+  messages.value = []
+  historicalMessageCount.value = 0
+  void nextTick(() => graphRef.value?.fit?.())
+}
+function resetWorkspace() {
+  controller?.abort()
+  runController?.abort()
+  currentExecution.value = null
+  interaction.value = undefined
+  nodeResults.value = {}
+  runLogs.value = []
+  testEdges.value = []
+  runStatus.value = ''
+  errors.value = []
+  selectObject('', '')
+}
+const close = () => {
+  if (previousCanvas.value && locked.value) return
+  if (interaction.value || (running.value && draft.value.steps.some(step => findActionTool(step, tools.value)?.interactive))) return
+  const old = previousCanvas.value
+  if (old) {
+    resetWorkspace()
+    draft.value = old.draft
+    initial.value = old.initial
+    undoStack.value = old.undo
+    redoStack.value = old.redo
+    messages.value = old.messages
+    historicalMessageCount.value = messages.value.length
+    previousCanvas.value = undefined
+    void nextTick(() => graphRef.value?.readable?.())
+    return
+  }
+  controller?.abort(); runController?.abort(); emit('close')
+}
 const toggleFullscreen = async () => {
   try {
     if (document.fullscreenElement === editorRoot.value) await document.exitFullscreen()
@@ -777,6 +1044,8 @@ const onResize = async () => {
 watch(() => props.workflow, value => {
   if (!busy.value) {
     if (value?.workflow_id !== draft.value.workflow_id) {
+      previousCanvas.value = undefined
+      interaction.value = undefined
       runController?.abort(); runController = null; currentExecution.value = null; running.value = false
       nodeResults.value = {}; runLogs.value = []; runStatus.value = ''; logError.value = ''
       runStartedAt.value = null; runDuration.value = null; logCursor.value = 0
@@ -802,29 +1071,33 @@ watch(messages, async () => {
   if (chatScroll.value) chatScroll.value.scrollTop = chatScroll.value.scrollHeight
 }, { deep: true })
 onMounted(async () => {
+  void detectBrowser()
   clockTimer = setInterval(() => { if (running.value) clock.value = Date.now() }, 250)
   window.addEventListener('resize', onResize)
   fullscreenAvailable.value = !!document.fullscreenEnabled && !!editorRoot.value?.requestFullscreen
   document.addEventListener('fullscreenchange', onFullscreenChange)
   messages.value = clone(draft.value.settings.workflow_assistant?.messages || [])
   historicalMessageCount.value = messages.value.length
+  if (props.initialPreset) choosePreset(props.initialPreset)
+  const loadingTools = ref(true)
+  if (props.unified) {
+    unregisterAssistant = registerWorkflowAssistant({
+      name: computed(() => draft.value.name), messages, blankCanvas, paletteRight, loadingTools, ready: agentReady, errors, busy: locked,
+      propertiesSide: computed(() => !appearanceOpen.value ? '' : panelLeft.value ? 'left' : 'right'),
+      submit: async (message: string) => { prompt.value = message; await sendMessage() },
+      stop: () => controller?.abort(),
+    })
+  }
   try {
     const response: any = await authoringApi.catalog()
     if (response.code === 0) {
       tools.value = response.data.tools; agentReady.value = response.data.agent_ready
     }
-  } catch (error) { reportError(error) }
-  if (props.unified && !disposed) {
-    unregisterAssistant = registerWorkflowAssistant({
-      name: computed(() => draft.value.name), messages, busy: locked, ready: agentReady, errors,
-      submit: async (message: string) => { prompt.value = message; await sendMessage() },
-      stop: () => controller?.abort(),
-    })
-    if (props.initialPrompt) {
-      assistantVisible.value = true
-      prompt.value = props.initialPrompt
-      await sendMessage()
-    }
+  } catch (error) { reportError(error) } finally { loadingTools.value = false }
+  if (props.unified && !disposed && props.initialPrompt) {
+    assistantVisible.value = true
+    prompt.value = props.initialPrompt
+    await sendMessage()
   }
 })
 onBeforeUnmount(() => {
@@ -837,7 +1110,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.canvas-button { border: 1px solid #e5e7eb; border-radius: 8px; padding: 7px 11px; color: #475569; font-size: 12px; font-weight: 500; transition: background-color .15s, color .15s, border-color .15s; }
+.canvas-button { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 10px; border: 1px solid #e2e8f0; border-radius: 6px; color: #475569; font-size: 12px; font-weight: 500; white-space: nowrap; transition: background-color .15s, color .15s, border-color .15s; }
+.canvas-button > svg { display: none; width: 17px; height: 17px; stroke-width: 1.8; }
 .canvas-button:hover:not(:disabled) { background-color: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
 .canvas-button.bg-primary-600 { border-color: #16a34a; background-color: #16a34a; color: white; }
 .canvas-button.bg-primary-600:hover:not(:disabled) { border-color: #15803d; background-color: #15803d; color: white; }
@@ -847,7 +1121,7 @@ onBeforeUnmount(() => {
 .canvas-icon-button > svg { width: 18px; height: 18px; stroke-width: 1.75; }
 .canvas-icon-button:hover:not(:disabled), .canvas-icon-button[aria-pressed="true"] { background-color: #f0fdf4; color: #16a34a; }
 .canvas-icon-button.canvas-remove-button:hover:not(:disabled) { background: #fef2f2; color: #dc2626; }
-.canvas-close-button { width: 34px; height: 34px; border: 1px solid #f1f5f9; border-radius: 50%; background: #f8fafc; }
+.canvas-close-button { width: 28px; height: 28px; }
 .canvas-icon-button.canvas-back-button { width: 28px; height: 28px; }
 .canvas-icon-button.canvas-panel-button { width: 28px; height: 28px; border-radius: 50%; background: #f8fafc; }
 .canvas-icon-button.canvas-panel-button:hover { background: #f0fdf4; color: #16a34a; }
@@ -862,16 +1136,21 @@ onBeforeUnmount(() => {
 .canvas-tip-start > .canvas-tip-label { left: 0; transform: none; }
 .canvas-tip-end > .canvas-tip-label { right: 0; left: auto; transform: none; }
 .canvas-panel { border: 1px solid #e5e7eb; border-radius: 16px; background: white; box-shadow: 0 12px 40px #0f172a0d, 0 2px 8px #0f172a05; }
-.appearance-panel { width: 296px; max-width: calc(100% - 32px); max-height: calc(100% - 96px); }
+.appearance-panel { width: 296px; max-width: calc(100% - 32px); max-height: calc(100% - 112px); }
 .appearance-panel.has-configuration { width: 336px; }
 .assistant-panel { width: 380px; height: 520px; max-width: calc(100% - 32px); max-height: calc(100% - 32px); }
 .assistant-handle { user-select: none; }
+@media (max-width: 959px) {
+  .appearance-panel { top: 56px; max-height: calc(100% - 152px); }
+}
 @media (max-width: 760px) {
-  .workflow-editor > header { height: auto; min-height: 64px; flex-wrap: wrap; padding: 10px 16px; gap: 8px; }
-  .workflow-editor > header > div:first-child { width: 100%; }
-  .workflow-editor > header > div:last-child { margin-left: auto; }
-  .canvas-button { padding: 7px 8px; }
+  .canvas-button { padding: 0 6px; }
   .assistant-launcher { bottom: 84px; }
   .assistant-panel { width: calc(100% - 32px); }
+}
+@media (max-width: 639px) {
+  .canvas-button { width: 32px; height: 32px; padding: 0; }
+  .canvas-button > svg { display: block; }
+  .canvas-button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 </style>

@@ -10,6 +10,7 @@ vi.mock('@/services/api', () => ({ isTauri: () => false }))
 vi.mock('@/api/smtpAccounts', () => ({ default: { getAccounts } }))
 vi.mock('@/api/mailboxProxy', () => ({ default: {} }))
 
+import CustomSelect from '@/components/CustomSelect/index.vue'
 import SendEmailModal from './SendEmailModal.vue'
 
 describe('send modal initial opening', () => {
@@ -31,9 +32,12 @@ describe('send modal initial opening', () => {
     try {
       await flushPromises()
       expect(getAccounts).toHaveBeenCalledTimes(1)
-      expect(wrapper.get('select').element.value).toBe('7')
-      expect(wrapper.get('input[placeholder="sendEmail.recipientPlaceholder"]').element.value).toBe('recipient@example.test')
-      expect(wrapper.get('input[placeholder="sendEmail.subjectPlaceholder"]').element.value).toBe('Re: Hello')
+      const sender = wrapper.get('[role="combobox"]')
+      expect(sender.text()).toBe('sender@example.test')
+      expect(sender.attributes('disabled')).toBeDefined()
+      expect(wrapper.getComponent(CustomSelect).props('modelValue')).toBe(7)
+      expect(wrapper.get<HTMLInputElement>('input[placeholder="sendEmail.recipientPlaceholder"]').element.value).toBe('recipient@example.test')
+      expect(wrapper.get<HTMLInputElement>('input[placeholder="sendEmail.subjectPlaceholder"]').element.value).toBe('Re: Hello')
     } finally {
       wrapper.unmount()
     }

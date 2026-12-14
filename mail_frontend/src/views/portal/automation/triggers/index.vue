@@ -10,6 +10,7 @@
           <!-- 搜索框 -->
           <div class="w-64">
             <BaseInput
+              size="sm"
               v-model="searchQuery"
               :placeholder="t('triggerManagement.searchPlaceholder')"
               show-clear
@@ -24,6 +25,7 @@
           <!-- 触发器类型 -->
           <div class="w-48">
             <CustomSelect
+              size="sm"
               v-model="typeFilter"
               :options="typeOptions"
               :placeholder="t('triggerManagement.typePlaceholder')"
@@ -32,6 +34,7 @@
           <!-- 状态筛选 -->
           <div class="w-32">
             <CustomSelect
+              size="sm"
               v-model="statusFilter"
               :options="statusOptions"
               :placeholder="t('triggerManagement.statusPlaceholder')"
@@ -42,7 +45,7 @@
             <button
               @click="loadTriggers"
               :disabled="loading"
-              class="px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="px-4 h-10 bg-primary-600 text-white rounded-md hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {{ t('triggerManagement.search') }}
             </button>
@@ -51,7 +54,7 @@
 
           <button
             @click="showCreateDialog = true"
-            class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
+            class="px-4 h-10 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
           >
             {{ t('triggerManagement.create') }}
           </button>

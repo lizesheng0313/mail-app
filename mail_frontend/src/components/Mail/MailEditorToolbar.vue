@@ -18,28 +18,10 @@
       <component :is="action.icon" class="h-4 w-4" aria-hidden="true" />
     </button>
     <span class="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
-    <select
-      :value="state.fontFamily"
-      :disabled="disabled"
-      :aria-label="te('fontFamily')"
-      class="h-7 w-24 rounded border-0 bg-transparent py-0 pl-1.5 pr-5 text-xs text-gray-600 focus:ring-1 focus:ring-primary-400"
-      @change="fontFamily(($event.target as HTMLSelectElement).value)"
-    >
-      <option value="">{{ te('defaultFont') }}</option>
-      <option v-for="font in fonts" :key="font.value" :value="font.value">{{ font.label }}</option>
-    </select>
-    <select
-      :value="state.fontSize"
-      :disabled="disabled"
-      :aria-label="te('fontSize')"
-      class="h-7 w-14 rounded border-0 bg-transparent py-0 pl-1 pr-5 text-xs text-gray-600 focus:ring-1 focus:ring-primary-400"
-      @change="fontSize(($event.target as HTMLSelectElement).value)"
-    >
-      <option value="">14</option>
-      <option v-for="size in [12, 14, 16, 18, 20, 24, 28, 32]" :key="size" :value="`${size}px`">
-        {{ size }}
-      </option>
-    </select>
+    <CustomSelect :model-value="state.fontFamily" :options="fontOptions" size="xs" class="w-24 text-gray-600"
+      :disabled="disabled" :aria-label="te('fontFamily')" @change="fontFamily(String($event))" />
+    <CustomSelect :model-value="state.fontSize" :options="sizeOptions" size="xs" class="w-14 text-gray-600"
+      :disabled="disabled" :aria-label="te('fontSize')" @change="fontSize(String($event))" />
     <span class="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
     <button
       v-for="action in markActions"
@@ -336,6 +318,7 @@
 </template>
 
 <script setup lang="ts">
+import CustomSelect from '@/components/CustomSelect/index.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Editor } from '@tiptap/vue-3'
 import { useI18n } from 'vue-i18n'
@@ -415,6 +398,11 @@ const fonts = [
   { label: 'Georgia', value: 'Georgia, serif' },
   { label: 'Times New Roman', value: 'Times New Roman, serif' },
   { label: 'Courier New', value: 'Courier New, monospace' }
+]
+const fontOptions = computed(() => [{ value: '', label: te('defaultFont') }, ...fonts])
+const sizeOptions = [
+  { value: '', label: '14' },
+  ...[12, 14, 16, 18, 20, 24, 28, 32].map(size => ({ value: size + 'px', label: String(size) }))
 ]
 const revision = ref(0)
 const update = () => {

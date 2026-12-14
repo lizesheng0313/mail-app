@@ -18,19 +18,19 @@
         <div class="flex flex-wrap gap-2">
           <button
             @click="handleSearch"
-            class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+            class="px-4 h-10 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
           >
             查询
           </button>
           <button
             @click="handleReset"
-            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+            class="px-4 h-10 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
           >
             重置
           </button>
           <button
             @click="showCreateModal = true"
-            class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+            class="px-4 h-10 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
           >
             + 发布公告/更新
           </button>
@@ -165,7 +165,7 @@
               v-model="formData.title"
               type="text"
               placeholder="请输入公告标题"
-              class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
+              class="w-full px-3 h-[46px] border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
           </div>
 
@@ -204,7 +204,7 @@
             <div>
               <label class="block text-sm font-medium text-gray-700 mb-1">版本号</label>
               <div
-                class="w-full px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-gray-700"
+                class="flex min-h-[46px] w-full items-center px-3 border border-gray-200 rounded-md bg-gray-50 text-gray-700"
               >
                 v{{ formData.client_version || DESKTOP_RELEASE_VERSION }}
               </div>

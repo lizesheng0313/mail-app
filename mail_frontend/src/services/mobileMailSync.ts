@@ -40,6 +40,11 @@ export async function fetchMobileMailbox(mailboxId: number) {
     const accounts = response.data?.accounts || response.data || []
     const account = accounts.find((item: any) => Number(item.id) === Number(mailboxId))
     if (!account) throw new Error('邮箱不存在')
+    if (account.protocol === 'graph') {
+      const result: any = await api.post(`/unified-emails/external-mailboxes/${mailboxId}/fetch`)
+      if (result.code !== 0) throw new Error(result.message)
+      return result
+    }
     let accessToken = ''
     if (account.auth_type === 'oauth2') {
       const oauth: any = await api.post(`/oauth2/mailboxes/${mailboxId}/access-token`)

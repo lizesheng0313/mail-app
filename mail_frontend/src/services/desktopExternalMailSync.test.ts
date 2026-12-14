@@ -62,6 +62,16 @@ afterEach(async () => {
 })
 
 describe('desktop external mail sync', () => {
+  it('does not run a second IMAP or relay collector for Graph mailboxes', async () => {
+    vi.useFakeTimers()
+    mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [
+      { id: 7, protocol: 'graph', auth_type: 'oauth2', imap_host: 'imap.example', status: 'active' },
+    ] } })
+    await desktopExternalMailSync.start(42)
+    await vi.advanceTimersByTimeAsync(120000)
+    expect(mocks.invoke.mock.calls.filter(([command]) => ['start_imap_watch', 'fetch_emails'].includes(command))).toHaveLength(0)
+    expect(mocks.fetchRelay).not.toHaveBeenCalled()
+  })
   it('keeps POP3 deadlines and IMAP connections unchanged across window switches', async () => {
     vi.useFakeTimers()
     mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [

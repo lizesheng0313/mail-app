@@ -71,6 +71,7 @@
           {{ t('workflowEditor.pluginAction') }}
         </label>
         <CustomSelect
+          size="sm"
           v-model="step.action_key"
           :options="getPluginActionOptions(group.plugin_id)"
           :placeholder="t('workflowEditor.pluginActionPlaceholder')"
@@ -175,6 +176,7 @@
                 </span>
               </label>
               <CustomSelect
+                size="sm"
                 v-else-if="paramSchema.enum"
                 :model-value="step.parameters[paramKey] ?? paramSchema.default ?? ''"
                 :options="paramSchema.enum.map(val => ({ value: val, label: getEnumLabel(paramKey, val) }))"

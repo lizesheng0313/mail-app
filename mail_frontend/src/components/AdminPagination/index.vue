@@ -10,6 +10,7 @@
           <label class="text-sm text-black">每页显示:</label>
           <div class="w-24">
             <CustomSelect
+              size="compact"
               :model-value="String(pageSize)"
               :options="pageSizeOptions"
               @update:model-value="handlePageSizeChange"
@@ -23,14 +24,14 @@
         <button
           @click="$emit('page-change', 1)"
           :disabled="currentPage <= 1 || loading"
-          class="hidden px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 hover:bg-gray-50 sm:inline-flex"
+          class="hidden h-8 items-center px-3 border border-gray-300 rounded text-sm disabled:opacity-50 hover:bg-gray-50 sm:inline-flex"
         >
           首页
         </button>
         <button
           @click="$emit('page-change', currentPage - 1)"
           :disabled="currentPage <= 1 || loading"
-          class="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 hover:bg-gray-50"
+          class="h-8 px-3 border border-gray-300 rounded text-sm disabled:opacity-50 hover:bg-gray-50"
         >
           上一页
         </button>
@@ -42,7 +43,7 @@
               v-if="pageNum !== '...'"
               @click="$emit('page-change', pageNum as number)"
               :class="[
-                'px-3 py-1 border rounded text-sm',
+                'h-8 px-3 border rounded text-sm',
                 pageNum === currentPage
                   ? 'bg-primary-600 text-white border-primary-600'
                   : 'border-gray-300 hover:bg-gray-50'
@@ -57,14 +58,14 @@
         <button
           @click="$emit('page-change', currentPage + 1)"
           :disabled="currentPage >= totalPages || loading"
-          class="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 hover:bg-gray-50"
+          class="h-8 px-3 border border-gray-300 rounded text-sm disabled:opacity-50 hover:bg-gray-50"
         >
           下一页
         </button>
         <button
           @click="$emit('page-change', totalPages)"
           :disabled="currentPage >= totalPages || loading"
-          class="hidden px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 hover:bg-gray-50 sm:inline-flex"
+          class="hidden h-8 items-center px-3 border border-gray-300 rounded text-sm disabled:opacity-50 hover:bg-gray-50 sm:inline-flex"
         >
           末页
         </button>

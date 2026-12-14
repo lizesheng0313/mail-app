@@ -39,6 +39,15 @@ const mountAdmin = async () => {
 }
 
 describe('Admin mobile navigation', () => {
+  it('only links to overview and business monitoring', async () => {
+    const { wrapper } = await mountAdmin()
+    const links = wrapper.get('#admin-sidebar').findAll('a[href^="/admin/monitoring"]')
+    expect(links.map(link => [link.attributes('href'), link.text()])).toEqual([
+      ['/admin/monitoring', '运行概览'],
+      ['/admin/monitoring/business', '业务监控']
+    ])
+  })
+
   it('opens and closes the drawer without losing the current page', async () => {
     const { wrapper, router } = await mountAdmin()
     const toggle = wrapper.get('button[aria-label="打开管理菜单"]')

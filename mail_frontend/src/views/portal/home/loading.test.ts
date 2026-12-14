@@ -33,6 +33,49 @@ afterEach(() => {
 })
 
 describe('workspace loading', () => {
+  it('keeps Graph selected through the OAuth queue and imports Graph tokens without local IMAP', async () => {
+    localStorage.setItem('token', 'test-session')
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const user = useUserStore()
+    user.isAuthenticated = true
+    user.user = { id: 1 } as any
+    vi.spyOn(useMailboxStore(), 'fetchMailboxes').mockResolvedValue({ success: true } as any)
+    vi.spyOn(useMailStore(), 'fetchUserEmails').mockResolvedValue({ success: true } as any)
+    vi.spyOn(batchLoginAPI, 'getAllAccounts').mockResolvedValue({ code: 0, data: { accounts: [] } } as any)
+    vi.spyOn(smtpAccountsAPI, 'getAccounts').mockResolvedValue({ code: 0, data: { accounts: [] } } as any)
+    const imported = vi.spyOn(batchLoginAPI, 'batchImportOAuth2').mockResolvedValue({
+      code: 0, data: { results: [{ success: true, mailbox_id: 8 }] }
+    })
+    const pending = vi.fn()
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] })
+    await router.push('/')
+    const wrapper = mount(HomePage, { shallow: true, global: { plugins: [pinia, router, i18n], stubs: {
+      BatchAddAccountModal: defineComponent({ template: '<div />', setup(_, { expose }) {
+        expose({ initResults: vi.fn(), addOAuthAccounts: pending, updatePending: vi.fn(), updateResult: vi.fn() })
+      } })
+    } } })
+    try {
+      await flushPromises()
+      vi.stubGlobal('__TAURI_INTERNALS__', {})
+      realtime.invoke.mockClear()
+      const actions = (wrapper.vm as any).$.setupState
+      actions.showBatchAddModal = true
+      await actions.handleBatchAddAccounts([
+        { email: 'owner@outlook.com', oauth_only: true, protocol: 'graph' },
+        { email: 'worker@tenant.test', protocol: 'graph', oauth_client_id: 'fixture', oauth_refresh_token: 'synthetic' }
+      ])
+      expect(pending).toHaveBeenCalledWith([{ email: 'owner@outlook.com', provider: 'microsoft', protocol: 'graph' }])
+      expect(imported).toHaveBeenCalledWith([expect.objectContaining({
+        email: 'worker@tenant.test', provider: 'microsoft', protocol: 'graph', refresh_token: 'synthetic'
+      })])
+      expect(imported.mock.calls[0][0][0]).not.toHaveProperty('password')
+      expect(realtime.invoke).not.toHaveBeenCalledWith('refresh_oauth2_token_locally', expect.anything())
+      expect(realtime.invoke).not.toHaveBeenCalledWith('add_external_mailbox', expect.anything())
+    } finally { wrapper.unmount() }
+  })
+
   it('preserves disabled SMTP verification when adding a desktop mailbox', async () => {
     localStorage.setItem('token', 'test-session')
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)

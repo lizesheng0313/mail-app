@@ -1,3 +1,4 @@
+import { chooseOption } from '@/components/CustomSelect/testUtils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { Editor } from '@tiptap/vue-3'
 import { createI18n } from 'vue-i18n'
@@ -142,7 +143,7 @@ describe('right-click AI preview', () => {
     const { wrapper, start } = setup()
     await start('translate', 'en')
     expect(wrapper.text()).toContain('正在翻译原文')
-    await wrapper.get('select').setValue('ja')
+    await chooseOption(wrapper.get('[role="combobox"]'), '日本語')
     expect(mocks.post.mock.calls[0][2].signal.aborted).toBe(true)
     second.resolve({ code: 0, data: { content: '新しい翻訳' } })
     await flushPromises()

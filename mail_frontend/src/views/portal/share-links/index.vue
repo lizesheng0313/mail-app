@@ -4,11 +4,11 @@
       <div class="w-full min-w-0 sm:w-[28rem] sm:max-w-full">
         <BaseInput v-model="searchInput" type="search" size="sm" class="w-full" :placeholder="t('shareMailbox.batchSearchPlaceholder')" :aria-label="t('shareMailbox.batchSearchPlaceholder')" @enter="handleSearch" />
       </div>
-      <button type="button" class="rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50" :disabled="loadingShares" @click="handleSearch">{{ t('shareMailbox.search') }}</button>
-      <button v-if="activeSearch" type="button" class="rounded-md px-3 py-2 text-sm text-gray-600 hover:bg-gray-100" @click="clearSearch">{{ t('shareMailbox.clearSearch') }}</button>
+      <button type="button" class="rounded-md bg-primary-600 px-4 h-10 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50" :disabled="loadingShares" @click="handleSearch">{{ t('shareMailbox.search') }}</button>
+      <button v-if="activeSearch" type="button" class="rounded-md px-3 h-10 text-sm text-gray-600 hover:bg-gray-100" @click="clearSearch">{{ t('shareMailbox.clearSearch') }}</button>
       <div v-if="selectedBatchKeys.length" class="ml-auto flex flex-wrap items-center gap-3">
         <span class="whitespace-nowrap text-sm text-gray-600">{{ t('shareMailbox.selectedBatchCount', { count: selectedBatchKeys.length }) }}</span>
-        <button type="button" class="rounded-md bg-primary-600 px-3 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50" :disabled="deletingShares || loadingShares" @click="confirmBatchDeletion(selectedBatches)">{{ t('shareMailbox.batchDelete') }}</button>
+        <button type="button" class="rounded-md bg-primary-600 px-3 h-10 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50" :disabled="deletingShares || loadingShares" @click="confirmBatchDeletion(selectedBatches)">{{ t('shareMailbox.batchDelete') }}</button>
       </div>
     </div>
     <AdminDataTable class="min-h-0 flex-1" :loading="loadingShares" :pagination="{ page: sharePage, pages: Math.max(1, Math.ceil(totalBatches / pageSize)), total: totalBatches, limit: pageSize }" :show-page-size-selector="false" :column-count="8" table-class="w-full min-w-[1120px] sm:min-w-[1120px] table-fixed" :fill-empty-height="!managedBatches.length" @page-change="loadShares">

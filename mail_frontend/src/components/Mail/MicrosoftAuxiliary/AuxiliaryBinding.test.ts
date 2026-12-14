@@ -1,7 +1,9 @@
+import { chooseOption } from '@/components/CustomSelect/testUtils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Binding from './AuxiliaryBinding.vue'
+import zhCN from '@/i18n/messages/zh-CN'
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), remove: vi.fn() }))
 vi.mock('@/services/api', () => ({ default: { get: mocks.get, post: mocks.post, delete: mocks.remove } }))
 const stub = { props: ['modelValue'], emits: ['confirm'], template: '<div v-if="modelValue" role="dialog"><slot/><button @click="$emit(\'confirm\')">确认绑定</button></div>' }
@@ -12,9 +14,10 @@ beforeEach(() => {
 })
 describe('recovery email choice', () => {
   it.each(['system', 'hosted', 'external'])('confirms before starting with the selected %s mailbox', async kind => {
-    const wrapper = mount(Binding, { props: { mailboxId: 7, mailboxEmail: 'main@outlook.com' }, global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN' })], stubs: { BaseModal: stub } } })
+    const wrapper = mount(Binding, { props: { mailboxId: 7, mailboxEmail: 'main@outlook.com' }, global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN } })], stubs: { BaseModal: stub } } })
     await flushPromises()
-    await wrapper.find('select').setValue(kind)
+    const labels = new Map([['system', '临时邮箱'], ['hosted', '域名邮箱'], ['external', '第三方邮箱']])
+    await chooseOption(wrapper.get('[role="combobox"][aria-label="邮箱类型"]'), labels.get(kind)!)
     await flushPromises()
     expect(mocks.get).toHaveBeenCalledWith('/unified-emails/microsoft-auxiliary/candidates', expect.objectContaining({ params: { type: kind, search: '' } }))
     await wrapper.findAll('button').find(b => b.text() === '绑定辅助邮箱')!.trigger('click')

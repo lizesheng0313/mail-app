@@ -7,6 +7,7 @@
     <div class="flex items-center mb-3">
       <label class="text-sm font-medium text-black mr-2">逻辑关系:</label>
       <CustomSelect
+        size="sm"
         :model-value="localRules.logic"
         :options="logicOptions"
         @update:modelValue="(value) => { localRules.logic = value; updateParent() }"
@@ -58,6 +59,7 @@
             <div>
               <label class="block text-xs text-black mb-1">字段</label>
               <CustomSelect
+                size="sm"
                 :model-value="condition.field"
                 :options="fieldOptions"
                 placeholder="选择字段"
@@ -70,6 +72,7 @@
             <div>
               <label class="block text-xs text-black mb-1">操作</label>
               <CustomSelect
+                size="sm"
                 :model-value="condition.operator"
                 :options="operatorOptions"
                 placeholder="选择操作"

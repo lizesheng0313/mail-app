@@ -12,7 +12,7 @@
         <div class="w-36">
           <CustomSelect v-model="filters.status" :options="statusOptions" placeholder="全部状态" size="sm" />
         </div>
-        <button type="button" class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700" @click="loadRows(1)">
+        <button type="button" class="px-4 h-10 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700" @click="loadRows(1)">
           查询
         </button>
       </div>

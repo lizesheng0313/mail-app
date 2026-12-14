@@ -1,3 +1,4 @@
+import { chooseOption } from '@/components/CustomSelect/testUtils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import WorkflowTest from './WorkflowTest.vue'
@@ -18,6 +19,18 @@ beforeEach(() => {
   mocks.preview.mockResolvedValue({ code: 0, data: { status: 'not_triggered', trigger: { mode: 'email', matched: false, items: [] }, nodes: [], traversed_edges: [] } })
 })
 describe('workflow mail testing', () => {
+  it('previews a chosen runtime input without fetching real mail or submitting an answer', async () => {
+    const current = { ...draft(), steps: [{ step_id: 'input', name: 'choice', plugin_id: 'mail:request_mailboxes',
+      parameters: { allow_generate: true } }] }
+    const wrapper = mount(WorkflowTest, { props: { draft: current } })
+    await chooseOption(wrapper.get('[role="combobox"]'), 'workflowCanvas.templates.generate')
+    await button(wrapper, 'workflowTest.start').trigger('click')
+    await flushPromises()
+    expect(mocks.preview).toHaveBeenCalledWith(current, {}, false, { input: 'generate' })
+    expect(mocks.getUserEmails).not.toHaveBeenCalled()
+    expect(mocks.sampleEmail).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
   it('chooses and edits a copied mail before explicitly testing the current draft', async () => {
     const current = draft(), wrapper = mount(WorkflowTest, { props: { draft: current } })
     expect(mocks.getUserEmails).not.toHaveBeenCalled()
@@ -34,11 +47,36 @@ describe('workflow mail testing', () => {
     expect(wrapper.emitted('result')?.[0][0]).toMatchObject({ status: 'not_triggered' })
     wrapper.unmount()
   })
+  it('resets pagination on filter changes and clears only a changed sample mailbox', async () => {
+    const wrapper = mount(WorkflowTest, { props: { draft: draft() } })
+    await button(wrapper, 'workflowTest.existing').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('select').exists()).toBe(false)
+    await wrapper.get('[aria-label="workflowTest.next"]').trigger('click')
+    await flushPromises()
+    expect(mocks.getUserEmails).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+    const mailType = () => wrapper.get('[role="combobox"][aria-label="workflowTest.mailType"]')
+    await chooseOption(mailType(), 'workflowTest.external')
+    await flushPromises()
+    expect(mocks.getUserEmails).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'external', page: 1 }))
+    await button(wrapper, '已有邮件 →').trigger('click')
+    await flushPromises()
+    expect(mailType().text()).toBe('workflowTest.external')
+    await chooseOption(mailType(), 'workflowTest.external')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.preview).toHaveBeenLastCalledWith(draft(), expect.objectContaining({ mailbox_id: 7 }), true)
+    await chooseOption(mailType(), 'workflowTest.hosted')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.preview).toHaveBeenLastCalledWith(draft(), expect.objectContaining({ mailbox_type: 'hosted', mailbox_id: null }), true)
+    wrapper.unmount()
+  })
   it('generates, regenerates the requested scenario and does not auto-run', async () => {
     const wrapper = mount(WorkflowTest, { props: { draft: draft() } })
     await button(wrapper, 'workflowTest.generate').trigger('click'); await flushPromises()
     expect(mocks.sampleEmail).toHaveBeenCalledWith(draft(), 'match', 'zh-CN')
-    await wrapper.get('select[aria-label="workflowTest.scenario"]').setValue('miss')
+    await chooseOption(wrapper.get('[aria-label="workflowTest.scenario"]'), 'workflowTest.miss')
     await button(wrapper, 'workflowTest.regenerate').trigger('click'); await flushPromises()
     expect(mocks.sampleEmail).toHaveBeenLastCalledWith(draft(), 'miss', 'zh-CN')
     expect(wrapper.get('[data-testid="test-subject"]').element).toHaveProperty('value', 'AI 样例')
@@ -52,8 +90,8 @@ describe('workflow mail testing', () => {
     await button(wrapper, 'workflowTest.generate').trigger('click')
     await button(wrapper, 'workflowTest.existing').trigger('click'); await flushPromises()
     finish({ code: 0, data: { subject: '过期样例' } }); await flushPromises()
-    expect(wrapper.find('form').exists()).toBe(false)
-    await wrapper.get('select[aria-label="workflowTest.folder"]').setValue('spam'); await flushPromises()
+    expect(wrapper.find('[data-testid="test-subject"]').exists()).toBe(false)
+    await chooseOption(wrapper.get('[aria-label="workflowTest.folder"]'), 'mailSpam.title'); await flushPromises()
     expect(mocks.getSpam).toHaveBeenCalledWith(expect.objectContaining({ type: 'system', page: 1 }))
     wrapper.unmount()
   })

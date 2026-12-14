@@ -7,8 +7,8 @@
   "build": {
     "frontendDist": "../../mail_frontend/dist",
     "devUrl": "http://localhost:9996",
-    "beforeDevCommand": "cd ../mail_frontend && pnpm dev",
-    "beforeBuildCommand": "cd ../mail_frontend && pnpm build"
+    "beforeDevCommand": "python3 scripts/prepare_browser.py && cd ../mail_frontend && pnpm dev",
+    "beforeBuildCommand": "python3 scripts/prepare_browser.py && cd ../mail_frontend && pnpm build"
   },
   "app": {
     "windows": [
@@ -30,6 +30,7 @@
   },
   "bundle": {
     "active": true,
+    "resources": { "browser/": "browser/" },
     "targets": "all",
     "createUpdaterArtifacts": "v1Compatible",
     "windows": {

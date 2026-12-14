@@ -82,6 +82,7 @@
 
 <script setup lang="ts">
 import { computed, ref, useAttrs, useSlots } from 'vue'
+import { controlSizes, defaultControlSize, type ControlSize } from '../controlSizes'
 
 interface Props {
   modelValue?: string | number
@@ -101,12 +102,12 @@ interface Props {
   autoShowPicker?: boolean
   helpText?: string
   errorMessage?: string
-  size?: 'sm' | 'md' | 'lg'
+  size?: ControlSize
 }
 
 const props = withDefaults(defineProps<Props>(), {
   type: 'text',
-  size: 'md',
+  size: defaultControlSize,
   showClear: false,
   autoShowPicker: false
 })
@@ -137,20 +138,15 @@ const inputId = computed(() => {
 // 计算输入框样式类
 const inputClasses = computed(() => {
   const baseClasses = [
-    'block w-full border border-gray-300 rounded-lg',
+    'block w-full box-border border border-gray-300 py-0',
     'bg-white text-black placeholder-gray-500',
     'focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500 focus:ring-opacity-20',
-    'transition-all duration-200',
+    'transition duration-200',
     'disabled:bg-gray-50 disabled:text-black disabled:cursor-not-allowed',
     'readonly:bg-gray-50 readonly:cursor-default'
   ]
 
-  // 尺寸相关的padding
-  const sizeClasses = {
-    sm: 'px-3 py-2 text-sm',
-    md: 'px-4 py-3 text-sm',
-    lg: 'px-4 py-4 text-base'
-  }
+  const size = controlSizes[props.size]
 
   // 左右图标的padding调整
   const paddingClasses = []
@@ -167,12 +163,13 @@ const inputClasses = computed(() => {
     : []
 
   const dateLikeClasses = ['date', 'time', 'datetime-local'].includes(props.type)
-    ? ['date-like-input min-h-[48px] cursor-pointer pr-12']
+    ? ['date-like-input cursor-pointer pr-12']
     : []
 
   return [
     ...baseClasses,
-    sizeClasses[props.size],
+    size.base,
+    size.input,
     ...paddingClasses,
     ...dateLikeClasses,
     ...errorClasses

@@ -1,6 +1,6 @@
 <template>
   <VueFlow
-    :id="canvasId" class="workflow-graph"
+    :id="canvasId" class="workflow-graph" :class="{ 'vertical-graph': vertical }"
     :nodes-connectable="!disabled" :nodes-draggable="!disabled" :edges-updatable="false"
     :connect-on-click="false" :is-valid-connection="validConnection"
     :delete-key-code="null" :min-zoom="0.1" :max-zoom="2.5" :default-viewport="{ zoom: 1.25 }"
@@ -14,10 +14,13 @@
     <Background :gap="24" pattern-color="#cbd5e1" />
     <template #node-action="{ data, selected: active }">
       <div class="workflow-action" :data-run-status="data.status || undefined"
-           :class="[data.runClass, { 'is-selected': active || selectedId === data.id, 'has-branches': data.outputs.length > 1 }]"
+           :class="[data.runClass, { 'is-selected': selectedId === data.id || active, 'has-branches': !vertical && data.outputs.length > 1 }]"
            :style="{ '--node-color': data.runColor || palette[data.color] || palette.blue }">
         <div class="flex items-center gap-3">
-          <span class="workflow-icon">{{ icons[data.icon] || '◇' }}</span>
+          <span class="workflow-icon">
+            <NotificationIcon v-if="data.notification" :kind="data.notification" class="h-5 w-5" />
+            <template v-else>{{ icons[data.icon] || '◇' }}</template>
+          </span>
           <div class="min-w-0 flex-1">
             <div class="truncate text-sm font-semibold text-gray-900">{{ data.title }}</div>
             <div class="mt-1 truncate text-xs text-gray-500">{{ data.capability }}</div>
@@ -39,13 +42,14 @@
             <span>{{ t('workflowCanvas.logMessage') }}</span>
           </button>
         </div>
-        <Handle id="input" type="target" :position="Position.Left" :connectable="!disabled" :title="t('workflowCanvas.inputPort')" />
+        <Handle id="input" type="target" :position="vertical ? Position.Top : Position.Left" :connectable="!disabled" :title="t('workflowCanvas.inputPort')" />
         <template v-for="(branch, index) in data.outputs" :key="branch">
-          <Handle :id="branch" type="source" :position="Position.Right" :connectable="!disabled"
-                  :style="{ top: `${(index + 1) * 100 / (data.outputs.length + 1)}%` }"
+          <Handle :id="branch" type="source" :position="vertical ? Position.Bottom : Position.Right" :connectable="!disabled"
+                  :style="vertical ? { left: ((index + 0.5) * 100 / data.outputs.length) + '%' } : { top: `${(index + 1) * 100 / (data.outputs.length + 1)}%` }"
                   :title="branchTitle(branch)" />
           <span v-if="data.outputs.length > 1" class="workflow-port-label"
-                :style="{ top: `${(index + 1) * 100 / (data.outputs.length + 1)}%` }">{{ branchTitle(branch) }}</span>
+                :style="vertical ? { left: ((index + 0.5) * 100 / data.outputs.length) + '%' }
+                  : { top: `${(index + 1) * 100 / (data.outputs.length + 1)}%` }">{{ branchTitle(branch) }}</span>
         </template>
       </div>
     </template>
@@ -66,16 +70,16 @@
           <span v-if="data.status">{{ t(`workflowCanvas.status_${data.status}`) }}</span>
           <CommandLineIcon class="h-3.5 w-3.5" />
         </button>
-        <Handle v-if="data.kind === 'end'" id="input" type="target" :position="Position.Left" :connectable="!disabled" :title="t('workflowCanvas.inputPort')" />
-        <Handle v-else id="always" type="source" :position="Position.Right" :connectable="!disabled" :title="t('workflowCanvas.branch_always')" />
+        <Handle v-if="data.kind === 'end'" id="input" type="target" :position="vertical ? Position.Top : Position.Left" :connectable="!disabled" :title="t('workflowCanvas.inputPort')" />
+        <Handle v-else id="always" type="source" :position="vertical ? Position.Bottom : Position.Right" :connectable="!disabled" :title="t('workflowCanvas.branch_always')" />
       </div>
     </template>
     <template #node-frame="{ data }">
       <div class="workflow-frame" :class="{ 'is-selected': selectedId === data.groupId }"
            :style="{ borderColor: palette[data.color] || palette.slate }">
         <div class="text-xs font-medium text-gray-500">{{ data.title }}</div>
-        <Handle v-if="data.collapsed" type="target" :position="Position.Left" :connectable="false" />
-        <Handle v-if="data.collapsed" type="source" :position="Position.Right" :connectable="false" />
+        <Handle v-if="data.collapsed" type="target" :position="vertical ? Position.Top : Position.Left" :connectable="false" />
+        <Handle v-if="data.collapsed" type="source" :position="vertical ? Position.Bottom : Position.Right" :connectable="false" />
       </div>
     </template>
   </VueFlow>
@@ -91,6 +95,10 @@ import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import { graphOf, palette, type Draft } from './model'
 import { findActionTool } from './configuration'
+import { isPlatform, platformSection } from './platformNodes'
+import { extractionLabel, isMailExtractor } from './mailExtraction'
+import { isRobot } from './notificationNodes'
+import NotificationIcon from './NotificationIcon.vue'
 import { triggersOf } from './triggers'
 import { elapsed, formatDuration, type NodeRun } from './execution'
 
@@ -107,7 +115,7 @@ const { t } = useI18n()
 const branchTitle = (branch: string) => branch.startsWith('case:') ? branch.slice(5) : t(`workflowCanvas.branch_${branch}`)
 const canvasId = `workflow-${globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)}`
 const { fitView, screenToFlowCoordinate, zoomTo, getViewport, setViewport, setCenter, dimensions, setNodes, setEdges } = useVueFlow(canvasId)
-const icons: Record<string, string> = { action: '◇', mail: '✉', link: '↗', code: '#', clock: '◷', file: '▤', star: '☆' }
+const icons: Record<string, string> = { action: '◇', mail: '✉', link: '↗', code: '#', clock: '◷', file: '▤', star: '☆', condition: '⑂', create: '+' }
 const runColors: Record<string, string> = {
   'run-success': '#16a34a', 'run-failed': '#dc2626', 'run-running': '#2563eb', 'run-inactive': '#94a3b8'
 }
@@ -116,6 +124,7 @@ const collapsedNodes = computed(() => {
   const collapsed = new Set((graph.groups || []).filter(group => group.collapsed).map(group => group.id))
   return new Map(graph.nodes.filter(node => node.group && collapsed.has(node.group)).map(node => [node.id, `group:${node.group}`]))
 })
+const vertical = computed(() => graphOf(props.draft).direction === 'vertical')
 const nodes = computed<Node[]>(() => {
   const graph = graphOf(props.draft)
   const frames: Node[] = (graph.groups || []).flatMap(group => {
@@ -134,6 +143,16 @@ const nodes = computed<Node[]>(() => {
   return [...frames, ...graph.nodes.filter(node => !collapsedNodes.value.has(node.id)).map(node => {
     const step = props.draft.steps.find(item => item.step_id === node.step_id)
     const tool = findActionTool(step, props.tools)
+    const notification = step?.plugin_id === 'mail:group_notify' && isRobot(step.parameters?.provider)
+      ? step.parameters.provider : step?.plugin_id === 'builtin:http_request' && node.icon === 'webhook' ? 'webhook' : undefined
+    let capability = tool?.title || step?.name || step?.action || ''
+    if (tool && isPlatform(tool) && capability === node.title) {
+      capability = t('workflowCanvas.apiGroups.' + platformSection(tool))
+    } else if (tool && isMailExtractor(tool)) {
+      capability = extractionLabel(tool, t)
+    } else if (step?.plugin_id === 'mail:select_mailboxes') {
+      capability = t('mailToolbar.selectedMailboxes', { count: step.parameters?.mailboxes?.length || 0 })
+    }
     const outputs = step?.plugin_id === 'builtin:condition' ? ['true', 'false'] : ['always']
     if (step?.plugin_id === 'builtin:switch') {
       if (Array.isArray(step.parameters?.cases)) step.parameters.cases.forEach((value: string) => outputs.push(`case:${value}`))
@@ -151,7 +170,7 @@ const nodes = computed<Node[]>(() => {
     })
     return {
       id: node.id, type: node.kind === 'action' ? 'action' : 'terminal', position: { ...node.position },
-      data: { ...node, outputs, capability: tool?.title || step?.name || step?.action || '',
+      data: { ...node, outputs, capability, notification,
               triggers: node.kind === 'start' ? triggersOf(props.draft).slice(0, 3) : [],
               triggerCount: node.kind === 'start' ? triggersOf(props.draft).length : 0,
               status, duration: elapsed(result, props.now), error: result?.error || '',
@@ -160,17 +179,20 @@ const nodes = computed<Node[]>(() => {
     }
   })]
 })
-const edges = computed(() => graphOf(props.draft).edges.map(edge => ({
-  id: edge.id, source: collapsedNodes.value.get(edge.source) || edge.source,
-  target: collapsedNodes.value.get(edge.target) || edge.target, type: 'smoothstep',
-  sourceHandle: collapsedNodes.value.has(edge.source) ? undefined : edge.branch || 'always',
-  targetHandle: collapsedNodes.value.has(edge.target) ? undefined : 'input',
-  label: edge.title || (edge.branch && edge.branch !== 'always' ? branchTitle(edge.branch) : ''),
-  markerEnd: MarkerType.ArrowClosed,
-  style: { stroke: props.activeEdges.includes(edge.id) ? '#16a34a' : palette[edge.color || 'slate'] || palette.slate, strokeWidth: props.activeEdges.includes(edge.id) ? 3 : 1.6,
-           strokeDasharray: edge.line === 'dashed' ? '6 4' : undefined },
-  labelStyle: { fontSize: 12 }, updatable: false
-})).filter(edge => edge.source !== edge.target))
+const edges = computed(() => {
+  const graph = graphOf(props.draft)
+  return graph.edges.map(edge => ({
+    id: edge.id, source: collapsedNodes.value.get(edge.source) || edge.source,
+    target: collapsedNodes.value.get(edge.target) || edge.target, type: 'smoothstep',
+    sourceHandle: collapsedNodes.value.has(edge.source) ? undefined : edge.branch || 'always',
+    targetHandle: collapsedNodes.value.has(edge.target) ? undefined : 'input',
+    label: edge.title || (edge.branch && edge.branch !== 'always' ? branchTitle(edge.branch) : ''),
+    markerEnd: MarkerType.ArrowClosed,
+    style: () => ({ stroke: props.activeEdges.includes(edge.id) ? '#16a34a' : palette[edge.color || 'slate'] || palette.slate,
+      strokeWidth: props.activeEdges.includes(edge.id) ? 3 : 1.6, strokeDasharray: edge.line === 'dashed' ? '6 4' : undefined }),
+    labelStyle: { fontSize: 12 }, updatable: false
+  })).filter(edge => edge.source !== edge.target)
+})
 const moveNode = ({ node }: { node: Node }) => {
   if (!props.disabled) emit('move', node.id, { x: node.position.x, y: node.position.y })
 }
@@ -215,14 +237,22 @@ const readable = (duration = 180) => {
   }, { duration })
   return setCenter(target.position.x + (target.kind === 'action' ? 122 : 68), target.position.y + 42, { zoom: 1.25, duration })
 }
+const fitGraph = () => fitView({ padding: 0.09, maxZoom: 1.2, duration: 0 })
+watch(() => [dimensions.value.width, dimensions.value.height], ([width, height]) => {
+  if (initialized && vertical.value && width && height) void fitGraph()
+}, { flush: 'post' })
 const initializeView = () => {
   if (initialized) return
   initialized = true
+  if (vertical.value) {
+    void fitGraph()
+    return
+  }
   readable(0)
 }
 const changeZoom = (step: number) => zoomTo(Math.max(0.1, Math.min(2.5, Math.round((getViewport().zoom + step) * 100) / 100)), { duration: 180 })
 defineExpose({
-  fit: () => fitView({ padding: 0.18, duration: 200, minZoom: 0.1, maxZoom: 1.25 }),
+  fit: () => vertical.value ? fitGraph() : fitView({ padding: 0.18, duration: 200, minZoom: 0.1, maxZoom: 1.25 }),
   readable,
   zoomIn: () => changeZoom(0.25),
   zoomOut: () => changeZoom(-0.25),
@@ -232,6 +262,9 @@ defineExpose({
 
 <style scoped>
 .workflow-graph { background: #f8fafc; }
+.workflow-graph.vertical-graph { height: calc(100% - 96px); }
+.vertical-graph .workflow-port-label { right: auto; bottom: 4px; transform: translateX(-50%); }
+.vertical-graph .workflow-action:has(.workflow-port-label) { padding-bottom: 24px; }
 .workflow-action { position: relative; width: 244px; min-height: 84px; padding: 16px; border: 1px solid #e2e8f0; border-left: 3px solid var(--node-color); border-radius: 12px; background: white; box-shadow: 0 2px 8px #0f172a08; }
 .workflow-node-result { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 11px; line-height: 18px; white-space: nowrap; }
 .workflow-node-log-button { display: inline-flex; align-items: center; gap: 4px; padding: 1px 3px; border-radius: 4px; color: #64748b; }

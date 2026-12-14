@@ -1,5 +1,6 @@
 import api, { extractFetchErrorMessage, getApiBaseURL, handleSessionUnauthorized } from '@/services/api'
 import { getClientPlatform } from '@/services/clientPlatform'
+import { browserDeviceId } from '@/services/workflowDevice'
 import { getBrowserInstanceId } from '@/services/sessionIdentity'
 import { getCurrentLocale } from '@/i18n'
 import type { Draft } from './model'
@@ -7,7 +8,10 @@ import type { Draft } from './model'
 export const authoringApi = {
   catalog: () => api.get('/ai/workflows/catalog'),
   apply: (draft: Draft, operations: any[], attachToFlow = true) => api.post('/ai/workflows/apply', { draft, operations, attach_to_flow: attachToFlow }),
-  preview: (draft: Draft, sample: Record<string, any>, testTrigger = false) => api.post('/ai/workflows/preview', { draft, sample, test_trigger: testTrigger }),
+  preview: (draft: Draft, sample: Record<string, any>, testTrigger = false, choices?: Record<string, string>) =>
+    api.post('/ai/workflows/preview', { draft, sample, test_trigger: testTrigger, ...(choices ? { choices } : {}) }),
+  answer: (id: number, requestId: string, value: Record<string, unknown>) =>
+    api.post(`/ai/workflows/runs/${id}/answer`, { request_id: requestId, value }),
   sampleEmail: (draft: Draft, scenario: string, locale: string) => api.post('/ai/workflows/sample-email', { draft, scenario, locale }, { timeout: 60000 }),
   validate: (draft: Draft) => api.post('/ai/workflows/validate', { draft }),
   versions: (id: string) => api.get(`/ai/workflows/${encodeURIComponent(id)}/versions`),
@@ -26,7 +30,8 @@ export async function streamChat(
       'X-Client-Type': getClientPlatform(), 'X-Visitor-Id': getBrowserInstanceId(),
       'Accept-Language': getCurrentLocale()
     },
-    body: JSON.stringify({ draft, message, history })
+    body: JSON.stringify({ draft, message, history,
+      ...(getClientPlatform() === 'desktop' ? { browser_device: browserDeviceId() } : {}) })
   })
   if (!response.ok) {
     const error = await extractFetchErrorMessage(response, 'AI 请求失败')

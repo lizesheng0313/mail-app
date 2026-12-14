@@ -11,6 +11,7 @@ const RETRY_DELAY_MS = 5 * 60 * 1000
 
 type OAuthMailboxAccount = {
   id: number
+  protocol?: string
   email?: string
   password?: string
   auth_type?: string
@@ -62,7 +63,7 @@ export function useDesktopOAuthKeepAlive() {
   const loadOAuthAccounts = async (): Promise<OAuthMailboxAccount[]> => {
     const list = await getDesktopMailboxAccounts()
     return list.filter(
-      (account: OAuthMailboxAccount) => String(account?.auth_type || '').toLowerCase() === 'oauth2'
+      (account: OAuthMailboxAccount) => account.protocol !== 'graph' && String(account?.auth_type || '').toLowerCase() === 'oauth2'
     )
   }
 

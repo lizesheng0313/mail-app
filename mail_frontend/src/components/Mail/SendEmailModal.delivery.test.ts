@@ -27,7 +27,7 @@ it.each(['exception','explicit rejection'])('saves every recipient as failed for
   try{
     await flushPromises()
     await wrapper.get('textarea').setValue('Body')
-    await wrapper.get('button').trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === 'send')!.trigger('click')
     await vi.waitFor(()=>expect(mocks.save).toHaveBeenCalled())
     const records=mocks.save.mock.calls[0][0].records
     expect(records.map((r:any)=>r.to_email)).toEqual(['first@example.test','second@example.test'])

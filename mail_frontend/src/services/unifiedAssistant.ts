@@ -5,6 +5,10 @@ export type AssistantActivity = {
 }
 export type AuthoringMessage = { role: string; text: string; tools?: AssistantActivity[]; created_at_ms?: number }
 export type WorkflowAssistantContext = {
+  paletteRight?: Ref<boolean>
+  propertiesSide?: Ref<'left' | 'right' | ''>
+  blankCanvas?: Ref<boolean>
+  loadingTools?: Ref<boolean>
   name: Ref<string>; messages: Ref<AuthoringMessage[]>; busy: Ref<boolean>; ready: Ref<boolean>
   errors: Ref<string[]>; submit: (message: string) => Promise<void>; stop: () => void
 }

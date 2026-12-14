@@ -28,7 +28,7 @@
             />
             <button
               @click="loadUsers"
-              class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
+              class="px-4 h-10 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
             >
               查询
             </button>
@@ -38,13 +38,13 @@
             <button
               @click="openBatchDisableConfirm"
               :disabled="updatingBatchStatus || selectedUserIds.length === 0"
-              class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              class="px-4 h-10 bg-red-600 hover:bg-red-700 text-white rounded-md text-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               批量禁用
             </button>
             <button
               @click="clearSelection"
-              class="px-4 py-2 border border-gray-300 text-gray-700 rounded-md text-sm hover:bg-gray-50"
+              class="px-4 h-10 border border-gray-300 text-gray-700 rounded-md text-sm hover:bg-gray-50"
             >
               取消选择
             </button>

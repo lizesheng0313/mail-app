@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  dnsGrants: vi.fn(), saveDnsGrant: vi.fn(), revokeDnsGrant: vi.fn(), createDomain: vi.fn(),
   listDomains: vi.fn(),
   getDomainDetail: vi.fn(),
   refreshDns: vi.fn(),
@@ -99,6 +100,7 @@ const mountPage = () =>
           template: '<button :aria-label="tooltip" @click="$emit(\'click\')">{{ tooltip }}</button>'
         },
         BaseModal: {
+          name: 'BaseModal',
           props: ['modelValue'],
           template:
             '<div v-if="modelValue" role="dialog"><button aria-label="close" @click="$emit(\'close\')">close</button><slot/></div>'
@@ -106,7 +108,7 @@ const mountPage = () =>
         Dialog: { props: ['open'], template: '<div v-if="open" role="dialog"><slot/></div>' },
         DialogPanel: { template: '<div><slot/></div>' },
         DialogTitle: { template: '<h2><slot/></h2>' },
-        BaseInput: true,
+        BaseInput: { props: ['modelValue', 'size'], template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />' },
         ConfirmDialog: true,
         CatchAllSettingCard: true
       }
@@ -148,6 +150,7 @@ const verifiedDetail = {
 describe('DNS verification advice', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    mocks.dnsGrants.mockResolvedValue({ code: 0, data: { items: [] } })
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) }
@@ -161,6 +164,40 @@ describe('DNS verification advice', () => {
     mocks.diagnoseDns.mockResolvedValue({ code: 0, data: diagnostic })
     mocks.getSharedEarningsSummary.mockResolvedValue({ code: 0, data: {} })
     mocks.getPreference.mockResolvedValue({ code: 0, data: { enabled: true } })
+  })
+
+  it('saves a DNS grant separately, defaults new domains to automatic DNS and verifies the result', async () => {
+    mocks.saveDnsGrant.mockResolvedValue({ code: 0 })
+    mocks.revokeDnsGrant.mockResolvedValue({ code: 0 })
+    mocks.createDomain.mockResolvedValue({ code: 0, data: { ...detail, auto_dns: {
+      status: 'added', provider: 'cloudflare', records: { TXT: 'added', MX: 'exists' }
+    } } })
+    mocks.refreshDns.mockResolvedValue({ code: 0, data: verifiedDetail })
+    const w = mountPage()
+    await flushPromises()
+    const button = (label: string) => w.findAll('button').find(b => b.text() === label)!
+    await button('domainsPage.addDomain').trigger('click')
+    expect(w.get('[data-auto-create]').attributes('disabled')).toBeDefined()
+    await button('autoDns.grants').trigger('click')
+    await w.get('[data-edit=cloudflare]').trigger('click')
+    await w.get('input[type=password]').setValue('test-api-token')
+    await w.get('[data-grant-submit]').trigger('click')
+    await flushPromises()
+    expect(mocks.saveDnsGrant).toHaveBeenCalledWith('cloudflare', { secret: 'test-api-token' })
+    expect((w.get('[data-auto-create]').element as HTMLInputElement).checked).toBe(true)
+    expect(w.find('input[type=password]').exists()).toBe(false)
+    await w.get('[data-revoke=cloudflare]').trigger('click')
+    expect(mocks.revokeDnsGrant).not.toHaveBeenCalled()
+    await w.get('button[aria-label=close]').trigger('click')
+    await w.get('[role=dialog] input').setValue(domain.domain_name)
+    const modal = w.findAllComponents({ name: 'BaseModal' }).find(m => m.props('modelValue'))
+    modal!.vm.$emit('confirm')
+    await flushPromises()
+    expect(mocks.createDomain).toHaveBeenCalledWith(expect.objectContaining({ auto_dns_enabled: true }))
+    expect(JSON.stringify(mocks.createDomain.mock.calls)).not.toContain('test-api-token')
+    expect(mocks.refreshDns).toHaveBeenCalledWith(domain.id)
+    expect(w.text()).toContain('MX · autoDns.exists')
+    w.unmount()
   })
 
   it('shows statuses and an empty AI column without starting analysis when details open', async () => {

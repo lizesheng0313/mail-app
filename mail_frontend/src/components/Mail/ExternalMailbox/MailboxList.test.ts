@@ -28,6 +28,26 @@ const open = () => mount(ExternalMailboxList, {
 afterEach(() => { platform.android = false; vi.restoreAllMocks(); mocks.getAccounts.mockReset(); mocks.unsubscribe.mockReset() })
 
 describe('external mailbox configuration delivery', () => {
+  it('opens the preset for the chosen Microsoft row, not for unrelated accounts', async () => {
+    mocks.getAccounts.mockResolvedValue({ code: 0, data: { accounts: [
+      { id: 7, email: 'personal@example.test', protocol: 'imap', status: 'active' },
+      { id: 8, email: 'office@tenant.test', oauth_provider: 'microsoft', protocol: 'graph', status: 'active' }
+    ], pagination: { total: 2 } } })
+    const wrapper = mount(ExternalMailboxList, { global: {
+      stubs: { MailboxTags: true, Pagination: true, ConfirmDialog: true, AuxiliaryTask: { props: ['primary'], template: '<p data-primary>{{ primary.email }}</p>' } }
+    } })
+    try {
+      await (wrapper.vm as any).loadAccounts()
+      await flushPromises()
+      const rows = wrapper.findAll('button[title="externalMailbox.moreActions"]').filter(button => !button.text())
+      await rows[0].trigger('click')
+      expect(wrapper.text()).not.toContain('automationWorkflows.auxiliary')
+      await rows[1].trigger('click')
+      await wrapper.findAll('button').find(b => b.text() === 'automationWorkflows.auxiliary')!.trigger('click')
+      expect(wrapper.get('[data-primary]').text()).toBe('office@tenant.test')
+    } finally { wrapper.unmount() }
+  })
+
   it('lets the Android device collect accounts that do not support server collection', async () => {
     platform.android = true
     mocks.getAccounts.mockResolvedValue({ code: 0, data: { accounts: [

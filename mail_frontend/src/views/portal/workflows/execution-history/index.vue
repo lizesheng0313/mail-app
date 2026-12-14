@@ -28,7 +28,7 @@
           v-else-if="currentWorkflowName"
           class="rounded-[20px] border border-slate-200 bg-white px-5 py-4 text-sm text-slate-600 shadow-[0_12px_30px_rgba(15,23,42,0.05)]"
         >
-          当前工作流：<span class="font-medium text-slate-900">{{ currentWorkflowName }}</span>
+          当前任务：<span class="font-medium text-slate-900">{{ currentWorkflowName }}</span>
         </div>
 
         <!-- 筛选和搜索 -->
@@ -40,6 +40,7 @@
                 搜索
               </div>
               <BaseInput
+                size="sm"
                 v-model="searchQuery"
                 :placeholder="t('executionHistory.searchPlaceholder')"
                 show-clear
@@ -57,6 +58,7 @@
                 状态
               </div>
               <CustomSelect
+                size="sm"
                 v-model="selectedStatus"
                 :options="statusOptions"
                 @change="fetchExecutions"
@@ -68,6 +70,7 @@
                 时间
               </div>
               <CustomSelect
+                size="sm"
                 v-model="timeRange"
                 :options="timeRangeOptions"
                 @change="fetchExecutions"
@@ -78,7 +81,7 @@
               <button
                 @click="fetchExecutions"
                 :disabled="loading"
-                class="inline-flex h-11 items-center rounded-xl bg-primary-600 px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                class="inline-flex h-10 items-center rounded-xl bg-primary-600 px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {{ t('executionHistory.search') }}
               </button>

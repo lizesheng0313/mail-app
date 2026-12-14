@@ -9,7 +9,7 @@
             v-model="filters.keyword"
             placeholder="邮箱"
             size="sm"
-            class="h-10 w-64"
+            class="w-64"
           />
           <button
             type="button"

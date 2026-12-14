@@ -78,7 +78,7 @@
 
             <div>
               <label for="share-batch-title" class="block text-sm font-semibold text-gray-700">{{ t('shareMailbox.batchTitle') }}</label>
-              <input id="share-batch-title" v-model="batchTitle" type="text" maxlength="100" class="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+              <input id="share-batch-title" v-model="batchTitle" type="text" maxlength="100" class="mt-2 w-full rounded-lg border border-gray-300 px-3 h-10 text-sm" />
             </div>
 
             <!-- 有效期选择 -->
@@ -135,7 +135,7 @@
                     type="number"
                     min="1"
                     max="525600"
-                    class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                    class="mt-1 w-full rounded-lg border border-gray-300 px-3 h-10"
                   />
                 </div>
                 <div class="text-sm text-gray-600">
@@ -143,6 +143,7 @@
                     <span>{{ t('shareMailbox.startMode') }}</span>
                   </div>
                   <CustomSelect
+                    size="sm"
                     v-model="expireStartMode"
                     class="mt-1"
                     :options="expireStartModeOptions"
@@ -158,7 +159,7 @@
                   v-model.number="selectedExpireDays"
                   type="number"
                   min="1"
-                  class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  class="mt-1 w-full rounded-lg border border-gray-300 px-3 h-10"
                 />
               </div>
               <div class="mt-3 grid grid-cols-2 gap-3">
@@ -173,7 +174,7 @@
                     type="number"
                     min="1"
                     max="100"
-                    class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                    class="mt-1 w-full rounded-lg border border-gray-300 px-3 h-10"
                   />
                   <p class="mt-1 text-xs text-gray-500">{{ t('shareMailbox.linkCountSummary') }}</p>
                 </div>
@@ -200,7 +201,7 @@
                     :disabled="creating"
                     type="text"
                     maxlength="500"
-                    class="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    class="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 h-10 text-sm"
                   />
                 </div>
               </div>

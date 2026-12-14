@@ -43,7 +43,7 @@
 
           <button
             type="button"
-            class="flex-shrink-0 rounded-md bg-primary-600 px-4 py-2 text-sm text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60"
+            class="flex-shrink-0 rounded-md bg-primary-600 px-4 h-10 text-sm text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60"
             :disabled="loading"
             @click="handleSearch"
           >

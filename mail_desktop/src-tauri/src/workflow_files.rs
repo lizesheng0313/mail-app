@@ -300,6 +300,70 @@ pub async fn save_workflow_file(request: SaveRequest) -> Result<SavedFile, Strin
     }).await.map_err(|_| "电脑文件服务不可用")?
 }
 
+// A website supplies only the file. The authenticated task selects the destination.
+pub(crate) struct BrowserDownload {
+    owner: String,
+    task_id: String,
+    expires_at: u64,
+    directory_id: String,
+    subdirectory: String,
+    conflict: String,
+}
+
+#[derive(Deserialize)]
+struct BrowserFile {
+    filename: String,
+    content_base64: String,
+    sha256: String,
+    size: usize,
+}
+
+impl BrowserDownload {
+    pub(crate) fn authorize(
+        owner: &str, task_id: &str, expires_at: u64, params: &serde_json::Value,
+    ) -> Result<Self, String> {
+        let directory_id = params["directory_id"].as_str().ok_or("请选择保存文件夹")?;
+        let conflict = params["conflict"].as_str().unwrap_or("rename");
+        if !["rename", "skip"].contains(&conflict) || expires_at <= now_ms()
+            || task_id.len() != 32 || !task_id.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err("下载任务无效或已超时".into());
+        }
+        if !workflow_directories(owner.to_owned())?.iter().any(|item| item.id == directory_id) {
+            return Err("保存文件夹未选择或已移除".into());
+        }
+        Ok(Self {
+            owner: owner.into(), task_id: task_id.into(), expires_at,
+            directory_id: directory_id.into(), conflict: conflict.into(),
+            subdirectory: params["subdirectory"].as_str().unwrap_or_default().into(),
+        })
+    }
+
+    fn save_in(self, storage: &Path, file: BrowserFile) -> Result<serde_json::Value, String> {
+        if file.size == 0 || file.size > MAX_BYTES || file.filename.contains(['/', '\\', ':'])
+            || file.filename.chars().any(char::is_control)
+            || file.content_base64.trim_end_matches('=').len() * 3 / 4 != file.size {
+            return Err("下载文件无效或超过 10 MB".into());
+        }
+        let saved = save_at(storage, SaveRequest {
+            owner: self.owner, directory_id: self.directory_id, file_id: format!("file_{}", self.task_id),
+            task_id: self.task_id, filename: file.filename, subdirectory: self.subdirectory,
+            conflict: self.conflict, content_base64: file.content_base64,
+            sha256: file.sha256, expires_at: self.expires_at,
+        })?;
+        Ok(serde_json::json!({
+            "success": true, "status": saved.status, "filename": saved.filename, "size": file.size
+        }))
+    }
+
+    pub(crate) async fn save(self, payload: serde_json::Value) -> Result<serde_json::Value, String> {
+        let file = serde_json::from_value(payload).map_err(|_| "下载文件无效")?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let _guard = FILE_LOCK.lock().map_err(|_| "电脑文件服务不可用")?;
+            self.save_in(&root()?, file)
+        }).await.map_err(|_| "电脑文件服务不可用")?
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,6 +382,74 @@ mod tests {
             subdirectory: "2026/12".into(), conflict: "rename".into(),
             content_base64: base64::engine::general_purpose::STANDARD.encode("发票测试"),
             sha256: digest("发票测试".as_bytes()), expires_at: now_ms() + 60000 }
+    }
+
+    #[test]
+    #[ignore = "requires bundled Playwright and Chrome"]
+    fn chrome_download_to_authorized_directory() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("browser");
+        let node = if cfg!(windows) { "driver/node.exe" } else { "driver/node" };
+        let output = std::process::Command::new(root.join(node))
+            .current_dir(root)
+            .env_remove("NODE_OPTIONS")
+            .env_remove("NODE_PATH")
+            .arg("-e")
+            .arg(r##"
+                const { createSession, run } = require('./worker.cjs')
+                ;(async () => {
+                  const s = await createSession('chrome', true)
+                  try {
+                    await s.page.setContent('<a id="link" download="invoice.txt" href="data:text/plain,Invoice%20300">Save</a>')
+                    const result = await run(s, 'download_file', { selector: '#link' })
+                    process.stdout.write(JSON.stringify(result.download))
+                  } finally { await s.browser.close() }
+                })().catch(e => { console.error(e); process.exitCode = 1 })
+            "##)
+            .output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let file: BrowserFile = serde_json::from_slice(&output.stdout).unwrap();
+        let (base, directory, id) = setup();
+        let task = BrowserDownload {
+            owner: "server|41".into(), task_id: nonce(), expires_at: now_ms() + 60000,
+            directory_id: id, subdirectory: "".into(), conflict: "rename".into(),
+        };
+        let receipt = task.save_in(&base.join("config"), file).unwrap();
+        assert_eq!(receipt["status"], "saved");
+        assert_eq!(fs::read(directory.join("invoice.txt")).unwrap(), b"Invoice 300");
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn browser_download_writes_only_to_owner_and_returns_no_path_or_bytes() {
+        let (base, directory, id) = setup();
+        let storage = base.join("config");
+        let target = |owner: &str| BrowserDownload {
+            owner: owner.into(), task_id: nonce(), expires_at: now_ms() + 60000,
+            directory_id: id.clone(), subdirectory: "2026/12".into(), conflict: "rename".into(),
+        };
+        let file = || BrowserFile {
+            filename: "invoice.txt".into(), size: 11, sha256: digest(b"Invoice 300"),
+            content_base64: base64::engine::general_purpose::STANDARD.encode(b"Invoice 300"),
+        };
+        assert!(target("other").save_in(&storage, file()).is_err());
+        let mut escaped = file();
+        escaped.filename = "../invoice.txt".into();
+        assert!(target("server|41").save_in(&storage, escaped).is_err());
+        let mut oversized = file();
+        oversized.size = MAX_BYTES + 1;
+        assert!(target("server|41").save_in(&storage, oversized).is_err());
+        let receipt = target("server|41").save_in(&storage, file()).unwrap();
+        assert_eq!(receipt, serde_json::json!({
+            "success": true, "filename": "invoice.txt", "size": 11, "status": "saved"
+        }));
+        assert_eq!(fs::read(directory.join("2026/12/invoice.txt")).unwrap(), b"Invoice 300");
+        let renamed = target("server|41").save_in(&storage, file()).unwrap();
+        assert_eq!(renamed["filename"], "invoice (1).txt");
+        let mut skip = target("server|41");
+        skip.conflict = "skip".into();
+        assert_eq!(skip.save_in(&storage, file()).unwrap()["status"], "skipped");
+        assert_eq!(fs::read_dir(directory.join("2026/12")).unwrap().count(), 2);
+        fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

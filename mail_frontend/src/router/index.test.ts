@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const auth = vi.hoisted(() => ({
   isAuthenticated: false,
-  user: null as { id: number } | null,
+  user: null as { id: number; is_admin?: boolean } | null,
   checkAuth: vi.fn()
 }))
 
@@ -15,6 +15,24 @@ beforeEach(async () => {
   auth.user = null
   auth.checkAuth.mockClear()
   await router.replace('/')
+})
+
+describe('monitoring routes', () => {
+  it('redirects old third-party monitoring bookmarks to the admin business dashboard', async () => {
+    auth.isAuthenticated = true
+    auth.user = { id: 1, is_admin: true }
+    await router.push('/admin/monitoring/external-mailboxes')
+    expect(router.currentRoute.value.path).toBe('/admin/monitoring/business')
+    expect(router.currentRoute.value.meta.monitoringSection).toBe('business')
+    expect(router.currentRoute.value.meta.requiresAdmin).toBe(true)
+  })
+
+  it('keeps the old bookmark inaccessible to non-admin accounts', async () => {
+    auth.isAuthenticated = true
+    auth.user = { id: 1 }
+    await router.push('/admin/monitoring/external-mailboxes')
+    expect(router.currentRoute.value.path).toBe('/')
+  })
 })
 
 describe('mailbox entry routes', () => {

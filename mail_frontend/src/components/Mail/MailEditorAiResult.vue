@@ -36,17 +36,8 @@
           />
         </svg>
         <span>{{ ta(action) }}</span>
-        <select
-          v-if="action === 'translate'"
-          v-model="language"
-          :aria-label="ta('language')"
-          class="min-w-0 rounded border border-gray-200 bg-white py-0.5 pl-2 pr-6 text-xs text-gray-700 focus:border-primary-500 focus:outline-none"
-          @change="generate()"
-        >
-          <option v-for="option in localeOptions" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-        </select>
+        <CustomSelect v-if="action === 'translate'" v-model="language" :options="localeOptions" size="xs"
+          class="min-w-0 w-28 text-gray-700" :aria-label="ta('language')" @change="generate()" />
         <button
           type="button"
           :aria-label="t('common.close')"
@@ -115,6 +106,7 @@
 </template>
 
 <script setup lang="ts">
+import CustomSelect from '@/components/CustomSelect/index.vue'
 import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { Editor } from '@tiptap/vue-3'
 import { useI18n } from 'vue-i18n'

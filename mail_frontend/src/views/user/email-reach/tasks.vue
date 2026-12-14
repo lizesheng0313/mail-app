@@ -9,7 +9,7 @@
             v-model="filters.keyword"
             placeholder="任务名"
             size="sm"
-            class="h-10 w-56"
+            class="w-56"
           />
           <button
             type="button"

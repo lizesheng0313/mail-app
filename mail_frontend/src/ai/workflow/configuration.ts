@@ -1,7 +1,37 @@
+import { graphOf, type Draft } from './model'
+
+export type OutputReference = { value: string; label: string; type: string }
+
+// Walk actual predecessors so moving a node or changing an edge updates the available outputs.
+export function upstreamOutputs(draft: Draft, target: string, tools: any[]): OutputReference[] {
+  const graph = graphOf(draft)
+  const pending = [target]
+  const visited = new Set(pending)
+  const options = new Map<string, OutputReference>()
+  while (pending.length) {
+    const id = pending.shift()
+    for (const edge of graph.edges) {
+      if (edge.target !== id || visited.has(edge.source)) continue
+      visited.add(edge.source)
+      pending.push(edge.source)
+      const node = graph.nodes.find(item => item.id === edge.source)
+      const step = draft.steps.find(item => item.step_id === node?.step_id)
+      if (!step?.output_name) continue
+      const outputs = findActionTool(step, tools)?._meta?.outputs || [{ path: '', label: step.output_name, type: 'any' }]
+      for (const output of outputs) {
+        const value = '${' + step.output_name + (output.path ? '.' + output.path : '') + '}'
+        if (!options.has(value)) options.set(value, { value, type: output.type, label: node!.title + ' · ' + output.label })
+      }
+    }
+  }
+  return [...options.values()]
+}
+
 export type ConfigField = {
   key: string; scope: 'parameters' | 'step'; schema: Record<string, any>; required?: boolean
+  container?: string
 }
-export const fieldId = (field: ConfigField) => `${field.scope}:${field.key}`
+export const fieldId = (field: ConfigField) => `${field.scope}:${field.container ? field.container + '.' : ''}${field.key}`
 export const hasExpression = (value: unknown) => typeof value === 'string' && (value.includes('${') || value.includes('{{'))
 const isExpressionValue = (value: string) => /^\s*(\$\{[^}]+\}|\{\{[\s\S]+?\}\})\s*$/.test(value)
 const fieldType = (schema: Record<string, any>) => {
@@ -18,6 +48,19 @@ export function findActionTool(step: Record<string, any> | undefined, tools: any
   const action = plugin === 'web_crawler' ? aliases[step.action] || step.action : step.action
   return tools.find(tool => tool.plugin_id === plugin && tool.action === action)
 }
+function platformField(key: string, schema: Record<string, any>) {
+  const alternatives = schema.anyOf?.filter((item: any) => item.type !== 'null')
+  const value = alternatives?.length === 1 && schema.anyOf.length === 2 && alternatives[0].type
+    ? { ...schema, ...alternatives[0], type: [alternatives[0].type, 'null'] }
+    : { ...schema }
+  if (value.default === null) delete value.default
+  if (/password|secret/i.test(key)) value.format = 'password'
+  if (!value.enum && /^\^\([a-z_|]+\)\$$/.test(value.pattern || '')) {
+    value.enum = value.pattern.slice(2, -2).split('|')
+  }
+  return value
+}
+
 export function parameterFields(step: Record<string, any>, tool?: any): ConfigField[] {
   const properties = tool?.inputSchema?.properties || {}
   return [...new Set([...Object.keys(properties), ...Object.keys(step.parameters || {})])]
@@ -33,6 +76,17 @@ export function parameterFields(step: Record<string, any>, tool?: any): ConfigFi
     })
     .filter(field => !(step.plugin_id === 'browser:fill' && field.key === 'text' && 'value' in (step.parameters || {}) && !('text' in step.parameters)))
     .sort((a, b) => (a.schema.order ?? 100) - (b.schema.order ?? 100))
+    .flatMap((field): ConfigField[] => {
+      const stored = step.parameters?.[field.key]
+      const fields = field.schema.properties
+      if (!step.plugin_id?.startsWith('platform:') || !['body', 'query', 'path', 'headers'].includes(field.key) ||
+          !fields || !Object.keys(fields).length ||
+          (stored !== undefined && (!stored || typeof stored !== 'object' || Array.isArray(stored)))) return [field]
+      return [...new Set([...Object.keys(fields), ...Object.keys(stored || {})])].map(key => ({
+        scope: 'parameters', container: field.key, key,
+        schema: platformField(key, fields[key] || {}), required: !!field.schema.required?.includes(key)
+      }))
+    })
 }
 export const runtimeFields: ConfigField[] = [
   { key: 'output_name', scope: 'step', schema: { type: 'string' } },
@@ -40,8 +94,17 @@ export const runtimeFields: ConfigField[] = [
   { key: 'retry_count', scope: 'step', schema: { type: 'integer', default: 0, minimum: 0, maximum: 5 } },
   { key: 'config', scope: 'step', schema: { type: 'object', default: {} } }
 ]
-export const fieldValue = (step: Record<string, any>, field: ConfigField) =>
-  field.scope === 'parameters' ? step.parameters?.[field.key] : step[field.key]
+export function fieldValue(step: Record<string, any>, field: ConfigField) {
+  if (field.scope === 'step') return step[field.key]
+  return field.container ? step.parameters?.[field.container]?.[field.key] : step.parameters?.[field.key]
+}
+
+export function setFieldValue(step: Record<string, any>, field: ConfigField, value: unknown) {
+  const parameters = field.scope === 'parameters' ? (step.parameters ||= {}) : step
+  const target = field.container ? (parameters[field.container] ||= {}) : parameters
+  if (value === undefined) delete target[field.key]
+  else target[field.key] = value
+}
 export function formatField(value: any, schema: Record<string, any>) {
   if (value === undefined) value = schema.default
   if (value === undefined) return ''

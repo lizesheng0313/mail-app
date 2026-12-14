@@ -163,6 +163,7 @@
               {{ account.email }}
             </code>
           </div>
+          <span v-if="account.protocol === 'graph'" class="shrink-0 rounded bg-primary-50 px-1.5 py-0.5 text-[10px] font-medium text-primary-700">Graph</span>
         </div>
         <p
           v-if="isSendEmailView && !hasSendCapability(account)"
@@ -213,6 +214,17 @@
               ]"
               @click.stop
             >
+              <button v-if="account.protocol === 'graph'" type="button"
+                class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+                @click.stop="closeActionMenu(); emit('oauth-reauthorize', account)">
+                {{ t('batchAdd.graphAuthorize') }}
+              </button>
+              <button v-if="!isSendEmailView && isMicrosoft(account)" type="button"
+                class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+                @click.stop="openAuxiliary(account)">
+                <ShieldCheckIcon class="h-4 w-4 shrink-0" />
+                {{ t('automationWorkflows.auxiliary') }}
+              </button>
               <button
                 type="button"
                 class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
@@ -244,6 +256,7 @@
     </template>
   </MailboxList>
 
+  <AuxiliaryTask v-if="auxiliaryPrimary" :primary="auxiliaryPrimary" @close="auxiliaryPrimary = null" />
   <ConfirmDialog
     :visible="showConfirm"
     :mask="false"
@@ -258,7 +271,8 @@
 <script setup lang="ts">
 import { invokeDesktopMailboxFetch } from '@/services/mailboxCollection'
 import { getDesktopRuntimeProxy } from '@/services/desktopMailboxCache'
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, onBeforeUnmount } from 'vue'
+import { ShieldCheckIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import MailboxList from '@/components/Mail/MailboxList/MailboxList.vue'
 import MailboxCard from '@/components/Mail/MailboxList/MailboxCard.vue'
@@ -401,6 +415,14 @@ const emit = defineEmits<{
 }>()
 
 const accounts = ref<any[]>([])
+const AuxiliaryTask = defineAsyncComponent(() => import('@/components/Mail/MicrosoftAuxiliary/AuxiliaryTask.vue'))
+const auxiliaryPrimary = ref<{ id: number; email: string } | null>(null)
+const isMicrosoft = (account: any) => account.oauth_provider === 'microsoft' ||
+  /@(outlook\.com|hotmail\.com|live\.com|msn\.com|outlook\.cn)$/i.test(account.email)
+function openAuxiliary(account: any) {
+  closeActionMenu()
+  auxiliaryPrimary.value = { id: toAccountId(account), email: account.email }
+}
 let accountsRequestSeq = 0
 let accountsRequest: { key: string; promise: Promise<unknown> } | undefined
 const showConfirm = ref(false)
@@ -943,7 +965,7 @@ const fetchSingleMailbox = async (accountId: number) => {
       return
     }
 
-    if (!isDesktop) {
+    if (!isDesktop || account.protocol === 'graph') {
       if (!isOnlineFetchSupported(account)) {
         showMessage(t('externalMailbox.desktopOnlyFetch'), 'warning')
         return

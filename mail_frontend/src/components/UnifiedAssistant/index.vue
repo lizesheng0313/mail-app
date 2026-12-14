@@ -68,7 +68,7 @@
             </div>
           </div>
         </article>
-        <div v-if="mode === 'ai' && !workflow && !sending" class="assistant-suggestions">
+        <div v-if="mode === 'ai' && (!workflow || workflow.blankCanvas?.value) && !sending" class="assistant-suggestions">
           <button v-for="key in suggestionKeys" :key="key" type="button" @click="draft = t(`unifiedAssistant.prompt_${key}`); input?.focus()">
             {{ t(`unifiedAssistant.suggestion_${key}`) }}<ArrowUpRightIcon class="h-4 w-4 shrink-0" />
           </button>
@@ -167,7 +167,7 @@ const scrollArea = ref<HTMLElement>()
 const attachments = ref<any[]>([])
 const portalTarget = ref<Element | string>('body')
 const ownedWorkflow = ref<{ workflow: any; prompt: string; requestId: string } | null>(null)
-const busy = computed(() => sending.value || !!workflow.value?.busy.value)
+const busy = computed(() => sending.value || !!workflow.value?.busy.value || !!workflow.value?.loadingTools?.value)
 let disposed = false
 let generation = 0
 let loadAgain = false

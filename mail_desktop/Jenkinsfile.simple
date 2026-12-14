@@ -1,5 +1,6 @@
 pipeline {
     agent any
+    options { disableConcurrentBuilds() }
 
     environment {
         SERVER_HOST = '118.178.181.189'
@@ -71,13 +72,21 @@ assets = release.get("assets", [])
 for suffix, label in targets:
     asset = next((item for item in assets if str(item.get("name", "")).endswith(suffix)), None)
     if not asset:
-        print(f"⚠️ {label} 未找到")
-        continue
+        raise SystemExit(f"缺少 {label}")
     name = asset["name"]
+    if os.path.basename(name) != name or asset.get("size", 0) <= 0:
+        raise SystemExit(f"无效的 {label}")
     url = asset["browser_download_url"]
     path = os.path.join(output_dir, name)
     print(f"下载 {label}: {name}")
     urllib.request.urlretrieve(url, path)
+    if os.path.getsize(path) != asset["size"]:
+        raise SystemExit(f"{label} 下载不完整")
+    if asset.get("digest"):
+        import hashlib
+        with open(path, "rb") as source:
+            if "sha256:" + hashlib.sha256(source.read()).hexdigest() != asset["digest"]:
+                raise SystemExit(f"{label} 哈希不符")
     print(f"✅ {label}")
 PY
 

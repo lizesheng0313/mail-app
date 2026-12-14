@@ -9,7 +9,7 @@
             v-model="filters.keyword"
             placeholder="邮箱"
             size="sm"
-            class="h-10 w-64"
+            class="w-64"
           />
           <div class="w-40">
             <CustomSelect v-model="filters.block_type" :options="blockTypeOptions" placeholder="全部类型" size="sm" />

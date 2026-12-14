@@ -114,7 +114,7 @@
         </div>
         <div>
           <label class="mb-2 block text-sm font-medium text-gray-700">分组</label>
-          <CustomSelect v-model="editForm.group_name" :options="editGroupOptions" placeholder="不设置分组" />
+          <CustomSelect size="sm" v-model="editForm.group_name" :options="editGroupOptions" placeholder="不设置分组" />
         </div>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div v-for="field in editableFieldDefinitions" :key="field.field_key" class="space-y-2">

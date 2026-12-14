@@ -6,22 +6,25 @@
     <div class="flex h-full min-h-0 flex-col gap-3">
       <div class="shrink-0 bg-white rounded-lg shadow-sm border p-4">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div class="flex flex-wrap items-center gap-4">
-            <BaseInput
-              v-model="searchQuery"
-              :placeholder="t('workflowFilters.searchPlaceholder')"
-              class="w-64"
-              size="sm"
-              @enter="fetchWorkflows"
-            >
-              <template #left-icon>
-                <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-              </template>
-            </BaseInput>
+          <div class="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto sm:gap-4">
+            <div class="w-full sm:w-64">
+              <BaseInput
+                v-model="searchQuery"
+                :placeholder="t('workflowFilters.searchPlaceholder')"
+                size="sm"
+                @enter="fetchWorkflows"
+              >
+                <template #left-icon>
+                  <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </template>
+              </BaseInput>
+            </div>
 
             <CustomSelect
+              size="sm"
+              class="min-w-0 flex-1 sm:w-32 sm:flex-none"
               v-model="statusFilter"
               :options="statusOptions"
               :placeholder="t('workflowFilters.allStatuses')"
@@ -30,25 +33,24 @@
             <button
               @click="fetchWorkflows"
               :disabled="loading"
-              class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm disabled:opacity-50"
+              class="px-4 h-10 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm disabled:opacity-50"
             >
               {{ t('workflowFilters.search') }}
             </button>
           </div>
 
-          <div class="flex items-center gap-3">
-
+          <div class="grid grid-cols-2 items-center gap-3 sm:flex sm:flex-wrap">
             <button
               @click="openImportDialog"
               :disabled="importing"
-              class="px-4 py-2 border border-primary-200 bg-primary-50 hover:bg-primary-100 text-primary-700 rounded-md text-sm disabled:cursor-not-allowed disabled:opacity-50"
+              class="px-4 h-10 border border-primary-200 bg-primary-50 hover:bg-primary-100 text-primary-700 rounded-md text-sm disabled:cursor-not-allowed disabled:opacity-50"
             >
               {{ t('automationWorkflows.importWorkflow') }}
             </button>
 
             <button
               @click="showCreateDialog = true"
-              class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
+              class="px-4 h-10 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm"
             >
               {{ t('automationWorkflows.createWorkflow') }}
             </button>
@@ -75,17 +77,17 @@
       @change="handleImportFile"
     />
 
-    <!-- 创建工作流对话框 -->
     <CreateWorkflowModal
       v-if="showCreateDialog"
-      :workflow="selectedWorkflow"
+      :workflow="selectedWorkflow ?? undefined"
+      :initial-preset="initialPreset"
       @close="handleCreateDialogClose"
       @created="handleWorkflowCreated"
     />
 
     <!-- 工作流详情对话框 -->
     <WorkflowDetailModal
-      v-if="showDetailDialog"
+      v-if="showDetailDialog && selectedWorkflow"
       :workflow="selectedWorkflow"
       @close="showDetailDialog = false"
       @updated="handleWorkflowUpdated"
@@ -93,7 +95,7 @@
 
     <!-- 执行历史对话框 -->
     <ExecutionHistoryModal
-      v-if="showHistoryDialog"
+      v-if="showHistoryDialog && selectedWorkflow"
       :workflow-id="selectedWorkflow.workflow_id"
       @close="showHistoryDialog = false"
     />
@@ -113,7 +115,7 @@
 
     <!-- 库存管理弹窗 -->
     <InventoryManagementModal
-      v-if="showInventoryModal"
+      v-if="showInventoryModal && selectedInventoryWorkflow"
       :workflow="selectedInventoryWorkflow"
       @close="showInventoryModal = false"
       @updated="handleInventoryUpdated"
@@ -137,6 +139,7 @@ import { useWorkflowListPage } from './useWorkflowListPage'
 
 const { t } = useI18n()
 const {
+  initialPreset,
   cancelDelete,
   confirmDeleteWorkflow,
   deleteWorkflow,

@@ -18,11 +18,16 @@ export const hostedDomainAPI = {
   createAdminQuickBindSession: (data) => api.post('/hosted-domains/admin-quick-bind-session', data),
   getSharedEarningsSummary: () =>
     api.get('/hosted-domains/shared-earnings/summary', { suppressErrorMessage: true }),
-  createDomain: (data) => api.post('/hosted-domains', data),
+  createDomain: (data) => api.post('/hosted-domains', data, { timeout: 55000 }),
+  dnsGrants: () => api.get('/hosted-dns-authorizations', { suppressErrorMessage: true }),
+  saveDnsGrant: (provider, data) => api.put(`/hosted-dns-authorizations/${provider}`, data, { suppressErrorMessage: true }),
+  revokeDnsGrant: (provider) => api.delete(`/hosted-dns-authorizations/${provider}`, { suppressErrorMessage: true }),
   updateDomain: (domainId, data) => api.put(`/hosted-domains/${domainId}`, data),
   deleteDomain: (domainId) => api.delete(`/hosted-domains/${domainId}`),
   transferToAdmin: (data) => api.post('/hosted-domains/transfer-to-admin', data),
   refreshDns: (domainId) => api.post(`/hosted-domains/${domainId}/refresh-dns`),
+  autoDns: (domainId, data, signal) => api.post(`/hosted-domains/${domainId}/auto-dns`, data,
+    { signal, timeout: 55000, suppressErrorMessage: true }),
   diagnoseDns: (domainId) => api.post(`/hosted-domains/${domainId}/diagnose-dns`, {}, { timeout: 45000, suppressErrorMessage: true }),
   createMailbox: (domainId, data) => api.post(`/hosted-domains/${domainId}/mailboxes`, data),
   updateMailbox: (domainId, mailboxId, data) =>

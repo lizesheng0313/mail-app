@@ -137,6 +137,7 @@ export const batchLoginAPI = {
   // ========== OAuth2 相关 ==========
 
   // 批量导入 OAuth2 账号（桌面端可先本地刷新 token，再交给后端入库）
+  /** @returns {Promise<{ code: number, message?: string, data?: { results: any[] }, results?: any[] }>} */
   batchImportOAuth2: (accounts) =>
     api.post('/oauth2/batch-import', { accounts }),
 
@@ -144,9 +145,16 @@ export const batchLoginAPI = {
   getOAuth2Providers: () =>
     api.get('/oauth2/providers'),
 
-  // 获取 OAuth2 授权 URL
-  getOAuth2AuthUrl: (provider, isDesktop = false, email = null) => {
+  /**
+   * @param {string} provider
+   * @param {boolean} [isDesktop]
+   * @param {string|null} [email]
+   * @param {string} [protocol]
+   * @returns {Promise<{ code: number, data?: { auth_url?: string, message?: string }, auth_url?: string, message?: string }>}
+   */
+  getOAuth2AuthUrl: (provider, isDesktop = false, email = null, protocol = 'imap') => {
     const params = { is_desktop: isDesktop }
+    if (protocol === 'graph') params.protocol = 'graph'
     if (isAndroidApp()) params.is_mobile = true
     if (email) {
       params.email = email

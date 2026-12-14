@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 import { isAndroidApp } from '@/services/clientPlatform'
+import { workflowAssistant } from '@/services/unifiedAssistant'
 
 const POSITION_KEY = 'unified_assistant_position'
 const PANEL_POSITION_KEY = 'unified_assistant_panel_position'
@@ -20,8 +21,22 @@ export function useAssistantLauncher(visible: Ref<boolean>, onToggle?: (opened: 
     x: Math.max(12, Math.min(x, window.innerWidth - SIZE - 12)),
     y: Math.max(12, Math.min(y, window.innerHeight - bottomInset - SIZE - 12)),
   })
-  const style = computed(() => position.value
-    ? { left: `${position.value.x}px`, top: `${position.value.y}px` }
+  // Avoid the open node panel without changing the user's saved position.
+  const anchorPosition = computed(() => {
+    const point = position.value
+    const editor = workflowAssistant.value
+    if (!editor) return point
+    const right = editor.paletteRight?.value
+    const leftEdge = right ? 0 : 256
+    const rightEdge = viewport.value.width - (right ? 256 : 0)
+    const side = editor.propertiesSide?.value
+    const minX = leftEdge + (side === 'left' ? 352 : 0)
+    const maxX = rightEdge - SIZE - (side === 'right' ? 352 : 0)
+    if (point && point.x >= minX && point.x <= maxX) return point
+    return right ? { x: rightEdge - SIZE - 24, y: viewport.value.height - SIZE - 24 } : null
+  })
+  const style = computed(() => anchorPosition.value
+    ? { left: `${anchorPosition.value.x}px`, top: `${anchorPosition.value.y}px` }
     : { right: '24px', bottom: `${24 + bottomInset}px` })
   const panelSize = computed(() => ({ width: Math.min(400, viewport.value.width - 24), height: Math.min(600, viewport.value.height - 32) }))
   const boundedPanel = (x: number, y: number) => ({
@@ -30,7 +45,7 @@ export function useAssistantLauncher(visible: Ref<boolean>, onToggle?: (opened: 
   })
   const panelStyle = computed(() => {
     const size = panelSize.value
-    const anchor = position.value || { x: viewport.value.width - 88, y: viewport.value.height - 88 }
+    const anchor = anchorPosition.value || { x: viewport.value.width - 88, y: viewport.value.height - 88 }
     const point = boundedPanel(panelPosition.value?.x ?? anchor.x - size.width + SIZE,
       panelPosition.value?.y ?? anchor.y + SIZE - size.height)
     return { left: `${point.x}px`, top: `${point.y}px`, width: `${size.width}px`, height: `${size.height}px` }
@@ -122,5 +137,5 @@ export function useAssistantLauncher(visible: Ref<boolean>, onToggle?: (opened: 
     window.removeEventListener('resize', resize)
     document.removeEventListener('visibilitychange', hideGreeting)
   })
-  return { position, viewport, style, panelStyle, greeting, start, startPanel, toggle, interact }
+  return { position: anchorPosition, viewport, style, panelStyle, greeting, start, startPanel, toggle, interact }
 }

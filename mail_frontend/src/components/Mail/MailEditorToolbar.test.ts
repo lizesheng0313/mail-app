@@ -1,3 +1,4 @@
+import { chooseOption } from '@/components/CustomSelect/testUtils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { Editor } from '@tiptap/vue-3'
@@ -51,6 +52,17 @@ const tick = async () => {
 }
 
 describe('rich mail toolbar interactions', () => {
+  it('applies the chosen font and size to the editor selection', async () => {
+    const { editor, wrapper } = setup()
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+    await chooseOption(wrapper.get('[aria-label="字体"]'), 'Georgia')
+    await tick()
+    await chooseOption(wrapper.get('[aria-label="字号"]'), '20')
+    await tick()
+    expect(editor.getAttributes('textStyle')).toMatchObject({ fontFamily: 'Georgia, serif', fontSize: '20px' })
+    expect(editor.getHTML()).toContain('>Hello</span>')
+  })
+
   it('inserts a table using the menu and applies add/delete commands to the selected table', async () => {
     const { editor, wrapper } = setup()
     await wrapper.get('button[aria-label="表格"]').trigger('click')

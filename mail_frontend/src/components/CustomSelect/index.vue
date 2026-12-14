@@ -1,14 +1,24 @@
 <template>
   <div ref="selectRef" class="relative">
     <button
+      :id="id"
+      ref="triggerRef"
       type="button"
+      role="combobox"
+      :aria-label="ariaLabel"
+      :aria-invalid="ariaInvalid"
+      :aria-controls="isOpen ? listId : undefined"
+      :aria-activedescendant="isOpen ? listId + '-' + activeIndex : undefined"
       :aria-expanded="isOpen"
       :disabled="disabled"
+      @focus="emit('focus', $event)"
+      @blur="close(); emit('blur', $event)"
+      @keydown="onKeydown"
       @click="toggleDropdown"
-      :class="[buttonClass, { 'border-primary-500 ring-2 ring-primary-500': isOpen && !disabled }]"
+      :class="[buttonClass, { 'border-primary-500 ring-2 ring-primary-500': isOpen && !disabled, '!border-red-400': ariaInvalid }]"
     >
-      <span class="block truncate pr-2">{{ displayText }}</span>
-      <span class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+      <span class="block truncate">{{ displayText }}</span>
+      <span class="absolute inset-y-0 right-0 flex items-center pointer-events-none" :class="controlSizes[size].arrow">
         <svg
           class="h-4 w-4 text-gray-400 transition-transform duration-200"
           :class="{ 'rotate-180': isOpen }"
@@ -26,7 +36,7 @@
       </span>
     </button>
 
-    <Teleport to="body">
+    <Teleport :to="portal">
       <transition
         enter-active-class="transition duration-150 ease-out"
         enter-from-class="scale-95 opacity-0"
@@ -37,16 +47,25 @@
       >
         <div
           v-if="isOpen"
+          :id="listId"
           ref="dropdownRef"
-          class="fixed z-[12000] max-h-60 overflow-auto rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 focus:outline-none"
+          role="listbox"
+          :aria-label="ariaLabel"
+          class="fixed z-[12000] w-max max-w-[calc(100vw-16px)] max-h-60 overflow-auto overscroll-contain rounded-md bg-white py-1 text-sm text-gray-900 shadow-lg ring-1 ring-black/5 focus:outline-none"
           :style="dropdownStyle"
+          @mousedown.prevent
         >
           <button
-            v-for="option in options"
+            v-for="(option, index) in options"
             :key="option.value"
+            :id="listId + '-' + index"
             type="button"
-            class="w-full px-3 py-2 text-left transition-colors hover:bg-gray-100 focus:bg-gray-100 focus:outline-none"
-            :class="{ 'bg-primary-50 text-primary-700': option.value === modelValue }"
+            role="option"
+            tabindex="-1"
+            :aria-selected="option.value === modelValue"
+            class="block w-full px-3 py-2 text-left transition-colors focus:outline-none"
+            :class="{ 'bg-primary-50 text-primary-700': option.value === modelValue, 'bg-gray-100': index === activeIndex && option.value !== modelValue }"
+            @pointermove="activeIndex = index"
             @click="selectOption(option)"
           >
             <span class="block truncate">{{ option.label }}</span>
@@ -58,7 +77,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
+import { controlSizes, defaultControlSize, type ControlSize } from '../controlSizes'
 
 interface Option {
   label: string
@@ -67,26 +87,35 @@ interface Option {
 
 interface Props {
   modelValue: string | number
-  options: Option[]
+  options: readonly Option[]
+  id?: string
+  ariaLabel?: string
+  ariaInvalid?: boolean
   placeholder?: string
   placement?: 'top' | 'bottom'
-  size?: 'md' | 'sm'
+  size?: ControlSize
   disabled?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   placeholder: '请选择',
   placement: 'bottom',
-  size: 'md',
+  size: defaultControlSize,
   disabled: false
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: string | number]
   change: [value: string | number]
+  focus: [event: FocusEvent]
+  blur: [event: FocusEvent]
 }>()
 
+const listId = useId()
+const portal = shallowRef<Element | string>('body')
 const isOpen = ref(false)
+const activeIndex = ref(0)
+const triggerRef = ref<HTMLButtonElement>()
 const selectRef = ref<HTMLElement>()
 const dropdownRef = ref<HTMLElement>()
 const dropdownStyle = ref<Record<string, string>>({})
@@ -95,10 +124,8 @@ const buttonClass = computed(() => {
   const disabledClass = props.disabled
     ? 'cursor-not-allowed bg-gray-50 text-gray-500 opacity-75'
     : 'cursor-pointer bg-white'
-  if (props.size === 'sm') {
-    return `relative h-10 w-full rounded-lg border border-gray-300 pl-3 pr-9 text-left text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${disabledClass}`
-  }
-  return `relative h-[46px] w-full rounded-lg border border-gray-300 pl-4 pr-10 text-left text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${disabledClass}`
+  const size = controlSizes[props.size]
+  return `relative block w-full box-border border border-gray-300 py-0 text-left focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${size.base} ${size.select} ${disabledClass}`
 })
 
 // 显示文本
@@ -111,7 +138,8 @@ const displayText = computed(() => {
 const updateDropdownPosition = () => {
   if (!isOpen.value || !selectRef.value) return
   const rect = selectRef.value.getBoundingClientRect()
-  const dropdownHeight = dropdownRef.value?.offsetHeight || 240
+  const dropdownHeight = Math.min(dropdownRef.value?.scrollHeight || 240, 240)
+  const width = Math.max(rect.width, dropdownRef.value?.offsetWidth || 0)
   const spaceBelow = window.innerHeight - rect.bottom
   const shouldOpenTop =
     props.placement === 'top' || (spaceBelow < dropdownHeight + 8 && rect.top > spaceBelow)
@@ -120,28 +148,60 @@ const updateDropdownPosition = () => {
     : Math.min(window.innerHeight - 8, rect.bottom + 4)
 
   dropdownStyle.value = {
-    left: `${Math.max(8, rect.left)}px`,
+    left: `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`,
     top: `${top}px`,
-    width: `${rect.width}px`,
+    minWidth: `${Math.min(rect.width, window.innerWidth - 16)}px`,
+    maxHeight: `${Math.min(240, (shouldOpenTop ? rect.top : spaceBelow) - 12)}px`,
     transformOrigin: shouldOpenTop ? 'bottom' : 'top'
   }
 }
 
-const toggleDropdown = async () => {
-  if (props.disabled) return
-  isOpen.value = !isOpen.value
-  if (isOpen.value) {
-    await nextTick()
-    updateDropdownPosition()
+function close() {
+  isOpen.value = false
+}
+
+function toggleDropdown() {
+  if (isOpen.value) return close()
+  if (props.disabled || !props.options.length) return
+  triggerRef.value?.focus({ preventScroll: true })
+  portal.value = document.fullscreenElement || 'body'
+  activeIndex.value = Math.max(0, props.options.findIndex(option => option.value === props.modelValue))
+  isOpen.value = true
+}
+
+function revealActive() {
+  const list = dropdownRef.value
+  const item = list?.children[activeIndex.value] as HTMLElement | undefined
+  if (!list || !item) return
+  if (item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop
+  else if (item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight) {
+    list.scrollTop = item.offsetTop + item.offsetHeight - list.clientHeight
   }
+}
+
+function onKeydown(event: KeyboardEvent) {
+  const { key } = event
+  if (!isOpen.value && !['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(key)) return
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Enter', ' '].includes(key)) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (!isOpen.value) return toggleDropdown()
+  if (key === 'Escape') return close()
+  if (key === 'Enter' || key === ' ') return selectOption(props.options[activeIndex.value])
+  const last = props.options.length - 1
+  if (key === 'Home') activeIndex.value = 0
+  else if (key === 'End') activeIndex.value = last
+  else activeIndex.value = Math.min(last, Math.max(0, activeIndex.value + (key === 'ArrowDown' ? 1 : -1)))
+  revealActive()
 }
 
 // 选择选项
 const selectOption = (option: Option) => {
-  if (props.disabled) return
+  if (props.disabled || !isOpen.value) return
+  close()
+  if (option.value === props.modelValue) return
   emit('update:modelValue', option.value)
   emit('change', option.value)
-  isOpen.value = false
 }
 
 // 点击外部关闭
@@ -156,15 +216,28 @@ const handleClickOutside = (event: MouseEvent) => {
   }
 }
 
-onMounted(() => {
-  document.addEventListener('click', handleClickOutside)
-  window.addEventListener('resize', updateDropdownPosition)
-  window.addEventListener('scroll', updateDropdownPosition, true)
+watch(() => [props.disabled, props.options.length], () => {
+  if (props.disabled || !props.options.length) close()
+  else activeIndex.value = Math.min(activeIndex.value, props.options.length - 1)
 })
 
-onUnmounted(() => {
-  document.removeEventListener('click', handleClickOutside)
-  window.removeEventListener('resize', updateDropdownPosition)
-  window.removeEventListener('scroll', updateDropdownPosition, true)
+watch([isOpen, () => props.options], () => {
+  if (!isOpen.value) return
+  updateDropdownPosition()
+  nextTick(revealActive)
+}, { flush: 'post' })
+
+watch(isOpen, (open, _, cleanup) => {
+  if (!open) return
+  document.addEventListener('click', handleClickOutside)
+  document.addEventListener('fullscreenchange', close)
+  window.addEventListener('resize', updateDropdownPosition)
+  window.addEventListener('scroll', updateDropdownPosition, true)
+  cleanup(() => {
+    document.removeEventListener('click', handleClickOutside)
+    document.removeEventListener('fullscreenchange', close)
+    window.removeEventListener('resize', updateDropdownPosition)
+    window.removeEventListener('scroll', updateDropdownPosition, true)
+  })
 })
 </script>

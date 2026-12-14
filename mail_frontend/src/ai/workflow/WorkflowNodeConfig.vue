@@ -1,24 +1,35 @@
 <template>
   <div class="node-configuration mt-4 border-t border-gray-100 pt-4">
     <div class="mb-3 text-xs font-semibold text-gray-700">{{ t('workflowCanvas.parameters') }}</div>
-    <div class="space-y-3">
+    <div v-if="step.plugin_id?.startsWith('platform:') && tool?._meta?.path" class="mb-3 break-all rounded-md bg-slate-50 p-2 font-mono text-[11px] text-slate-600">
+      {{ tool._meta.method }} {{ tool._meta.path }}
+    </div>
+    <div v-if="step.plugin_id === 'mail:select_mailboxes'" class="space-y-3">
+      <CustomSelect :model-value="mode" :options="modes" size="sm" :aria-label="t('workflowCanvas.mailboxPicker.mode')"
+        :disabled="disabled" @change="changeMode($event as Selection['mode'])" />
+      <MailboxPicker :key="step.step_id" :model-value="mailboxes" :disabled="disabled" :single="mode === 'single'"
+        @update:model-value="emit('mailboxes', { mode, mailboxes: $event })" />
+    </div>
+    <div v-else class="space-y-3">
+      <label v-if="extraction && extractionOptions.length" class="block text-xs text-gray-600">
+        {{ t('workflowCanvas.extraction.type') }}
+        <CustomSelect :model-value="step.action" :options="extractionOptions" size="compact" class="mt-1.5 text-gray-900"
+          :aria-label="t('workflowCanvas.extraction.type')" :disabled="disabled"
+          @change="emit('extraction', String($event))" />
+      </label>
       <div v-for="field in fields" :key="fieldId(field)" :data-field="fieldId(field)">
         <label :for="inputId(field)" class="mb-1.5 block text-xs text-gray-600">
           {{ label(field) }}<span v-if="field.required" class="ml-1 text-red-500">*</span>
         </label>
-        <select v-if="field.key === 'directory_id'" :id="inputId(field)" :value="text(field)" :disabled="disabled" class="config-input"
-                @focus="loadDirectories(); emit('begin')" @blur="emit('end')" @change="edit(field, ($event.target as HTMLSelectElement).value)">
-          <option value="">{{ t('workflowCanvas.chooseDirectory') }}</option>
-          <option v-if="text(field) && !directories.some(item => item.id === text(field))" :value="text(field)">{{ t('workflowCanvas.directoryOffline') }}</option>
-          <option v-for="directory in directories" :key="directory.id" :value="directory.id">{{ directory.name }}</option>
-        </select>
-        <select v-else-if="kind(field) === 'select'" :id="inputId(field)" :value="text(field)" :disabled="disabled" class="config-input"
-                :aria-invalid="!!errors[fieldId(field)]" @focus="emit('begin')" @blur="emit('end')"
-                @change="edit(field, ($event.target as HTMLSelectElement).value)">
-          <option value="" />
-          <option v-if="hasExpression(text(field))" :value="text(field)">{{ text(field) }}</option>
-          <option v-for="value in field.schema.enum" :key="String(value)" :value="String(value)">{{ field.schema.enum_labels?.[value] || value }}</option>
-        </select>
+        <CustomSelect v-if="referenceOptions(field).length" class="mb-1.5" size="compact"
+          :options="referenceOptions(field)" :model-value="text(field)" :disabled="disabled"
+          :aria-label="label(field) + ' · ' + t('workflowCanvas.templates.upstream')"
+          :placeholder="t('workflowCanvas.templates.upstream')" @change="edit(field, String($event))" />
+        <CustomSelect v-if="field.key === 'directory_id' || kind(field) === 'select'" :id="inputId(field)"
+          :model-value="text(field)" :options="fieldOptions(field)" size="compact" :aria-label="label(field)"
+          :disabled="disabled || (field.key === 'directory_id' && browserDownload && !isTauri())"
+          :aria-invalid="!!errors[fieldId(field)]" :placeholder="t('workflowEditor.select')"
+          @focus="focusSelect(field)" @blur="emit('end')" @change="edit(field, String($event))" />
         <input v-else-if="kind(field) === 'boolean'" :id="inputId(field)" type="checkbox" :checked="text(field) === 'true'" :disabled="disabled"
                class="h-4 w-4 accent-green-600" @focus="emit('begin')" @blur="emit('end')"
                @change="edit(field, String(($event.target as HTMLInputElement).checked))" />
@@ -35,7 +46,7 @@
     <details class="mt-4 border-t border-gray-100 pt-3">
       <summary class="cursor-pointer text-xs font-medium text-gray-600">{{ t('workflowCanvas.runtime') }}</summary>
       <div class="mt-3 space-y-3">
-        <div v-for="field in runtimeFields" :key="fieldId(field)" :data-field="fieldId(field)">
+        <div v-for="field in settingsFields" :key="fieldId(field)" :data-field="fieldId(field)">
           <label :for="inputId(field)" class="mb-1.5 block text-xs text-gray-600">{{ label(field) }}</label>
           <textarea v-if="field.key === 'config'" :id="inputId(field)" :value="text(field)" :disabled="disabled" rows="4"
                     class="config-input resize-y font-mono" :spellcheck="false" :aria-invalid="!!errors[fieldId(field)]"
@@ -52,30 +63,116 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import CustomSelect from '@/components/CustomSelect/index.vue'
+import MailboxPicker from '@/components/Mail/MailboxPicker/index.vue'
+import type { MailboxRef, Selection } from '@/components/Mail/MailboxPicker/api'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
-import { openPlatformRoot } from '@/services/desktopWorkflowFiles'
+import { isTauri } from '@/services/clientPlatform'
+import { localDirectories, openPlatformRoot } from '@/services/desktopWorkflowFiles'
 import { fieldId, fieldKind, fieldValue, formatField, hasExpression, parameterFields, runtimeFields, type ConfigField } from './configuration'
+import { extractionLabel, isMailExtractor, resultMode } from './mailExtraction'
+import { isRobot } from './notificationNodes'
+import type { PaletteStep } from './platformNodes'
+import type { OutputReference } from './configuration'
 const props = defineProps<{
   step: Record<string, any>; tool?: any; disabled?: boolean; edits: Record<string, string>; errors: Record<string, string>
+  extractors?: PaletteStep[]; references?: OutputReference[]
 }>()
-const emit = defineEmits<{ edit: [field: ConfigField, raw: string]; begin: []; end: [] }>()
+const emit = defineEmits<{ edit: [field: ConfigField, raw: string]; extraction: [action: string]; mailboxes: [value: Selection]; begin: []; end: [] }>()
 const { t, te } = useI18n()
-const fields = computed(() => parameterFields(props.step, props.tool))
+const settingsFields = computed(() => props.tool?.interactive ? runtimeFields.filter(item => item.key !== 'retry_count') : runtimeFields)
+function referenceOptions(field: ConfigField) {
+  const condition = props.step.plugin_id === 'builtin:condition' && ['condition', 'value'].includes(field.key)
+  if (!condition && !(props.tool?.interactive && ['integer', 'array', 'object'].includes(field.schema.type))) return []
+  return (props.references || []).filter(item => condition || item.type === 'any' || item.type === field.schema.type)
+}
+const modes = computed(() => ['multiple', 'single'].map(value => ({ value, label: t('workflowCanvas.mailboxPicker.' + value) })))
+const mode = computed(() => props.step.parameters?.mode === 'single' ? 'single' : 'multiple')
+const mailboxes = computed<MailboxRef[]>(() => Array.isArray(props.step.parameters?.mailboxes) ? props.step.parameters.mailboxes : [])
+function changeMode(value: Selection['mode']) {
+  emit('mailboxes', { mode: value, mailboxes: value === 'single' ? mailboxes.value.slice(0, 1) : mailboxes.value })
+}
+const extraction = computed(() => isMailExtractor(props.step))
+const extractionOptions = computed(() => (props.extractors || []).flatMap(item => item.action
+  ? [{ value: item.action, label: extractionLabel(item, t) }] : []))
+const fields = computed(() => {
+  const all = parameterFields(props.step, props.tool)
+  if (!extraction.value || !props.tool?.inputSchema?.properties?.result_mode) return all
+  const parameters = props.step.parameters || {}
+  return all.filter(field => {
+    if (field.key === 'return_first') return hasExpression(String(parameters.return_first))
+    if (field.key === 'return_index') {
+      field.required = parameters.result_mode === 'index'
+      return resultMode(parameters) === 'index'
+    }
+    return true
+  })
+})
 const directories = ref<{ id: string; name: string }[]>([])
+const browserDownload = computed(() => props.step.plugin_id === 'local_browser' && props.step.action === 'download_file')
+let loadId = 0
 async function loadDirectories() {
+  const request = ++loadId
   if (!fields.value.some(field => field.key === 'directory_id')) return
   try {
+    if (browserDownload.value) {
+      const items = isTauri() ? await localDirectories() : []
+      if (request === loadId) directories.value = items.map(({ id, name }) => ({ id, name }))
+      return
+    }
     const result: any = await api.get(`${openPlatformRoot()}/open/v1/files/local-directories`, { suppressErrorMessage: true } as any)
-    if (result.code === 0) directories.value = result.data?.items || []
-  } catch { directories.value = [] }
+    if (request === loadId) directories.value = result.code === 0 ? result.data?.items || [] : []
+  } catch { if (request === loadId) directories.value = [] }
 }
-onMounted(loadDirectories)
-const text = (field: ConfigField) => props.edits[fieldId(field)] ?? formatField(fieldValue(props.step, field), field.schema)
+watch([() => props.step.step_id, browserDownload, () => fields.value.some(field => field.key === 'directory_id')], () => {
+  directories.value = []
+  void loadDirectories()
+}, { immediate: true })
+const text = (field: ConfigField) => extraction.value && field.key === 'result_mode'
+  ? resultMode(props.step.parameters)
+  : props.edits[fieldId(field)] ?? formatField(fieldValue(props.step, field), field.schema)
 const kind = (field: ConfigField) => fieldKind(field, text(field))
+function focusSelect(field: ConfigField) {
+  if (field.key === 'directory_id') void loadDirectories()
+  emit('begin')
+}
+function fieldOptions(field: ConfigField) {
+  const current = text(field)
+  if (field.key === 'directory_id') {
+    const options = directories.value.map(item => ({ value: item.id, label: item.name }))
+    if (current && !options.some(item => item.value === current)) {
+      options.unshift({ value: current, label: t('workflowCanvas.directoryOffline') })
+    }
+    return [{ value: '', label: t('workflowCanvas.chooseDirectory') }, ...options]
+  }
+  const robot = props.step.plugin_id === 'mail:group_notify' && field.key === 'provider'
+  const options = (robot && isRobot(current)) || (extraction.value && ['source', 'result_mode'].includes(field.key))
+    ? [] : [{ value: '', label: t('workflowEditor.select') }]
+  if (hasExpression(current)) options.push({ value: current, label: current })
+  for (const value of field.schema.enum) {
+    if (value !== '' && !(value === current && hasExpression(current))) {
+      const mailbox = field.container && ['type', 'mailbox_type'].includes(field.key) &&
+        ['system', 'hosted', 'external', 'all'].includes(value)
+      const key = 'workflowCanvas.extraction.' + value
+      const label = robot && isRobot(value) ? t('workflowCanvas.notifications.platforms.' + value)
+        : extraction.value && te?.(key) ? t(key)
+        : mailbox ? t('developerWebhook.type_' + value) : field.schema.enum_labels?.[value] || value
+      options.push({ value: String(value), label: String(label) })
+    }
+  }
+  return options
+}
 const inputId = (field: ConfigField) => `node-${props.step.step_id}-${fieldId(field)}`
 const label = (field: ConfigField) => {
+  if (props.step.plugin_id === 'mail:group_notify' && field.scope === 'parameters') {
+    const key = 'workflowCanvas.notifications.' + field.key
+    if (te?.(key)) return t(key)
+  }
+  const extractionKey = 'workflowCanvas.extraction.' + field.key
+  if (extraction.value && te?.(extractionKey)) return t(extractionKey)
+  if (field.container && field.schema.title) return field.schema.title
   if (field.scope === 'parameters' && field.key === 'url' && props.step.plugin_id !== 'builtin:http_request') {
     return t('workflowCanvas.field_page_url')
   }
@@ -87,7 +184,9 @@ const edit = (field: ConfigField, raw: string) => emit('edit', field, raw)
 </script>
 
 <style scoped>
-.config-input { display: block; width: 100%; min-height: 34px; border: 1px solid #e5e7eb; border-radius: 7px; padding: 7px 9px; background: white; color: #111827; font-size: 12px; line-height: 18px; outline: none; }
+.config-input { display: block; width: 100%; border: 1px solid #e5e7eb; border-radius: 7px; padding: 7px 9px; background: white; color: #111827; font-size: 12px; line-height: 18px; outline: none; }
+input.config-input { @apply h-8 py-0; }
+textarea.config-input { min-height: 34px; }
 .config-input:focus { border-color: #4ade80; }
 .config-input[aria-invalid="true"] { border-color: #f87171; }
 .config-input:disabled { background: #f8fafc; opacity: .6; }

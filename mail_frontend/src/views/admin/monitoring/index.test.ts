@@ -10,6 +10,7 @@ const api = vi.hoisted(() =>
       'getPageAnalytics',
       'getGeoDistribution',
       'getBusinessStats',
+      'getRechargeStats',
       'getGuestConversionFunnel',
       'getCoffeePromotionClicks',
       'getOnlineCount'
@@ -38,6 +39,11 @@ import { buildDailyTrendOption } from '@/components/Monitoring/dailyTrendOptions
 beforeEach(() => {
   vi.clearAllMocks()
   Object.values(api).forEach((fn) => fn.mockResolvedValue({ code: 0, data: {} }))
+  const empty = { orders: 0, milk_coins: '0.00' }
+  api.getRechargeStats.mockResolvedValue({ code: 0, data: {
+    summary: { week: empty, month: empty, year: empty, total: empty },
+    history: { week: [], month: [], year: [] }
+  } })
 })
 
 afterEach(() => { vi.useRealTimers(); localStorage.clear() })
@@ -313,7 +319,7 @@ describe('independent mailbox monitoring dimensions', () => {
     wrapper.unmount()
   })
 
-  it('keeps mailbox metrics in business monitoring instead of repeating them on the overview', async () => {
+  it('keeps the overview free of the App panel and duplicate mailbox metrics', async () => {
     route.meta.monitoringSection = 'overview'
     api.getOverview.mockResolvedValue({
       code: 0,
@@ -333,6 +339,10 @@ describe('independent mailbox monitoring dimensions', () => {
     expect(wrapper.text()).not.toContain('域名邮箱今日收件')
     expect(wrapper.text()).not.toContain('第三方邮箱今日收件')
     expect(wrapper.text()).not.toContain('系统邮箱申请趋势')
+    expect(wrapper.find('[data-testid="app-usage"]').exists()).toBe(false)
+    expect(api.getRechargeStats).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('App 使用统计')
+    expect(wrapper.text()).not.toContain('绑定账号数')
     expect(wrapper.text()).toContain('用户注册趋势')
     expect(wrapper.text()).toContain('访问量趋势')
     wrapper.unmount()
@@ -368,6 +378,8 @@ it('shows all four clients once and combines their daily usage without repeating
   const wrapper = mount(Monitoring, { global: { stubs: { CustomSelect: true, DailyTrendChart: true } } })
   await flushPromises()
   const region = wrapper.get('[data-testid="client-usage"]')
+  expect(wrapper.get('section[aria-label="奶片充值统计"]').text()).toContain('累计（奶片）0.00')
+  expect(api.getRechargeStats).toHaveBeenCalledTimes(1)
   expect(region.findAll('.monitoring-metric').map(card => card.text())).toEqual([
     '当前在线用户99','桌面端今日使用人数11','网页今日使用人数22','小程序今日使用人数33','App 今日使用人数44',
   ])

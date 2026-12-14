@@ -28,7 +28,12 @@
                       清空
                     </button>
                   </div>
-
+                  <label class="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                    {{ t('batchAdd.microsoftReceive') }}
+                    <CustomSelect v-model="microsoftProtocol" data-testid="microsoft-receive" size="sm" class="w-44 min-w-0 text-slate-900"
+                      :aria-label="t('batchAdd.microsoftReceive')" :disabled="props.loading || isOAuthAuthorizing || hasOAuthPending"
+                      :options="[{ value: 'auto', label: t('batchAdd.autoMode') }, { value: 'graph', label: 'Microsoft Graph' }]" />
+                  </label>
                 </div>
 
                 <div class="min-h-0 flex-1 p-3 sm:p-5">
@@ -164,7 +169,7 @@
                     </span>
                     <span class="min-w-0 flex-1 truncate font-mono text-sm text-slate-900">{{ item.email }}</span>
                     <span class="rounded-md px-2 py-0.5 text-xs" :class="item.provider === 'google' ? 'bg-red-100 text-red-600' : 'bg-primary-100 text-primary-700'">
-                      {{ item.provider === 'google' ? 'Gmail' : 'Outlook' }}
+                      {{ item.protocol === 'graph' ? 'Microsoft Graph' : item.provider === 'google' ? 'Gmail' : 'Outlook' }}
                     </span>
                     <span class="text-xs text-slate-500">{{ getOAuthStatusText(item.status) }}</span>
                   </div>
@@ -214,15 +219,15 @@
       </div>
       <template v-if="settingsDraft.loginMode === 'custom'">
         <label class="block text-sm font-medium text-slate-700">收信服务器
-          <input v-model="settingsDraft.host" type="text" aria-label="收信服务器" class="mt-2 block w-full min-w-0 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500" />
+          <input v-model="settingsDraft.host" type="text" aria-label="收信服务器" class="mt-2 block w-full min-w-0 rounded-lg border border-slate-200 px-3 h-10 text-sm outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500" />
         </label>
         <label class="block text-sm font-medium text-slate-700">端口
-          <input v-model.number="settingsDraft.port" type="number" min="1" max="65535" aria-label="端口" class="mt-2 block w-full min-w-0 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500" />
+          <input v-model.number="settingsDraft.port" type="number" min="1" max="65535" aria-label="端口" class="mt-2 block w-full min-w-0 rounded-lg border border-slate-200 px-3 h-10 text-sm outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500" />
         </label>
       </template>
       <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input v-model="settingsDraft.enableSmtp" type="checkbox" class="mailbox-checkbox h-4 w-4" />{{ t('batchAdd.enableSmtp') }}</label>
       <div v-if="!isAndroidApp()" class="space-y-2 text-sm font-medium text-slate-700">
-        <span>代理</span><CustomSelect v-model="settingsDraft.proxyId" :options="proxySelectOptions" placeholder="不使用代理" />
+        <span>代理</span><CustomSelect size="sm" v-model="settingsDraft.proxyId" :options="proxySelectOptions" placeholder="不使用代理" />
       </div>
       <p v-if="settingsError" role="alert" class="text-sm text-red-600">{{ settingsError }}</p>
     </div>
@@ -250,6 +255,7 @@ const emit = defineEmits(['close', 'submit', 'oauth-complete'])
 
 // ===== 输入模式状态 =====
 const accountsText = ref('')
+const microsoftProtocol = ref<'auto' | 'graph'>('auto')
 const loginMode = ref<'auto' | 'custom'>('auto')
 const enableSmtp = ref(true)
 const customHost = ref('')
@@ -290,6 +296,7 @@ const saveSettings = () => {
 interface OAuthAccount {
   email: string
   provider: 'google' | 'microsoft'
+  protocol?: string
   status: 'pending' | 'authorizing' | 'success' | 'error'
 }
 
@@ -387,11 +394,6 @@ const oauthPrimaryButtonText = computed(() => {
   return t('batchAdd.authorizingBrowser')
 })
 
-const closeButtonText = computed(() => {
-  if (isOAuthAuthorizing.value) return t('batchAdd.stop')
-  return t('common.cancel')
-})
-
 const proxySelectOptions = computed(() => {
   const options = (proxyOptions.value || []).map((item: any) => ({
     label: item.endpoint ? `${item.name} (${item.endpoint})` : item.name,
@@ -413,6 +415,7 @@ const loadProxyOptions = async () => {
 // ===== 初始化与重置 =====
 const resetState = () => {
   accountsText.value = ''
+  microsoftProtocol.value = 'auto'
   loginMode.value = 'auto'
   enableSmtp.value = true
   customHost.value = ''
@@ -483,7 +486,10 @@ const parseAccountInput = () => {
   lines.forEach((line, index) => {
     if (!line.trim()) return
 
-    const parts = splitAccountInputLine(line)
+    const fields = normalizeAccountInputLine(line).split('----')
+    const parts = microsoftProtocol.value === 'graph' && fields.length >= 4 &&
+      resolveOAuthProviderByDomain(fields[0].trim().split('@')[1]) !== 'google'
+      ? [...fields.slice(0, 3), fields.slice(3).join('----')] : splitAccountInputLine(line)
     const rawEmail = String(parts[0] || '').trim()
     const email = rawEmail.toLowerCase()
     const rowId = `${index}-${email || 'unknown'}`
@@ -504,6 +510,17 @@ const parseAccountInput = () => {
     const password = String(parts.length >= 3 && !isOAuthToken ? parts[2] : parts[1] || '').trim()
     const oauthClientId = String(parts[2] || '').trim()
     const oauthRefreshToken = String(parts[3] || '').trim()
+
+    if (microsoftProtocol.value === 'graph' && (oauthProvider === 'microsoft' ||
+      (!oauthProvider && (parts.length === 1 || fields.length >= 4)))) {
+      const graph = { row_id: rowId, email, password: '', protocol: 'graph', verify_smtp: false }
+      if (parts.length >= 4 && oauthClientId && oauthRefreshToken) {
+        accounts.push({ ...graph, oauth_client_id: oauthClientId, oauth_refresh_token: oauthRefreshToken })
+      } else {
+        accounts.push({ ...graph, oauth_only: true })
+      }
+      return
+    }
 
     if (!password) {
       if (oauthProvider) {
@@ -801,6 +818,7 @@ const waitForWebOAuthCallback = (
 
     const handler = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return
+      if (popupWindow && event.source !== popupWindow) return
       const detail = event.data || {}
       if (detail.source !== 'oauth2-callback') return
 
@@ -878,7 +896,7 @@ const startOAuthAuthorization = async () => {
       oauthAuthPhase.value = 'preparing'
       activePopupWindow = null
 
-      const res = await batchLoginAPI.getOAuth2AuthUrl(account.provider, isDesktop, account.email)
+      const res = await batchLoginAPI.getOAuth2AuthUrl(account.provider, isDesktop, account.email, account.protocol)
       const authUrl = res.data?.auth_url || res.auth_url
 
       if (!authUrl) {
@@ -1040,10 +1058,12 @@ defineExpose({
     results.value = []
   },
   // 添加 OAuth 待授权邮箱（在同一弹窗内显示）
-  addOAuthAccounts: (pendingAccounts: Array<{ email: string, provider: string }>) => {
+  addOAuthAccounts: (pendingAccounts: Array<{ email: string, provider: string, protocol?: string }>) => {
+    if (pendingAccounts.some(item => item.protocol === 'graph')) microsoftProtocol.value = 'graph'
     oauthAccounts.value = pendingAccounts.map(a => ({
       email: a.email,
       provider: a.provider as 'google' | 'microsoft',
+      protocol: a.protocol,
       status: 'pending' as const
     }))
     oauthCurrentIndex.value = -1

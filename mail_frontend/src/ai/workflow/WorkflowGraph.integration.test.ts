@@ -1,6 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Graph from './WorkflowGraph.vue'
+import { taskTemplates, templateDraft } from './taskTemplates'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { graphOf, normalizeDraft } from './model'
 
@@ -12,6 +13,33 @@ afterEach(() => {
 })
 
 describe('workflow graph synchronization with Vue Flow', () => {
+  it('forks at the mailbox source and rejoins at preview without losing the review boundary', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    })
+    Object.defineProperty(SVGElement.prototype, 'getBBox', {
+      configurable: true, value: () => ({ x: 0, y: 0, width: 0, height: 0 })
+    })
+    const draft = templateDraft(taskTemplates[0], key => key)
+    const wrapper = mount(Graph, { props: { draft } })
+    await flushPromises()
+    expect(wrapper.findAll('.vue-flow__node-action')).toHaveLength(draft.steps.length)
+    expect(wrapper.findAll('.vue-flow__edge-path')).toHaveLength(9)
+    const store = useVueFlow(wrapper.getComponent(VueFlow).props('id'))
+    expect(store.getEdges.value.filter(edge => edge.source === 'step:choice')
+      .map(edge => [edge.sourceHandle, edge.target])).toEqual([['true', 'step:plan'], ['false', 'step:pairs']])
+    await wrapper.setProps({ selectedId: 'step:addresses', activeEdges: ['choice-pairs'] })
+    await flushPromises()
+    expect(wrapper.findAll('.vue-flow__edge-path')).toHaveLength(9)
+    const flow = wrapper.getComponent(VueFlow)
+    expect(flow.props('nodesConnectable')).toBe(true)
+    flow.vm.$emit('connect', { source: 'step:choice', sourceHandle: 'true', target: 'step:review' })
+    expect(wrapper.emitted('connect')).toEqual([[{ source: 'step:choice', branch: 'true', target: 'step:review' }]])
+    wrapper.unmount()
+  })
+
   it('keeps every edge when AI replaces an empty draft with nodes and branches', async () => {
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
@@ -29,7 +57,7 @@ describe('workflow graph synchronization with Vue Flow', () => {
     const generated = normalizeDraft({
       steps: [
         { step_id: 'condition', plugin_id: 'builtin:condition', name: '主题匹配判断' },
-        { step_id: 'notify', plugin_id: 'mail:group_notify', name: '钉钉群通知' }
+        { step_id: 'notify', plugin_id: 'mail:group_notify', name: '钉钉群通知', parameters: { provider: 'dingtalk' } }
       ]
     })
     const graph = graphOf(generated)
@@ -53,6 +81,7 @@ describe('workflow graph synchronization with Vue Flow', () => {
       ['notify-end', 'always', 'input']
     ])
     expect(wrapper.findAll('.vue-flow__edge-path')).toHaveLength(4)
+    expect(wrapper.find('.workflow-icon [data-notification="dingtalk"]').exists()).toBe(true)
     flow.vm.$emit('connect', { source: 'start', target: 'step:notify', sourceHandle: 'always' })
     expect(wrapper.emitted('connect')).toBeUndefined()
     await wrapper.setProps({ disabled: false, now: 3000, results: {

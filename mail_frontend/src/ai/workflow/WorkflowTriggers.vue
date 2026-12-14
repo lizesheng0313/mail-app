@@ -29,18 +29,12 @@
           </label>
           <template v-if="item.trigger_type === 'email'">
             <label class="trigger-label">{{ t('workflowCanvas.triggerPhase') }}
-              <select :value="item.trigger_config.phase || 'after_receive'" :disabled="disabled" class="trigger-input"
-                      :aria-label="t('workflowCanvas.triggerPhase')" @change="changePhase(item, input($event))">
-                <option value="after_receive">{{ t('workflowCanvas.phase_after_receive') }}</option>
-                <option value="before_receive">{{ t('workflowCanvas.phase_before_receive') }}</option>
-              </select>
+              <CustomSelect :model-value="item.trigger_config.phase || 'after_receive'" :options="phaseOptions" :disabled="disabled"
+                class="mt-1.5 text-gray-900" size="compact" :aria-label="t('workflowCanvas.triggerPhase')" @change="changePhase(item, String($event))" />
             </label>
             <label class="trigger-label">{{ t('workflowCanvas.triggerMatchMode') }}
-              <select :value="item.trigger_config.rules ? 'rules' : 'simple'" :disabled="disabled" class="trigger-input"
-                      :aria-label="t('workflowCanvas.triggerMatchMode')" @change="changeMatchMode(item, input($event))">
-                <option value="simple">{{ t('workflowCanvas.triggerSimple') }}</option>
-                <option value="rules">{{ t('workflowCanvas.triggerRules') }}</option>
-              </select>
+              <CustomSelect :model-value="item.trigger_config.rules ? 'rules' : 'simple'" :options="modeOptions" :disabled="disabled"
+                class="mt-1.5 text-gray-900" size="compact" :aria-label="t('workflowCanvas.triggerMatchMode')" @change="changeMatchMode(item, String($event))" />
             </label>
             <label v-if="item.trigger_config.rules" class="trigger-label">{{ t('workflowCanvas.triggerRules') }}
               <textarea :value="edits[String(item.id)]?.rules ?? JSON.stringify(item.trigger_config.rules, null, 2)" rows="6"
@@ -49,10 +43,9 @@
             </label>
             <template v-else>
               <label class="trigger-label">{{ t('workflowCanvas.triggerMatchField') }}
-                <select :value="item.trigger_config.match_type" :disabled="disabled" class="trigger-input"
-                        :aria-label="t('workflowCanvas.triggerMatchField')" @change="config(item, { match_type: input($event) })">
-                  <option v-for="key in matchTypes" :key="key" :value="key">{{ t(`workflowCanvas.match_${key}`) }}</option>
-                </select>
+                <CustomSelect :model-value="item.trigger_config.match_type || ''" :options="matchOptions" :disabled="disabled"
+                  class="mt-1.5 text-gray-900" size="compact" :aria-label="t('workflowCanvas.triggerMatchField')" :placeholder="t('workflowEditor.select')"
+                  @change="config(item, { match_type: $event })" />
               </label>
               <label class="trigger-label">{{ t('workflowCanvas.triggerMatchContent') }}
                 <input :value="item.trigger_config.match_content" :disabled="disabled" class="trigger-input"
@@ -60,12 +53,8 @@
               </label>
             </template>
             <label v-if="item.trigger_config.phase !== 'before_receive'" class="trigger-label">{{ t('workflowCanvas.triggerTiming') }}
-              <select :value="scheduleOf(item)?.mode || 'immediate'" :disabled="disabled" class="trigger-input"
-                      :aria-label="t('workflowCanvas.triggerTiming')" @change="changeTiming(item, input($event))">
-                <option value="immediate">{{ t('workflowCanvas.timing_immediate') }}</option>
-                <option value="fixed_times">{{ t('workflowCanvas.timing_fixed_times') }}</option>
-                <option value="random_window">{{ t('workflowCanvas.timing_random_window') }}</option>
-              </select>
+              <CustomSelect :model-value="scheduleOf(item)?.mode || 'immediate'" :options="timingOptions" :disabled="disabled"
+                class="mt-1.5 text-gray-900" size="compact" :aria-label="t('workflowCanvas.triggerTiming')" @change="changeTiming(item, String($event))" />
             </label>
             <label v-if="scheduleOf(item)?.mode === 'fixed_times'" class="trigger-label">{{ t('workflowCanvas.triggerTimes') }}
               <input :value="edits[String(item.id)]?.times ?? (scheduleOf(item)?.time_points || []).join(', ')" :disabled="disabled" class="trigger-input"
@@ -108,6 +97,7 @@
 </template>
 
 <script setup lang="ts">
+import CustomSelect from '@/components/CustomSelect/index.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { TrashIcon } from '@heroicons/vue/24/outline'
@@ -125,7 +115,15 @@ const { t } = useI18n()
 const activeId = ref('')
 const activeItem = computed(() => props.items.find(item => String(item.id) === activeId.value) || props.items[0])
 const configurations = new Map<string, Map<string, Record<string, any>>>()
-const matchTypes = ['sender_contains', 'recipient_contains', 'subject_contains', 'content_contains']
+const labeled = (prefix: string, values: string[]) => computed(() =>
+  values.map(value => ({ value, label: t('workflowCanvas.' + prefix + '_' + value) })))
+const phaseOptions = labeled('phase', ['after_receive', 'before_receive'])
+const matchOptions = labeled('match', ['sender_contains', 'recipient_contains', 'subject_contains', 'content_contains'])
+const timingOptions = labeled('timing', ['immediate', 'fixed_times', 'random_window'])
+const modeOptions = computed(() => [
+  { value: 'simple', label: t('workflowCanvas.triggerSimple') },
+  { value: 'rules', label: t('workflowCanvas.triggerRules') }
+])
 const input = (event: Event) => (event.target as HTMLInputElement).value
 const supported = (item: WorkflowTrigger) => item.trigger_type === 'manual' || (triggerTypes as readonly string[]).includes(item.trigger_type)
 const typeName = (kind: string) => kind === 'manual' || (triggerTypes as readonly string[]).includes(kind) ? t(`workflowCanvas.trigger_${kind}`) : kind === 'webhook' ? 'Webhook' : kind
@@ -184,6 +182,7 @@ watch(() => props.items.map(item => String(item.id)), (ids, previous = []) => {
 
 <style scoped>
 .trigger-input { display: block; width: 100%; margin-top: 6px; border: 1px solid #e5e7eb; border-radius: 7px; padding: 7px 8px; background: white; color: #111827; font-size: 12px; line-height: 18px; outline: none; }
+input.trigger-input { @apply h-8 py-0; }
 .trigger-input:focus { border-color: #4ade80; }
 .trigger-input[aria-invalid="true"] { border-color: #f87171; }
 .trigger-input:disabled { background: #f8fafc; opacity: .6; }

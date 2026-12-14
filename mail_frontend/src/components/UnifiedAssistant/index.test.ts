@@ -313,6 +313,49 @@ describe('one assistant entry', () => {
 })
 
 describe('cat launcher', () => {
+  it('avoids node properties on the left while the palette is on the right', async () => {
+    const saved = JSON.stringify({ x: 180, y: 260 })
+    localStorage.setItem('unified_assistant_position', saved)
+    const wrapper = mountAssistant()
+    const propertiesSide = ref<'left' | 'right' | ''>('left')
+    const unregister = registerWorkflowAssistant({ paletteRight: ref(true), propertiesSide, name: ref('任务'),
+      messages: ref([]), busy: ref(false), ready: ref(true), errors: ref([]), submit: vi.fn(), stop: vi.fn() })
+    await flushPromises()
+    expect(wrapper.get('.unified-assistant').attributes('style')).toContain('left: 680px')
+    propertiesSide.value = ''
+    await nextTick()
+    expect(wrapper.get('.unified-assistant').attributes('style')).toContain('left: 180px')
+    expect(localStorage.getItem('unified_assistant_position')).toBe(saved)
+    unregister()
+  })
+
+  it('keeps the default launcher clear of an expanded right node panel', async () => {
+    const wrapper = mountAssistant()
+    const paletteRight = ref(true)
+    const unregister = registerWorkflowAssistant({ paletteRight, name: ref('任务'), messages: ref([]), busy: ref(false),
+      ready: ref(true), errors: ref([]), submit: vi.fn(), stop: vi.fn() })
+    await flushPromises()
+    expect(wrapper.get('.unified-assistant').attributes('style')).toContain('left: 680px')
+    paletteRight.value = false
+    await nextTick()
+    expect(wrapper.get('.unified-assistant').attributes('style')).toContain('right: 24px')
+    unregister()
+  })
+
+  it.each([{ x: 18, y: 78 }, { x: 182, y: 262 }])('keeps the node column clear without changing the saved position %o', async point => {
+    const saved = JSON.stringify(point)
+    localStorage.setItem('unified_assistant_position', saved)
+    const wrapper = mountAssistant()
+    const unregister = registerWorkflowAssistant({ name: ref('任务'), messages: ref([]), busy: ref(false),
+      ready: ref(true), errors: ref([]), submit: vi.fn(), stop: vi.fn() })
+    await flushPromises()
+    expect(wrapper.get('.unified-assistant').attributes('style')).toContain('right: 24px')
+    unregister()
+    await nextTick()
+    expect(wrapper.get('.unified-assistant').attributes('style')).toContain('left: ' + point.x + 'px')
+    expect(localStorage.getItem('unified_assistant_position')).toBe(saved)
+  })
+
   it('greets once after a delay and dismisses without repeating', async () => {
     vi.useFakeTimers()
     const wrapper = mountAssistant()

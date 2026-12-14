@@ -6,25 +6,41 @@
         <button type="button" class="p-1 text-gray-500" :aria-label="t('common.close')" @click="emit('close')"><XMarkIcon class="h-5 w-5" /></button>
       </header>
       <div class="min-h-0 overflow-y-auto p-5">
-        <div class="mb-4 grid grid-cols-2 gap-3">
+        <div v-if="interactive.length" class="mb-4 space-y-3">
+          <div v-for="step in interactive.filter(item => item.parameters?.allow_generate)" :key="step.step_id">
+            <div class="mb-1 text-sm font-medium">{{ step.name }}</div>
+            <CustomSelect :model-value="choices[step.step_id] || 'existing'" size="sm" :aria-label="step.name"
+              :options="[{ value: 'existing', label: t('workflowCanvas.templates.existingSource') },
+                { value: 'generate', label: t('workflowCanvas.templates.generate') }]"
+              @change="choices[step.step_id] = String($event); result = null" />
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="rounded-full bg-amber-50 px-2 py-1 text-xs text-amber-700">{{ t('workflowTest.simulation') }}</span>
+            <button type="button" :disabled="testing" class="h-10 rounded-lg bg-primary-600 px-4 text-sm text-white" @click="test">
+              {{ t(testing ? 'workflowTest.testing' : 'workflowTest.start') }}
+            </button>
+          </div>
+        </div>
+        <div v-else class="mb-4 grid grid-cols-2 gap-3">
           <button v-for="kind in ['existing','generate'] as const" :key="kind" type="button" class="rounded-xl border px-3 py-4 text-sm font-medium" :class="source === kind ? 'border-primary-400 bg-primary-50 text-primary-700' : 'border-gray-200 text-gray-700'" :disabled="testing" @click="chooseSource(kind)">{{ t(`workflowTest.${kind}`) }}</button>
         </div>
-        <div v-if="source" class="mb-4 flex flex-wrap items-center gap-2">
-          <select v-if="source === 'existing' && !ready" v-model="mailType" class="rounded-lg border border-gray-200 px-3 py-2 text-sm" :aria-label="t('workflowTest.mailType')" @change="page = 1; loadEmails()">
-            <option v-for="kind in mailTypes" :key="kind" :value="kind">{{ t(`workflowTest.${kind}`) }}</option>
-          </select>
+        <div v-if="source" class="mb-4 items-center gap-2" :class="source === 'existing' && !ready ? 'grid grid-cols-2 sm:flex' : 'flex'">
           <template v-if="source === 'existing' && !ready">
-            <select v-model="folder" class="rounded-lg border border-gray-200 px-3 py-2 text-sm" :aria-label="t('workflowTest.folder')" @change="page = 1; loadEmails()"><option value="inbox">{{ t('mail.inbox') }}</option><option value="spam">{{ t('mailSpam.title') }}</option></select>
-            <input v-model="search" class="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm" :aria-label="t('workflowCanvas.search')" @keydown.enter="page = 1; loadEmails()" />
-            <button type="button" class="rounded-lg border px-3 py-2 text-sm" @click="page = 1; loadEmails()">{{ t('workflowCanvas.search') }}</button>
+            <CustomSelect v-model="mailType" :options="mailTypes" size="sm" class="min-w-0 text-gray-900 sm:w-36"
+              :aria-label="t('workflowTest.mailType')" @change="searchEmails" />
+            <CustomSelect v-model="folder" :options="folders" size="sm" class="min-w-0 text-gray-900 sm:w-32"
+              :aria-label="t('workflowTest.folder')" @change="searchEmails" />
+            <form class="col-span-2 flex min-w-0 flex-1 gap-2" @submit.prevent="searchEmails">
+              <input v-model="search" class="h-10 min-w-0 flex-1 rounded-lg border border-gray-200 px-3 text-sm" :aria-label="t('workflowCanvas.search')" />
+              <button type="submit" class="h-10 rounded-lg border px-3 text-sm">{{ t('workflowCanvas.search') }}</button>
+            </form>
           </template>
           <template v-if="source === 'generate'">
-            <select v-model="scenario" class="rounded-lg border border-gray-200 px-3 py-2 text-sm" :aria-label="t('workflowTest.scenario')" :disabled="loading || testing">
-              <option v-for="kind in ['match','miss','boundary']" :key="kind" :value="kind">{{ t(`workflowTest.${kind}`) }}</option>
-            </select>
-            <button type="button" class="rounded-lg border px-3 py-2 text-sm" :disabled="loading || testing" @click="generate">{{ t('workflowTest.regenerate') }}</button>
+            <CustomSelect v-model="scenario" :options="scenarios" size="sm" class="min-w-0 flex-1 text-gray-900 sm:max-w-56"
+              :aria-label="t('workflowTest.scenario')" :disabled="loading || testing" />
+            <button type="button" class="rounded-lg border px-3 h-10 text-sm" :disabled="loading || testing" @click="generate">{{ t('workflowTest.regenerate') }}</button>
           </template>
-          <button v-if="source === 'existing' && ready" type="button" class="rounded-lg border px-3 py-2 text-sm" :disabled="testing" @click="ready = false; result = null; loadEmails()">{{ t('workflowTest.reselect') }}</button>
+          <button v-if="source === 'existing' && ready" type="button" class="rounded-lg border px-3 h-10 text-sm" :disabled="testing" @click="ready = false; result = null; loadEmails()">{{ t('workflowTest.reselect') }}</button>
         </div>
         <p v-if="loading" role="status" class="py-5 text-center text-sm text-gray-500">{{ t('common.loading') }}</p>
         <template v-if="source === 'existing' && !ready && !loading">
@@ -42,11 +58,14 @@
         </template>
         <form v-if="ready" class="space-y-3" @submit.prevent="test"><fieldset :disabled="testing" class="space-y-3">
           <div class="grid gap-3 sm:grid-cols-2">
-            <label class="text-xs text-gray-500">{{ t('workflowTest.mailType') }}<select v-model="sample.mailbox_type" @change="sample.mailbox_id = null" class="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900"><option v-for="kind in mailTypes" :key="kind" :value="kind">{{ t(`workflowTest.${kind}`) }}</option></select></label>
+            <label class="min-w-0 text-xs text-gray-500">{{ t('workflowTest.mailType') }}
+              <CustomSelect v-model="sample.mailbox_type" :options="mailTypes" size="sm" class="mt-1 text-gray-900"
+                :aria-label="t('workflowTest.mailType')" :disabled="testing" @change="sample.mailbox_id = null" />
+            </label>
 
-            <label v-for="field in ['from_addr','to_addr'] as const" :key="field" class="text-xs text-gray-500">{{ t(field === 'from_addr' ? 'common.sender' : 'common.recipient') }}<input v-model="sample[field]" maxlength="500" class="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900" /></label>
+            <label v-for="field in ['from_addr','to_addr'] as const" :key="field" class="text-xs text-gray-500">{{ t(field === 'from_addr' ? 'common.sender' : 'common.recipient') }}<input v-model="sample[field]" maxlength="500" class="mt-1 w-full rounded-lg border border-gray-200 px-3 h-10 text-sm text-gray-900" /></label>
           </div>
-          <label class="block text-xs text-gray-500">{{ t('workflowTest.subject') }}<input v-model="sample.subject" maxlength="1000" class="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900" data-testid="test-subject" /></label>
+          <label class="block text-xs text-gray-500">{{ t('workflowTest.subject') }}<input v-model="sample.subject" maxlength="1000" class="mt-1 w-full rounded-lg border border-gray-200 px-3 h-10 text-sm text-gray-900" data-testid="test-subject" /></label>
           <label class="block text-xs text-gray-500">{{ t('workflowTest.body') }}<textarea v-model="sample.content_text" rows="6" maxlength="50000" class="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900" data-testid="test-body" /></label>
           <div class="flex items-center justify-between text-xs text-gray-500"><span>{{ t('workflowTest.attachments') }}</span><button type="button" :disabled="sample.attachments.length >= 10" class="text-primary-600" @click="sample.attachments.push({ filename: 'sample.txt', content_type: 'text/plain', content_text: '' })">{{ t('workflowTest.addAttachment') }}</button></div>
           <div v-for="(attachment,index) in sample.attachments" :key="index" class="space-y-2 rounded-xl border border-gray-200 p-3">
@@ -75,7 +94,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import CustomSelect from '@/components/CustomSelect/index.vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { emailAPI } from '@/api/email'
@@ -83,6 +103,9 @@ import { authoringApi } from './api'
 import { clone, graphOf, type Draft } from './model'
 
 const props = defineProps<{ draft: Draft }>()
+const choices = ref<Record<string, string>>({})
+const interactive = computed(() => props.draft.steps.filter(item =>
+  ['mail:request_mailboxes', 'mail:generate_mailboxes', 'mail:review_pairs', 'mail:pair_mailboxes'].includes(item.plugin_id)))
 const emit = defineEmits<{ close: []; result: [value: any] }>()
 const { t, te, locale } = useI18n()
 const fieldLabel = (field: string) => {
@@ -94,7 +117,13 @@ const operatorLabel = (operator: string) => te(`workflowTest.op_${operator}`) ? 
 const dialogRoot = ref<HTMLElement>()
 const previousFocus = document.activeElement as HTMLElement | null
 onMounted(() => dialogRoot.value?.focus())
-const mailTypes = ['system','hosted','external']
+const testOptions = (values: string[]) => values.map(value => ({ value, label: t('workflowTest.' + value) }))
+const mailTypes = computed(() => testOptions(['system', 'hosted', 'external']))
+const scenarios = computed(() => testOptions(['match', 'miss', 'boundary']))
+const folders = computed(() => [
+  { value: 'inbox', label: t('mail.inbox') },
+  { value: 'spam', label: t('mailSpam.title') }
+])
 const source = ref(''), mailType = ref('system'), scenario = ref('match'), folder = ref('inbox'), search = ref('')
 const page = ref(1), pages = ref(1), emails = ref<any[]>([])
 const ready = ref(false), loading = ref(false), testing = ref(false), error = ref(''), result = ref<any>(null)
@@ -105,7 +134,12 @@ const failure = (cause: any) => cause?.response?.data?.detail || cause?.message 
 const nodeTitle = (id: string) => graphOf(props.draft).nodes.find(node => node.id === id)?.title || id
 function chooseSource(value: string) {
   generation++; source.value = value; ready.value = false; result.value = null; error.value = ''; sample.value = empty()
-  if (value === 'existing') { page.value = 1; void loadEmails() } else void generate()
+  if (value === 'existing') searchEmails()
+  else void generate()
+}
+function searchEmails() {
+  page.value = 1
+  void loadEmails()
 }
 async function loadEmails() {
   const current = ++generation; loading.value = true; error.value = ''
@@ -143,7 +177,9 @@ async function test() {
   if (testing.value || loading.value) return
   const current = ++generation; testing.value = true; error.value = ''; result.value = null
   try {
-    const response: any = await authoringApi.preview(clone(props.draft),{ ...clone(sample.value), mailbox_id: Number(sample.value.mailbox_id) || null },true)
+    const response: any = interactive.value.length
+      ? await authoringApi.preview(clone(props.draft), {}, false, clone(choices.value))
+      : await authoringApi.preview(clone(props.draft),{ ...clone(sample.value), mailbox_id: Number(sample.value.mailbox_id) || null },true)
     if (current !== generation || disposed) return
     if (response.code !== 0) throw new Error(response.message)
     result.value = response.data; emit('result',response.data)

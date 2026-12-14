@@ -20,26 +20,27 @@
     </div>
 
     <div class="rounded-lg bg-white p-5 shadow-sm">
-      <div class="flex items-center justify-between gap-4">
-        <div class="flex items-center gap-4">
-          <BaseInput
-            v-model="filters.search"
-            placeholder="客户/模板/主题/原因"
-            size="sm"
-            class="w-72"
-            @keyup.enter="loadRows(1)"
-          />
-          <div class="w-36">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto sm:gap-4">
+          <div class="w-full sm:w-72">
+            <BaseInput
+              v-model="filters.search"
+              placeholder="客户/模板/主题/原因"
+              size="sm"
+              @keyup.enter="loadRows(1)"
+            />
+          </div>
+          <div class="min-w-0 flex-1 sm:w-36 sm:flex-none">
             <CustomSelect v-model="filters.review_status" :options="reviewOptions" placeholder="全部审核" size="sm" />
           </div>
-          <button type="button" class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700" @click="loadRows(1)">
+          <button type="button" class="px-4 h-10 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700" @click="loadRows(1)">
             查询
           </button>
         </div>
         <button
           v-if="activeTab === 'templates'"
           type="button"
-          class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
+          class="px-4 h-10 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
           :disabled="!selectedTemplateIds.length || scanningAdPrefix"
           @click="handleBatchScanAdPrefix"
         >

@@ -8,6 +8,16 @@ export interface DomainFreshnessItem {
 
 export const NEW_DOMAIN_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 
+export function canGenerateHostedMailbox(item: {
+  verification_status?: string; status?: string; is_active?: boolean | number
+  is_deleted?: boolean | number; expires_at?: number | string | null
+}) {
+  const status = String(item?.verification_status || item?.status || '').toLowerCase()
+  const expiry = Number(item?.expires_at || 0)
+  return status === 'verified' && item.is_active !== false && item.is_active !== 0 &&
+    !item.is_deleted && (!expiry || expiry > Date.now())
+}
+
 export const isNewDomain = (domain: DomainFreshnessItem, now = Date.now()) => {
   const cutoff = now - NEW_DOMAIN_WINDOW_MS
   const createdAt = Number(domain.created_at || 0)

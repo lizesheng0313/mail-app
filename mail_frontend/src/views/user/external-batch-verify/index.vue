@@ -25,8 +25,7 @@
                 v-model="selectedProxyId"
                 :options="proxySelectOptions"
                 :disabled="verifyBusy"
-                size="sm"
-                class="verify-select"
+                size="compact"
                 placeholder="不使用代理"
               />
             </div>
@@ -269,8 +268,7 @@
                 <CustomSelect
                   v-model="failureReasonFilter"
                   :options="failureReasonOptions"
-                  size="sm"
-                  class="verify-select"
+                  size="compact"
                   placeholder="全部原因"
                 />
               </div>
@@ -1506,10 +1504,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.verify-select :deep(button[aria-expanded]) {
-  @apply h-8 rounded border-gray-200 pl-2 pr-7 text-xs;
-}
-
 .mailbox-checkbox {
   appearance: none;
   -webkit-appearance: none;

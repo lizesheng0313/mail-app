@@ -1,0 +1,202 @@
+<template>
+  <div class="absolute inset-0 z-[4100] flex justify-end bg-slate-900/10" @keydown.esc.stop>
+    <section role="dialog" :aria-label="prompt.title" aria-modal="true"
+      class="flex h-full w-full min-w-0 max-w-[480px] flex-col bg-white shadow-xl">
+      <header class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <h2 class="truncate text-base font-semibold text-slate-900">{{ prompt.title }}</h2>
+        <button type="button" class="shrink-0 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+          @click="emit('stop')">{{ t('workflowCanvas.stop') }}</button>
+      </header>
+      <div class="min-h-0 flex-1 overflow-y-auto p-5">
+        <MailboxPicker v-if="prompt.kind === 'mailboxes'" v-model="selected" :single="prompt.mode === 'single'"
+          :initial-source="initialSource" :fixed-provider="prompt.source === 'microsoft' ? 'microsoft' : undefined"
+          :lock-source="prompt.source !== 'all'" :disabled="busy" @source="selected = []" />
+        <div v-else-if="prompt.kind === 'create'" class="space-y-4">
+          <div>
+            <div class="mb-1.5 text-xs text-slate-600">{{ t('workflowCanvas.mailboxPicker.type') }}</div>
+            <CustomSelect v-model="source" :options="createOptions" :disabled="busy || prompt.source !== 'choose'"
+              size="sm" :aria-label="t('workflowCanvas.mailboxPicker.type')" />
+          </div>
+          <div v-if="source === 'hosted'">
+            <div class="mb-1.5 text-xs text-slate-600">{{ t('home.customGenerateDomainLabel') }}</div>
+            <CustomSelect v-model="domainId" :options="domains" size="sm" :aria-label="t('home.customGenerateDomainLabel')"
+              :disabled="busy || loading || !domains.length || !!prompt.domain_id"
+              :placeholder="loading ? t('common.loading') : t('home.customGenerateDomainLabel')" />
+            <div v-if="!loading && !domains.length" role="status" class="mt-2 text-xs text-slate-500">
+              {{ tr('noDomain') }}
+              <button type="button" class="ml-2 text-primary-700" @click="loadDomains">{{ t('common.retry') }}</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-700">
+            <span>{{ t('home.customGenerateQuantityLabel') }}</span><strong>{{ prompt.count }}</strong>
+          </div>
+          <div v-if="prompt.created" class="text-sm text-emerald-700">{{ tr('created', { count: prompt.created }) }}</div>
+          <div v-if="prompt.error" class="text-sm text-amber-700" role="alert">{{ prompt.error }}</div>
+        </div>
+        <template v-else-if="prompt.kind === 'review'">
+          <div v-if="loading" class="py-8 text-center text-sm text-slate-500" role="status">{{ t('common.loading') }}</div>
+          <button v-else-if="!result" class="text-primary-700" type="button" @click="loadReview">{{ t('common.retry') }}</button>
+          <template v-else-if="result">
+            <div class="mb-4 flex flex-wrap gap-2 text-xs tabular-nums" role="status">
+              <span v-for="(count, key) in summary" :key="key" class="rounded-md bg-slate-50 px-2 py-1.5" :class="tones[key]">
+                {{ tr(key) }} <strong>{{ count }}</strong>
+              </span>
+            </div>
+            <p v-if="result.excluded" class="mb-3 text-xs text-amber-700">{{ tr('excluded', { count: result.excluded }) }}</p>
+            <p v-if="openError" role="alert" class="mb-3 text-xs text-red-600">{{ t('common.operationFailed') }}</p>
+            <div v-if="pages > 1" class="mb-3 flex items-center justify-end gap-3 text-xs">
+              <button type="button" class="text-primary-700 disabled:text-gray-400" :disabled="page <= 1" @click="page--">{{ t('pagination.prevPage') }}</button>
+              <span>{{ page }} / {{ pages }}</span>
+              <button type="button" class="text-primary-700 disabled:text-gray-400" :disabled="page >= pages" @click="page++">{{ t('pagination.nextPage') }}</button>
+            </div>
+            <div class="divide-y divide-gray-100 rounded-xl border border-gray-200">
+              <article v-for="row in visibleRows" :key="row.id" class="space-y-2 px-3 py-3">
+                <div class="flex items-start justify-between gap-3">
+                  <span class="min-w-0 break-all text-sm font-medium text-slate-900">{{ row.email }}</span>
+                  <span class="shrink-0 text-xs" :class="tones[status(row)]">{{ tr(status(row)) }}</span>
+                </div>
+                <div v-if="row.auxiliary" class="flex items-center gap-1.5 text-sm text-slate-600">
+                  <ArrowTurnDownRightIcon class="h-4 w-4 shrink-0 text-primary-600" />
+                  <span class="break-all">{{ row.auxiliary.email }}</span>
+                </div>
+                <div v-if="row.auxiliary" class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <a :href="securityUrl" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs text-primary-700 hover:underline"
+                    @click="openSecurity($event, securityUrl)">
+                    {{ tr('security') }} <ArrowTopRightOnSquareIcon class="h-3.5 w-3.5" />
+                  </a>
+                  <CustomSelect class="w-36" size="compact" :model-value="status(row)" :options="outcomes"
+                    :aria-label="tr('mark') + ' ' + row.email" @change="marks[row.id] = String($event)" />
+                </div>
+              </article>
+            </div>
+          </template>
+        </template>
+        <div v-if="error" role="alert" class="mt-3 text-sm text-red-600">{{ error }}</div>
+      </div>
+      <footer class="flex flex-wrap items-center justify-end gap-3 border-t border-gray-100 px-5 py-4">
+        <button v-if="prompt.kind === 'mailboxes' && prompt.allow_generate" type="button"
+          :disabled="busy || !!selected.length" @click="submit(true)"
+          class="h-10 rounded-lg border border-primary-200 px-4 text-sm text-primary-700 hover:bg-primary-50 disabled:opacity-40">
+          {{ tr('generate') }}
+        </button>
+        <button type="button" class="h-10 rounded-lg bg-primary-600 px-4 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-40"
+          :disabled="busy || !ready" @click="submit(false)">
+          {{ t(prompt.kind === 'create' ? 'home.customGenerateConfirm' : 'common.confirm') }}
+        </button>
+      </footer>
+    </section>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ArrowTopRightOnSquareIcon, ArrowTurnDownRightIcon } from '@heroicons/vue/24/outline'
+import { hostedDomainAPI } from '@/api/hostedDomain'
+import { isAndroidApp, isTauri } from '@/services/clientPlatform'
+import { openExternalAuthUrl } from '@/utils/openExternalAuthUrl'
+import CustomSelect from '@/components/CustomSelect/index.vue'
+import { reviewAddresses, type AddressReview, type Preview } from '@/components/Mail/MicrosoftAuxiliary/candidates'
+import { canGenerateHostedMailbox } from '@/components/Mail/SystemMailbox/domainFreshness'
+import MailboxPicker from '@/components/Mail/MailboxPicker/index.vue'
+import type { MailboxRef } from '@/components/Mail/MailboxPicker/api'
+import { authoringApi } from './api'
+import type { RunPrompt } from './interaction'
+
+const props = defineProps<{ prompt: RunPrompt; execution: number }>()
+const emit = defineEmits<{ stop: [] }>()
+const { t } = useI18n()
+const tr = (key: string, params = {}) => t('workflowCanvas.templates.' + key, params)
+const busy = ref(false)
+const selected = ref<MailboxRef[]>([])
+const initialSource = computed(() => {
+  const item = props.prompt
+  if (item.kind !== 'mailboxes') return
+  if (item.source === 'microsoft') return 'external'
+  return item.source === 'all' ? item.allow_generate ? 'hosted' : undefined : item.source
+})
+const source = ref(props.prompt.kind === 'create' && props.prompt.source === 'system' ? 'system' : 'hosted')
+const domainId = ref(props.prompt.kind === 'create' ? props.prompt.domain_id || 0 : 0)
+const domains = ref<{ value: number; label: string }[]>([])
+const createOptions = computed(() => ['hosted', 'system'].map(value => ({ value, label: t('developerWebhook.type_' + value) })))
+const securityUrl = 'https://account.microsoft.com/security'
+const result = ref<Preview>()
+const page = ref(1)
+const pageSize = 20
+const pages = computed(() => Math.ceil((result.value?.items.length || 0) / pageSize))
+const visibleRows = computed(() => result.value?.items.slice((page.value - 1) * pageSize, page.value * pageSize))
+const openError = ref(false)
+const loading = ref(false)
+const error = ref('')
+const marks = ref<Record<number, string>>({})
+const tones: Record<string, string> = {
+  pending: 'text-blue-700', done: 'text-emerald-700', failed: 'text-red-600', skipped: 'text-gray-500',
+  existing: 'text-gray-500', duplicate: 'text-amber-700', missing: 'text-amber-700'
+}
+const outcomes = computed(() => ['pending', 'done', 'failed', 'skipped'].map(value => ({ value, label: tr(value) })))
+const status = (row: AddressReview) => marks.value[row.id] || row.status
+const summary = computed(() => {
+  const counts: Record<string, number> = { pending: 0, done: 0, failed: 0, skipped: 0 }
+  for (const row of result.value?.items || []) {
+    const key = status(row)
+    counts[['existing', 'duplicate', 'missing'].includes(key) ? 'skipped' : key]++
+  }
+  return counts
+})
+async function openSecurity(event: MouseEvent, url: string) {
+  if (!isTauri() && !isAndroidApp()) return
+  event.preventDefault()
+  openError.value = false
+  try { await openExternalAuthUrl(url) } catch { openError.value = true }
+}
+
+const ready = computed(() => {
+  if (props.prompt.kind === 'mailboxes') return !!selected.value.length
+  if (props.prompt.kind === 'review') return !!result.value
+  return source.value === 'system' || (!loading.value && domains.value.some(item => item.value === domainId.value))
+})
+async function loadDomains() {
+  if (loading.value || props.prompt.kind !== 'create' || source.value !== 'hosted') return
+  loading.value = true
+  error.value = ''
+  try {
+    const response: any = await hostedDomainAPI.listAllDomains()
+    if (response.code !== 0) throw new Error()
+    domains.value = (response.data?.items || []).filter(canGenerateHostedMailbox)
+      .map((item: { id: number; domain_name: string }) => ({ value: item.id, label: item.domain_name }))
+    if (domains.value.length === 1 && !domainId.value) domainId.value = domains.value[0].value
+  } catch { error.value = t('common.operationFailed') }
+  finally { loading.value = false }
+}
+async function loadReview() {
+  const item = props.prompt
+  if (item.kind !== 'review') return
+  loading.value = true
+  error.value = ''
+  try {
+    result.value = await reviewAddresses(item.primary, item.auxiliary[0]?.type || 'hosted', item.auxiliary)
+  } catch { error.value = tr('unavailable') }
+  finally { loading.value = false }
+}
+watch(source, loadDomains)
+onMounted(() => {
+  void loadDomains()
+  void loadReview()
+})
+async function submit(generate: boolean) {
+  const item = props.prompt
+  if (busy.value || (generate ? item.kind !== 'mailboxes' || !item.allow_generate || selected.value.length : !ready.value)) return
+  busy.value = true
+  error.value = ''
+  const value = item.kind === 'mailboxes' ? { mailboxes: selected.value, generate }
+    : item.kind === 'create' ? { source: source.value, ...(source.value === 'hosted' ? { domain_id: domainId.value } : {}) }
+    : { confirmed: true }
+  try {
+    const response: any = await authoringApi.answer(props.execution, item.request_id, value)
+    if (response.code !== 0) throw new Error()
+  } catch {
+    busy.value = false
+    error.value = t('common.operationFailed')
+  }
+}
+</script>

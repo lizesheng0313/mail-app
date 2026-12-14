@@ -9,7 +9,7 @@
             v-model="filters.keyword"
             placeholder="收件人/主题"
             size="sm"
-            class="h-10 w-64"
+            class="w-64"
           />
           <div class="w-36">
             <CustomSelect v-model="filters.status" :options="statusOptions" size="sm" />

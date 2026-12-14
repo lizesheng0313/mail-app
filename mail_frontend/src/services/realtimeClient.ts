@@ -10,6 +10,7 @@ type Scope = { guest_chat_token?: string; guest_mailboxes?: { id: number; claim_
 const messageEvents = new Set(['account_state_changed', 'chat_state_changed', 'guest_chat_changed', 'mail_changed'])
 let identity = { token: '', userId: 0 }
 let socket: Socket | null = null
+let unbindBrowser: (() => void) | undefined
 let signature = ''
 let enabled = true
 let epoch: string | null = null
@@ -96,6 +97,8 @@ function disconnect() {
   if (heartbeat) clearInterval(heartbeat)
   heartbeat = undefined
   if (socket) {
+    unbindBrowser?.()
+    unbindBrowser = undefined
     socket.removeAllListeners()
     socket.disconnect()
   }
@@ -130,6 +133,12 @@ function connect() {
     void sync()
     if (identity.userId && getClientPlatform() === 'desktop') {
       const userId = identity.userId
+      void import('./desktopWorkflowBrowser').then(module => {
+        const active = () => socket === current && identity.userId === userId && current.connected
+        if (!active()) return
+        unbindBrowser?.()
+        unbindBrowser = module.bindDesktopBrowser(current, userId, active)
+      }).catch(() => { /* The workflow reports an unavailable desktop. */ })
       void import('./desktopWorkflowFiles').then(module => {
         if (socket === current) return module.bindDesktopFiles(current, userId,
           () => socket === current && identity.userId === userId && current.connected)

@@ -45,7 +45,7 @@
               v-model="searchKeyword"
               type="text"
               placeholder="搜索邮箱"
-              class="w-64 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
+              class="h-10 w-64 rounded-lg border border-gray-300 px-3 text-sm focus:border-primary-500 focus:outline-none"
               @keyup.enter="loadMailboxes(1)"
             >
           </div>
@@ -81,6 +81,7 @@
                   </td>
                   <td class="px-6 py-4">
                     <CustomSelect
+                      size="sm"
                       v-model="rowStates[item.id].proxy_mode"
                       :options="overrideModeOptions"
                       placeholder="继承默认规则"
@@ -88,6 +89,7 @@
                   </td>
                   <td class="px-6 py-4">
                     <CustomSelect
+                      size="sm"
                       v-model="rowStates[item.id].proxy_id"
                       :options="proxyOptions"
                       :disabled="rowStates[item.id].proxy_mode !== 'direct'"
@@ -98,7 +100,7 @@
                     <button
                       :disabled="savingMailboxId === item.id"
                       @click="handleSaveMailbox(item.id)"
-                      class="inline-flex items-center rounded-lg border border-gray-300 px-3 py-2 text-sm text-black transition-colors hover:bg-gray-50 disabled:opacity-50"
+                      class="inline-flex h-10 items-center rounded-lg border border-gray-300 px-3 text-sm text-black transition-colors hover:bg-gray-50 disabled:opacity-50"
                     >
                       {{ savingMailboxId === item.id ? '保存中...' : '保存' }}
                     </button>

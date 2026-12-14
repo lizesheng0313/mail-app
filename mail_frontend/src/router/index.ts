@@ -23,7 +23,6 @@ const TotpGeneratorTool = () => import('@/views/tools/TotpGenerator.vue')
 const AdminLayout = () => import('@/layouts/AdminLayout.vue')
 const DomainManage = () => import('@/views/admin/domain/index.vue')
 const MonitoringDashboard = () => import('@/views/admin/monitoring/index.vue')
-const ExternalMailboxMonitoring = () => import('@/views/admin/monitoring/external-mailboxes.vue')
 const AdminProxyManagement = () => import('@/views/admin/proxy-management/index.vue')
 const AdminUserManagement = () => import('@/views/admin/user-management/index.vue')
 const OutlookInventory = () => import('@/views/admin/outlook-inventory/index.vue')
@@ -55,7 +54,6 @@ const UserExternalOutbox = () => import('@/views/user/external-outbox/index.vue'
 const UserExternalGroupManagement = () => import('@/views/user/external-group-management/index.vue')
 const UserExternalBatchRepair = () => import('@/views/user/external-batch-repair/index.vue')
 const UserExternalProxyManagement = () => import('@/views/user/external-proxy-management/index.vue')
-const UserExternalMicrosoft = () => import('@/views/user/external-microsoft/index.vue')
 const UserEmailReachDashboard = () => import('@/views/user/email-reach/dashboard.vue')
 const UserEmailReachTemplates = () => import('@/views/user/email-reach/templates.vue')
 const UserEmailReachTemplateEditor = () => import('@/views/user/email-reach/template-editor.vue')
@@ -427,11 +425,6 @@ const router = createRouter({
           component: UserExternalProxyManagement
         },
         {
-          path: 'external-microsoft',
-          name: 'user-external-microsoft',
-          component: UserExternalMicrosoft
-        },
-        {
           path: 'settings',
           name: 'user-settings',
           component: UserSettings
@@ -492,8 +485,7 @@ const router = createRouter({
         },
         {
           path: 'monitoring/external-mailboxes',
-          name: 'admin-monitoring-external-mailboxes',
-          component: ExternalMailboxMonitoring
+          redirect: '/admin/monitoring/business'
         },
         {
           path: 'monitoring/traffic',

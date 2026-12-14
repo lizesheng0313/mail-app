@@ -13,7 +13,7 @@
           <div class="w-36">
             <CustomSelect v-model="filters.status" :options="statusOptions" placeholder="全部状态" size="sm" />
           </div>
-          <button type="button" class="rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700" @click="loadPageData">
+          <button type="button" class="rounded-md bg-primary-600 px-4 h-10 text-sm font-medium text-white hover:bg-primary-700" @click="loadPageData">
             查询
           </button>
         </div>
@@ -286,7 +286,7 @@
       <div class="space-y-4">
         <div>
           <label class="mb-2 block text-sm font-medium text-gray-700">类别</label>
-          <CustomSelect v-model="addForm.category" :options="categoryOptions" placeholder="请选择类别" :disabled="Boolean(editingAccount)" />
+          <CustomSelect size="sm" v-model="addForm.category" :options="categoryOptions" placeholder="请选择类别" :disabled="Boolean(editingAccount)" />
         </div>
         <div v-if="editingAccount" class="flex items-center gap-2">
           <input id="edit-set-delivery" v-model="editSetDelivery" type="checkbox" class="h-4 w-4" />
@@ -346,11 +346,11 @@
 
         <div v-if="showDeliveryFields" class="border-t border-gray-200 pt-4">
           <label class="mb-2 block text-sm font-medium text-gray-700">通道分组</label>
-          <CustomSelect v-model="routeForm.channel_group" :options="groupOptions" placeholder="请选择通道分组" />
+          <CustomSelect size="sm" v-model="routeForm.channel_group" :options="groupOptions" placeholder="请选择通道分组" />
         </div>
         <div v-if="showDeliveryFields">
           <label class="mb-2 block text-sm font-medium text-gray-700">邮件类型</label>
-          <CustomSelect v-model="routeForm.allowed_task_type" :options="taskTypeOptions" />
+          <CustomSelect size="sm" v-model="routeForm.allowed_task_type" :options="taskTypeOptions" />
           <p class="mt-1 text-xs text-gray-500">事务=验证码/订单等必达邮件；营销=群发推广。分开用不同的号，营销被举报不会连累事务邮件。</p>
         </div>
         <div v-if="showDeliveryFields" class="grid grid-cols-2 gap-3">
