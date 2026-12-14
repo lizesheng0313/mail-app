@@ -53,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api, { isTauri } from '@/services/api'
 
@@ -203,7 +203,7 @@ async function checkForUpdates() {
   }
 }
 
-defineExpose({ checkForUpdates })
+onMounted(checkForUpdates)
 </script>
 
 <style scoped>

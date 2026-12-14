@@ -5,7 +5,7 @@
     <FloatingLiveChat v-if="userStore.isAuthenticated && userStore.user?.is_admin" v-show="!workflowAssistant" />
     <UnifiedAssistant v-if="!userStore.user?.is_admin || workflowAssistant || assistantDock" />
     <SystemMaintenance ref="maintenanceRef" />
-    <AppUpdater ref="updaterRef" />
+    <AppUpdater v-if="isTauri()" />
   </div>
 </template>
 
@@ -17,7 +17,6 @@ import { usePageTracking } from '@/composables/usePageTracking'
 import { useAuthSessionSync } from '@/composables/useAuthSessionSync'
 import { useDesktopOAuthKeepAlive } from '@/composables/useDesktopOAuthKeepAlive'
 import SystemMaintenance from '@/components/SystemMaintenance/index.vue'
-import AppUpdater from '@/components/AppUpdater/index.vue'
 import { registerMaintenanceCallback, isTauri } from '@/services/api'
 import { showMessage } from '@/utils/message'
 import { stopDesktopMailboxCache } from '@/services/desktopMailboxCache'
@@ -29,12 +28,12 @@ import { startMobileHeartbeat } from '@/services/mobileSession'
 import MobileNavigation from '@/components/MobileNavigation/index.vue'
 
 const UnifiedAssistant = defineAsyncComponent(() => import('@/components/UnifiedAssistant/index.vue'))
+const AppUpdater = defineAsyncComponent(() => import('@/components/AppUpdater/index.vue'))
 const FloatingLiveChat = defineAsyncComponent(() => import('@/components/FloatingLiveChat/index.vue'))
 
 const router = useRouter()
 const userStore = useUserStore()
 const maintenanceRef = ref<InstanceType<typeof SystemMaintenance>>()
-const updaterRef = ref<InstanceType<typeof AppUpdater>>()
 let unlistenOAuthCallback: null | (() => void) = null
 let unlistenMailboxRecovery: null | (() => void) = null
 const desktopOAuthKeepAlive = useDesktopOAuthKeepAlive()
@@ -54,9 +53,6 @@ watch(
 
 // 应用启动时检查认证状态
 onMounted(async () => {
-  // 桌面端启动时检查更新
-  updaterRef.value?.checkForUpdates()
-
   // Windows 桌面端：在标题栏显示版本号
   if (isTauri() && navigator.platform.toUpperCase().includes('WIN')) {
     try {

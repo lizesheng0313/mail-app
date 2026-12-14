@@ -10,7 +10,6 @@ import { useLocaleStore } from '@/stores/locale'
 import { isAndroidApp } from '@/services/clientPlatform'
 import { openMobileSession } from '@/services/mobileSession'
 import { useUserStore } from '@/stores/user'
-import { installMobileDownloads } from '@/services/mobileDownloads'
 import { installDialogViewport } from '@/services/dialogViewport'
 
 // 桌面端添加标识 class
@@ -28,6 +27,7 @@ async function bootstrap() {
 
   if (isAndroidApp()) {
     document.body.classList.add('is-android-app')
+    const { installMobileDownloads } = await import('@/services/mobileDownloads')
     installMobileDownloads()
     const session = await openMobileSession()
     const user = useUserStore(pinia)

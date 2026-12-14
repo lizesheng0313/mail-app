@@ -1,6 +1,13 @@
 pipeline {
     agent any
-    options { disableConcurrentBuilds() }
+    options {
+        disableConcurrentBuilds()
+        timeout(time: 90, unit: 'MINUTES')
+    }
+    parameters {
+        string(name: 'DESKTOP_VERSION', defaultValue: '', trim: true, description: '版本号，默认递增补丁版本')
+        booleanParam(name: 'DEPLOY_ONLY', defaultValue: false, description: '仅重新部署指定的最新发布版')
+    }
 
     environment {
         SERVER_HOST = '118.178.181.189'
@@ -12,27 +19,22 @@ pipeline {
     }
 
     stages {
-        stage('获取最新版本号') {
+        stage('确定桌面版本') {
             steps {
                 script {
-                    // 自动获取最新 release 版本号（不依赖 gh 登录态）
-                    env.VERSION = sh(
-                        script: """
-                            python3 - <<PY
-import json
-import urllib.request
-
-url = "https://api.github.com/repos/${REPO}/releases/latest"
-with urllib.request.urlopen(url) as response:
-    data = json.load(response)
-print(str(data.get("tag_name", "")).lstrip("v"))
-PY
-                        """,
-                        returnStdout: true
-                    ).trim()
-
-                    echo "最新版本: ${env.VERSION}"
+                    env.VERSION = sh(script: 'python3 mail_desktop/scripts/desktop_release.py version',
+                                     returnStdout: true).trim()
+                    echo "桌面版本 v${env.VERSION}"
                 }
+            }
+        }
+        stage('GitHub Actions 双平台打包') {
+            when { expression { !params.DEPLOY_ONLY } }
+            steps {
+                sshagent(credentials: ['github-ssh']) {
+                    sh 'python3 mail_desktop/scripts/desktop_release.py trigger'
+                }
+                sh 'python3 mail_desktop/scripts/desktop_release.py wait'
             }
         }
 
@@ -68,6 +70,8 @@ targets = [
     (".nsis.zip.sig", "Windows sig"),
 ]
 
+if release.get("tag_name") != f"v{version}" or release.get("draft") or release.get("prerelease"):
+    raise SystemExit("Release 版本或状态无效")
 assets = release.get("assets", [])
 for suffix, label in targets:
     asset = next((item for item in assets if str(item.get("name", "")).endswith(suffix)), None)
@@ -103,28 +107,28 @@ PY
                         # macOS DMG 安装包
                         DMG=\$(find release_artifacts -name "*.dmg" | head -1)
                         if [ -n "\$DMG" ]; then
-                            scp -o StrictHostKeyChecking=no "\$DMG" ${SERVER_USER}@${SERVER_HOST}:${DOWNLOAD_PATH}/
+                            scp -o StrictHostKeyChecking=accept-new "\$DMG" ${SERVER_USER}@${SERVER_HOST}:${DOWNLOAD_PATH}/
                             echo "✅ macOS DMG 安装包已上传"
                         fi
 
                         # macOS 更新包
                         TAR_GZ=\$(find release_artifacts -name "*.app.tar.gz" | head -1)
                         if [ -n "\$TAR_GZ" ]; then
-                            scp -o StrictHostKeyChecking=no "\$TAR_GZ" ${SERVER_USER}@${SERVER_HOST}:${DOWNLOAD_PATH}/mail-desktop.app.tar.gz
+                            scp -o StrictHostKeyChecking=accept-new "\$TAR_GZ" ${SERVER_USER}@${SERVER_HOST}:${DOWNLOAD_PATH}/mail-desktop.app.tar.gz
                             echo "✅ macOS 更新包已上传"
                         fi
 
                         # Windows 安装包
                         EXE=\$(find release_artifacts -name "*.exe" | head -1)
                         if [ -n "\$EXE" ]; then
-                            scp -o StrictHostKeyChecking=no "\$EXE" ${SERVER_USER}@${SERVER_HOST}:${DOWNLOAD_PATH}/
+                            scp -o StrictHostKeyChecking=accept-new "\$EXE" ${SERVER_USER}@${SERVER_HOST}:${DOWNLOAD_PATH}/
                             echo "✅ Windows 安装包已上传"
                         fi
 
                         # Windows 更新包
                         NSIS_ZIP=\$(find release_artifacts -name "*.nsis.zip" ! -name "*.sig" | head -1)
                         if [ -n "\$NSIS_ZIP" ]; then
-                            scp -o StrictHostKeyChecking=no "\$NSIS_ZIP" ${SERVER_USER}@${SERVER_HOST}:${DOWNLOAD_PATH}/
+                            scp -o StrictHostKeyChecking=accept-new "\$NSIS_ZIP" ${SERVER_USER}@${SERVER_HOST}:${DOWNLOAD_PATH}/
                             echo "✅ Windows 更新包已上传"
                         fi
                     """
@@ -165,8 +169,8 @@ PY
                     if [ -n "\$SIG_FILE" ]; then
                         SIGNATURE=\$(cat "\$SIG_FILE")
                         MANIFEST="{\\\"version\\\":\\\"\${VERSION}\\\",\\\"notes\\\":\${NOTES},\\\"pub_date\\\":\\\"\${PUB_DATE}\\\",\\\"url\\\":\\\"https://zjkdongao.cn/downloads/mail-desktop.app.tar.gz\\\",\\\"signature\\\":\\\"\${SIGNATURE}\\\"}"
-                        ssh -o StrictHostKeyChecking=no ${SERVER_USER}@${SERVER_HOST} "mkdir -p ${UPDATE_PATH}/darwin-aarch64 ${UPDATE_PATH}/darwin-x86_64 ${UPDATE_PATH}/universal-apple-darwin ${UPDATE_PATH}/aarch64-apple-darwin ${UPDATE_PATH}/x86_64-apple-darwin"
-                        printf '%s' "\$MANIFEST" | ssh -o StrictHostKeyChecking=no ${SERVER_USER}@${SERVER_HOST} "tee ${UPDATE_PATH}/darwin-aarch64/latest ${UPDATE_PATH}/darwin-x86_64/latest ${UPDATE_PATH}/universal-apple-darwin/latest ${UPDATE_PATH}/aarch64-apple-darwin/latest ${UPDATE_PATH}/x86_64-apple-darwin/latest > /dev/null"
+                        ssh -o StrictHostKeyChecking=accept-new ${SERVER_USER}@${SERVER_HOST} "mkdir -p ${UPDATE_PATH}/darwin-aarch64 ${UPDATE_PATH}/darwin-x86_64 ${UPDATE_PATH}/universal-apple-darwin ${UPDATE_PATH}/aarch64-apple-darwin ${UPDATE_PATH}/x86_64-apple-darwin"
+                        printf '%s' "\$MANIFEST" | ssh -o StrictHostKeyChecking=accept-new ${SERVER_USER}@${SERVER_HOST} "tee ${UPDATE_PATH}/darwin-aarch64/latest ${UPDATE_PATH}/darwin-x86_64/latest ${UPDATE_PATH}/universal-apple-darwin/latest ${UPDATE_PATH}/aarch64-apple-darwin/latest ${UPDATE_PATH}/x86_64-apple-darwin/latest > /dev/null"
                         echo "✅ macOS 更新清单（latest -> v\${VERSION}，覆盖新旧目标目录）"
                     fi
 
@@ -177,12 +181,17 @@ PY
                         WIN_SIGNATURE=\$(cat "\$WIN_SIG")
                         WIN_FILENAME=\$(basename "\$WIN_ZIP")
                         WIN_MANIFEST="{\\\"version\\\":\\\"\${VERSION}\\\",\\\"notes\\\":\${NOTES},\\\"pub_date\\\":\\\"\${PUB_DATE}\\\",\\\"url\\\":\\\"https://zjkdongao.cn/downloads/\${WIN_FILENAME}\\\",\\\"signature\\\":\\\"\${WIN_SIGNATURE}\\\"}"
-                        ssh -o StrictHostKeyChecking=no ${SERVER_USER}@${SERVER_HOST} "mkdir -p ${UPDATE_PATH}/x86_64-pc-windows-msvc"
-                        printf '%s' "\$WIN_MANIFEST" | ssh -o StrictHostKeyChecking=no ${SERVER_USER}@${SERVER_HOST} "cat > ${UPDATE_PATH}/x86_64-pc-windows-msvc/latest"
+                        ssh -o StrictHostKeyChecking=accept-new ${SERVER_USER}@${SERVER_HOST} "mkdir -p ${UPDATE_PATH}/x86_64-pc-windows-msvc"
+                        printf '%s' "\$WIN_MANIFEST" | ssh -o StrictHostKeyChecking=accept-new ${SERVER_USER}@${SERVER_HOST} "cat > ${UPDATE_PATH}/x86_64-pc-windows-msvc/latest"
                         echo "✅ Windows 更新清单（latest -> v\${VERSION}）"
                     fi
                 """
                 }
+            }
+        }
+        stage('同步网站下载版本') {
+            steps {
+                build job: 'mail_fronted', wait: true, propagate: true
             }
         }
     }

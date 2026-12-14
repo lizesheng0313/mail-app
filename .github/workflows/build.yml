@@ -1,6 +1,11 @@
 name: Build Desktop App
 
+run-name: Desktop ${{ github.ref_name }} ${{ inputs.version }}
+
 on:
+  push:
+    tags:
+      - 'desktop-ci/*/*'
   workflow_dispatch:
     inputs:
       version:
@@ -10,8 +15,40 @@ on:
 env:
   APP_NAME: mail-desktop
 
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        name: Validate version and main revision
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^desktop-ci/([0-9]+\.[0-9]+\.[0-9]+)/[0-9]+$ ]]
+            version="${BASH_REMATCH[1]}"
+          else
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            version="$INPUT_VERSION"
+          fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          [[ -z "$(git ls-remote origin "refs/tags/v$version")" ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -57,13 +94,13 @@ jobs:
         run: |
           cd mail_desktop/src-tauri
           if [[ "$RUNNER_OS" == "macOS" ]]; then
-            sed -i '' "s/\"version\": \"[^\"]*\"/\"version\": \"${{ github.event.inputs.version }}\"/" tauri.conf.json
+            sed -i '' "s/\"version\": \"[^\"]*\"/\"version\": \"${{ needs.prepare.outputs.version }}\"/" tauri.conf.json
           else
-            sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"${{ github.event.inputs.version }}\"/" tauri.conf.json
+            sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"${{ needs.prepare.outputs.version }}\"/" tauri.conf.json
           fi
           cat tauri.conf.json | grep version
           cd ../..
-          node scripts/update_desktop_release.js "${{ github.event.inputs.version }}"
+          node scripts/update_desktop_release.js "${{ needs.prepare.outputs.version }}"
 
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0
@@ -97,7 +134,9 @@ jobs:
             mail_desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.nsis.zip.sig
 
   release:
-    needs: build
+    needs: [prepare, build]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
 
     steps:
@@ -111,23 +150,8 @@ jobs:
 
       - name: Update desktop release config
         run: |
-          node scripts/update_desktop_release.js "${{ github.event.inputs.version }}"
+          node scripts/update_desktop_release.js "${{ needs.prepare.outputs.version }}"
           cat mail_frontend/src/config/desktopRelease.ts
-
-      - name: Commit desktop release config changes
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add mail_frontend/src/config/desktopRelease.ts
-          git commit -m "更新桌面端发布版本为 ${{ github.event.inputs.version }}" || echo "No changes"
-          git push
-
-      - name: Create and push tag
-        run: |
-          git tag -f v${{ github.event.inputs.version }}
-          git push origin v${{ github.event.inputs.version }} --force
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Download macOS artifacts
         uses: actions/download-artifact@v4
@@ -143,7 +167,7 @@ jobs:
 
       - name: Flatten and rename artifacts
         env:
-          VERSION: ${{ github.event.inputs.version }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           echo "=== 下载的原始结构 ==="
           find artifacts -type f
@@ -167,15 +191,32 @@ jobs:
           ls -lh artifacts/macos/
           ls -lh artifacts/windows/
 
+      - name: Verify artifacts and publish version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -eu
+          test -s "artifacts/macos/${APP_NAME}_${VERSION}_universal.dmg"
+          test -s "artifacts/macos/${APP_NAME}.app.tar.gz"
+          test -s "artifacts/macos/${APP_NAME}.app.tar.gz.sig"
+          for suffix in exe nsis.zip nsis.zip.sig; do
+            test -s "artifacts/windows/${APP_NAME}_${VERSION}_x64-setup.${suffix}"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add mail_frontend/src/config/desktopRelease.ts
+          git diff --cached --quiet || git commit -m "更新桌面端发布版本为 $VERSION"
+          git tag "v$VERSION"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/v$VERSION"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.event.inputs.version }}
-          name: v${{ github.event.inputs.version }}
+          tag_name: v${{ needs.prepare.outputs.version }}
+          name: v${{ needs.prepare.outputs.version }}
           body: |
-            桌面端 v${{ github.event.inputs.version }} 已发布。
-            
-            详细更新说明请在后台维护对应版本说明。
+            桌面端 v${{ needs.prepare.outputs.version }} 已发布。
+            https://zjkdongao.cn/download
           draft: false
           prerelease: false
           files: |
