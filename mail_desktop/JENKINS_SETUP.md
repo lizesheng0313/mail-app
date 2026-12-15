@@ -16,6 +16,9 @@
 
 - Jenkins 使用 `github-ssh` 推送 `desktop-ci/<版本>/<构建号>` 标签，按标签、提交和 GitHub Actions 运行编号等待。手动触发入口保留。发布时禁止覆盖正式版本标签。
 - macOS 和 Windows 的安装包、更新包及签名全部齐备后，写入 `mail_frontend/src/config/desktopRelease.ts` 并创建正式 Release。
+- 桌面端从 `src-tauri/target/desktop-assets/web` 嵌入页面，网站原图保持不变。上传前检查页面资源、帮助图片、二维码和安装包内容，记录文件大小。Mac 通用包另检查双架构和图标尺寸。
+- 主包只包含 `browser/worker.cjs`，构建校验禁止携带 Node 或驱动目录。Release 另含 Apple Silicon、Intel Mac、Windows x64 三份独立组件，文件名包含 Playwright 版本、平台及内容指纹。
+- Jenkins 核对 Release 文件哈希、组件文件清单及客户端内置指纹。已部署的相同归档直接复用，新增归档在服务器校验后原子切换。三份组件公网检查通过后才部署安装包和更新清单。
 - 部署使用 Jenkins 的 `server-ssh-key` 和流水线配置的服务器。下载路径为 `/var/www/html/downloads`，更新清单目录为 `/var/www/html/desktop-updates`。任一平台失败时不部署旧包。
 - 验收入口为 [下载页](https://zjkdongao.cn/download)、[Apple Silicon 清单](https://zjkdongao.cn/desktop-updates/darwin-aarch64/latest)、[Intel 清单](https://zjkdongao.cn/desktop-updates/darwin-x86_64/latest) 和 [Windows 清单](https://zjkdongao.cn/desktop-updates/x86_64-pc-windows-msvc/latest)。
 - 核对版本、下载文件与更新签名后，公告管理发布本版唯一的桌面端版本更新公告。使用 `release_note` 场景、`desktop` 客户端和不带 v 的版本号。公告包含更新内容和下载入口，公开版本说明接口返回相同内容。

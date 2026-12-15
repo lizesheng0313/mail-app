@@ -1,5 +1,8 @@
 const zhCN = {
   workflowBrowser: {
+    downloading: '正在下载浏览器组件',
+    ready: '浏览器组件已就绪',
+    installFailed: '浏览器组件安装失败，请重试',
     nodes: {
       open_browser: '打开网址',
       click_element: '点击元素',

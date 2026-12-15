@@ -1,6 +1,0 @@
-{
-  "build": {
-    "beforeDevCommand": "python scripts/prepare_browser.py && cd ../mail_frontend && pnpm dev",
-    "beforeBuildCommand": "python scripts/prepare_browser.py && cd ../mail_frontend && pnpm build"
-  }
-}

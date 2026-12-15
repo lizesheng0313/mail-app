@@ -7,11 +7,13 @@ mod mail;
 mod oauth_callback_server;
 mod workflow_files;
 mod workflow_browser;
+mod browser_component;
 
 use commands::{add_external_mailbox, check_for_update, download_and_install_update, download_attachment, fetch_emails, get_attachment_path, is_tauri, open_external_url, open_local_attachment, recover_and_fetch_external_mailbox, recover_external_mailbox_session, refresh_oauth2_token_locally, send_smtp_email};
 use local_api_server::start_local_api_server;
 use desktop_mail_watch::{start_imap_watch, stop_all_imap_watches, stop_imap_watch, DesktopMailWatchState};
 use oauth_callback_server::start_oauth_callback_server;
+#[cfg(debug_assertions)]
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

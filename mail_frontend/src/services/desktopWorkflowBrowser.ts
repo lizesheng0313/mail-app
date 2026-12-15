@@ -1,5 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import type { Socket } from 'socket.io-client'
+import { i18n } from '@/i18n'
+import { showMessage } from '@/utils/message'
 import api from './api'
 import { directoryOwner, openPlatformRoot } from './desktopWorkflowFiles'
 import { browserDeviceId } from './workflowDevice'
@@ -33,6 +36,12 @@ export function bindDesktopBrowser(socket: Socket, userId: number, active: () =>
   const device = browserDeviceId()
   const sessions = new Map<string, Session>()
   const seen = new Set<string>()
+  const notices = listen<string>('workflow-browser-component', ({ payload }) => {
+    if (!active()) return
+    if (payload === 'downloading') showMessage(i18n.global.t('workflowBrowser.downloading'), 'info')
+    if (payload === 'ready') showMessage(i18n.global.t('workflowBrowser.ready'), 'success')
+    if (payload === 'failed') showMessage(i18n.global.t('workflowBrowser.installFailed'), 'error')
+  }).catch(() => undefined)
   const close = (session: string) => {
     const entry = sessions.get(session)
     if (!entry) return
@@ -114,6 +123,7 @@ export function bindDesktopBrowser(socket: Socket, userId: number, active: () =>
   socket.on('disconnect', disconnect)
   void socket.timeout(8000).emitWithAck('desktop_browser_register', { device }).catch(disconnect)
   return () => {
+    void notices.then(unlisten => unlisten?.()).catch(() => {})
     disconnect()
     socket.off('desktop_browser_step', step)
     socket.off('desktop_browser_image', image)

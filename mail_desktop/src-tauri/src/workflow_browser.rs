@@ -2,7 +2,6 @@ use crate::workflow_files::BrowserDownload;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -37,54 +36,113 @@ pub struct Step {
     expires_at: u64,
 }
 
-fn driver(root: PathBuf) -> Command {
-    let mut cmd = Command::new(root.join(if cfg!(windows) {
-        "driver/node.exe"
-    } else {
-        "driver/node"
-    }));
-    #[cfg(windows)]
-    cmd.creation_flags(0x08000000);
-    cmd.arg(root.join("worker.cjs"))
-        .env_remove("NODE_OPTIONS")
-        .env_remove("NODE_PATH")
-        .env_remove("DEBUG")
-        .kill_on_drop(true);
-    cmd
-}
-
-#[tauri::command]
-pub async fn workflow_browser_status(app: AppHandle) -> Result<String, String> {
-    let root = app
-        .path()
-        .resource_dir()
-        .map_err(|_| "浏览器组件不存在")?
-        .join("browser");
-    let response = timeout(
-        Duration::from_secs(8),
-        driver(root).arg("--identify").output(),
-    )
-    .await
-    .map_err(|_| "浏览器检测超时")?
-    .map_err(|_| "浏览器组件不可用")?;
-    match response.stdout.as_slice() {
-        b"chrome" => Ok("Chrome".to_string()),
-        b"msedge" => Ok("Edge".to_string()),
-        _ => Err("当前默认浏览器不受支持".to_string()),
+fn channel_for(value: &str) -> Result<&'static str, String> {
+    let normalized = value.trim().to_ascii_lowercase();
+    match normalized.split_whitespace().last().unwrap_or("") {
+        "com.google.chrome" | "google-chrome.desktop" | "chromehtml" => Ok("chrome"),
+        "com.microsoft.edgemac" | "microsoft-edge.desktop" | "msedgehtm" => Ok("msedge"),
+        v if v.starts_with("chromehtml.") => Ok("chrome"),
+        _ => Err("当前默认浏览器不受支持，支持 Chrome 和 Edge".into()),
     }
 }
 
-async fn worker(root: PathBuf, mut jobs: mpsc::Receiver<Job>, mut stop: oneshot::Receiver<()>) {
-    let Ok(mut child) = driver(root)
+async fn default_channel() -> Result<&'static str, String> {
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut cmd = Command::new("/usr/bin/osascript");
+        cmd.args(["-l", "JavaScript", "-e",
+            r#"ObjC.import("AppKit"); const a=$.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("https://example.com/")); $.NSBundle.bundleWithURL(a).bundleIdentifier.js"#]);
+        cmd
+    };
+    #[cfg(windows)]
+    let mut cmd =
+        {
+            let system = std::env::var_os("SystemRoot").ok_or("无法识别系统默认浏览器")?;
+            let mut cmd = Command::new(std::path::PathBuf::from(system).join("System32/reg.exe"));
+            cmd.creation_flags(0x08000000).args(["query",
+            r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice",
+            "/v", "ProgId"]);
+            cmd
+        };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let mut cmd = {
+        let mut cmd = Command::new("/usr/bin/xdg-settings");
+        cmd.args(["get", "default-web-browser"]);
+        cmd
+    };
+    let output = timeout(Duration::from_secs(6), cmd.kill_on_drop(true).output())
+        .await
+        .map_err(|_| "浏览器检测超时")?
+        .map_err(|_| "无法识别系统默认浏览器")?;
+    if !output.status.success() {
+        return Err("无法识别系统默认浏览器".into());
+    }
+    channel_for(&String::from_utf8_lossy(&output.stdout))
+}
+
+#[tauri::command]
+pub async fn workflow_browser_status() -> Result<String, String> {
+    Ok(if default_channel().await? == "chrome" {
+        "Chrome"
+    } else {
+        "Edge"
+    }
+    .into())
+}
+
+async fn prepare_driver(app: AppHandle) -> Result<Command, String> {
+    let channel = default_channel().await?;
+    let script = app
+        .path()
+        .resource_dir()
+        .map_err(|_| "浏览器组件不存在")?
+        .join("browser/worker.cjs");
+    if !script.is_file() {
+        return Err("浏览器脚本不存在，请更新桌面端".into());
+    }
+    // The installation may finish and be reused even if this particular task is cancelled.
+    let root = tokio::spawn(crate::browser_component::ensure(app))
+        .await
+        .map_err(|_| "浏览器组件准备失败")??;
+    let mut cmd = Command::new(root.join(if cfg!(windows) { "node.exe" } else { "node" }));
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    cmd.arg(script)
+        .arg(channel)
+        .arg(root.join("package"))
+        .env_remove("NODE_OPTIONS")
+        .env_remove("NODE_PATH")
+        .env_remove("DEBUG")
+        .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        if let Some((_, reply)) = jobs.recv().await {
-            let _ = reply.send(Err("浏览器组件不可用，请更新桌面端".into()));
+        .stderr(Stdio::null());
+    Ok(cmd)
+}
+
+async fn worker(
+    app: AppHandle,
+    expires_at: u64,
+    mut jobs: mpsc::Receiver<Job>,
+    mut stop: oneshot::Receiver<()>,
+) {
+    let remaining = expires_at.saturating_sub(chrono::Utc::now().timestamp_millis() as u64);
+    let result = tokio::select! {
+        biased;
+        _ = &mut stop => return,
+        _ = tokio::time::sleep(Duration::from_millis(remaining)) => Err("浏览器任务已过期".into()),
+        result = prepare_driver(app) => result,
+    };
+    let started =
+        result.and_then(|mut cmd| cmd.spawn().map_err(|_| "浏览器组件启动失败".to_string()));
+    let mut child = match started {
+        Ok(child) => child,
+        Err(error) => {
+            if let Some((_, reply)) = jobs.recv().await {
+                let _ = reply.send(Err(error));
+            }
+            return;
         }
-        return;
     };
     let mut input = child.stdin.take().unwrap();
     let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
@@ -116,13 +174,14 @@ async fn worker(root: PathBuf, mut jobs: mpsc::Receiver<Job>, mut stop: oneshot:
 
 fn dispatch(
     state: &Browsers,
-    root: PathBuf,
+    app: AppHandle,
     step: Step,
 ) -> Result<oneshot::Receiver<Answer>, String> {
     if step.owner.is_empty()
         || step.owner.len() > 512
         || step.session.len() != 32
         || !step.session.bytes().all(|b| b.is_ascii_hexdigit())
+        || step.expires_at <= chrono::Utc::now().timestamp_millis() as u64
         || !step.parameters.is_object()
     {
         return Err("浏览器任务无效".into());
@@ -147,7 +206,7 @@ fn dispatch(
         }
         let (jobs, receiver) = mpsc::channel(1);
         let (close, stop) = oneshot::channel();
-        tauri::async_runtime::spawn(worker(root, receiver, stop));
+        tauri::async_runtime::spawn(worker(app, step.expires_at, receiver, stop));
         sessions.insert(
             key.clone(),
             Session {
@@ -171,11 +230,6 @@ pub async fn workflow_browser_step(
     state: State<'_, Browsers>,
     mut request: Step,
 ) -> Answer {
-    let root = app
-        .path()
-        .resource_dir()
-        .map_err(|_| "浏览器组件不存在")?
-        .join("browser");
     let download = if request.action == "download_file" {
         let target = BrowserDownload::authorize(
             &request.owner,
@@ -189,7 +243,7 @@ pub async fn workflow_browser_step(
     } else {
         None
     };
-    let response = dispatch(&state, root, request)?;
+    let response = dispatch(&state, app, request)?;
     let mut result = response.await.map_err(|_| "本地浏览器会话已停止")??;
     if let Some((key, target)) = download {
         if result["success"] == true {
@@ -211,5 +265,21 @@ pub async fn workflow_browser_step(
 pub fn close_workflow_browser(state: State<'_, Browsers>, owner: String, session: String) {
     if let Ok(mut sessions) = state.0.lock() {
         sessions.remove(&(owner, session));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn supported_defaults_do_not_require_the_runtime() {
+        for name in ["com.google.Chrome\n", "ProgId    REG_SZ    ChromeHTML.abc"] {
+            assert_eq!(channel_for(name).unwrap(), "chrome");
+        }
+        for name in ["com.microsoft.edgemac", "ProgId    REG_SZ    MSEdgeHTM"] {
+            assert_eq!(channel_for(name).unwrap(), "msedge");
+        }
+        assert!(channel_for("com.apple.Safari").is_err());
     }
 }

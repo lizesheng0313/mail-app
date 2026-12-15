@@ -385,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires bundled Playwright and Chrome"]
+    #[ignore = "requires scripts/prepare_browser.py and Chrome"]
     fn chrome_download_to_authorized_directory() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("browser");
         let node = if cfg!(windows) { "driver/node.exe" } else { "driver/node" };

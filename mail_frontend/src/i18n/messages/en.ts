@@ -1,5 +1,8 @@
 const en = {
   workflowBrowser: {
+    downloading: 'Downloading browser component',
+    ready: 'Browser component ready',
+    installFailed: 'Browser component installation failed. Try again.',
     nodes: {
       open_browser: 'Open URL',
       click_element: 'Click element',

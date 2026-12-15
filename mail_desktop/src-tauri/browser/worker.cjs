@@ -1,9 +1,8 @@
 'use strict'
 
 // One private, visible window per workflow scope. Only named actions cross the IPC boundary.
-const { chromium } = require('./driver/package')
+const { chromium } = require(require.main === module ? process.argv[3] : './driver/package')
 const { createHash, randomInt } = require('node:crypto')
-const { execFileSync } = require('node:child_process')
 const { lookup } = require('node:dns/promises')
 const { readFile, stat } = require('node:fs/promises')
 const { BlockList, isIP } = require('node:net')
@@ -19,27 +18,6 @@ const KEYS = new Set(['Enter', 'Tab', 'Shift+Tab', 'Escape', 'Space', 'Backspace
 class ActionError extends Error {}
 function check(condition, message) {
   if (!condition) throw new ActionError(message)
-}
-
-function defaultChannel() {
-  const command = (name, args) => execFileSync(name, args, {
-    encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore']
-  }).trim().toLowerCase()
-  let id = ''
-  try {
-    if (process.platform === 'darwin') {
-      id = command('/usr/bin/osascript', ['-l', 'JavaScript', '-e',
-        'ObjC.import("AppKit"); const a=$.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("https://example.com/")); $.NSBundle.bundleWithURL(a).bundleIdentifier.js'])
-    } else if (process.platform === 'win32') {
-      id = command(process.env.SystemRoot + '\\System32\\reg.exe', ['query',
-        'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice', '/v', 'ProgId']).split(/\s+/).pop()
-    } else {
-      id = command('/usr/bin/xdg-settings', ['get', 'default-web-browser'])
-    }
-  } catch { throw new ActionError('无法识别系统默认浏览器') }
-  if (['com.google.chrome', 'google-chrome.desktop', 'chromehtml'].includes(id) || id.startsWith('chromehtml.')) return 'chrome'
-  if (['com.microsoft.edgemac', 'microsoft-edge.desktop', 'msedgehtm'].includes(id)) return 'msedge'
-  throw new ActionError('当前默认浏览器暂不支持，支持 Chrome 和 Edge')
 }
 
 const blocked = new BlockList()
@@ -451,7 +429,9 @@ async function serve() {
       if (!session) {
         const options = action === 'inspect_page' ? { inspectionOrigin: webUrl(parameters.url).origin }
           : action === 'open_browser' ? { viewport_width: parameters.viewport_width, viewport_height: parameters.viewport_height } : {}
-        session = await createSession(defaultChannel(), false, options)
+        const channel = process.argv[2]
+        check(channel === 'chrome' || channel === 'msedge', '当前默认浏览器不受支持')
+        session = await createSession(channel, false, options)
       }
       const result = await run(session, action, parameters)
       reply = JSON.stringify({ ...result, success: true })
@@ -464,10 +444,5 @@ async function serve() {
   }
 }
 
-module.exports = { createSession, run, defaultChannel, allowed }
-if (require.main === module) {
-  if (process.argv[2] === '--identify') {
-    try { process.stdout.write(defaultChannel()) }
-    catch { process.stdout.write('unsupported') }
-  } else serve().catch(() => process.exit(1))
-}
+module.exports = { createSession, run, allowed }
+if (require.main === module) serve().catch(() => process.exit(1))

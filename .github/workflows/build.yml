@@ -113,6 +113,12 @@ jobs:
           tauriScript: pnpm tauri
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
+      - name: Check desktop resources
+        shell: bash
+        run: |
+          node --test mail_desktop/scripts/desktop_assets.test.cjs
+          ${{ runner.os == 'Windows' && 'python' || 'python3' }} mail_desktop/scripts/check_desktop_bundle.py mail_desktop/src-tauri/target/${{ matrix.target }}/release/bundle
+
       - name: Upload macOS artifacts
         if: matrix.platform == 'macos-latest'
         uses: actions/upload-artifact@v4
@@ -164,6 +170,11 @@ jobs:
         with:
           name: windows-artifacts
           path: artifacts/windows
+
+      - name: Build standalone browser components
+        run: |
+          python3 -m unittest discover -s mail_desktop/scripts
+          python3 mail_desktop/scripts/prepare_browser.py --output artifacts/browser
 
       - name: Flatten and rename artifacts
         env:
@@ -222,5 +233,6 @@ jobs:
           files: |
             artifacts/macos/*
             artifacts/windows/*
+            artifacts/browser/*.tar.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

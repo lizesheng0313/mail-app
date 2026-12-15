@@ -2,10 +2,32 @@ import { expect, it, vi } from 'vitest'
 import { bindDesktopBrowser } from './desktopWorkflowBrowser'
 
 const invoke = vi.hoisted(() => vi.fn())
+const events = vi.hoisted(() => ({ listen: vi.fn().mockResolvedValue(undefined), show: vi.fn() }))
+vi.mock('@tauri-apps/api/event', () => ({ listen: events.listen }))
+vi.mock('@/i18n', () => ({ i18n: { global: { t: (key: string) => key } } }))
+vi.mock('@/utils/message', () => ({ showMessage: events.show }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke }))
 vi.mock('./desktopWorkflowFiles', () => ({ directoryOwner: (id: number) => 'owner|' + id }))
 vi.mock('./workflowDevice', () => ({ browserDeviceId: () => 'd'.repeat(32) }))
 vi.mock('./api', () => ({ default: {} }))
+
+it('never installs at connection time and ignores component events after logout', async () => {
+  const unlisten = vi.fn()
+  events.listen.mockResolvedValueOnce(unlisten)
+  const socket = { on: vi.fn(), off: vi.fn(), timeout: () => ({ emitWithAck: async () => ({}) }) }
+  let active = true
+  const release = bindDesktopBrowser(socket as any, 17, () => active)
+  expect(invoke).not.toHaveBeenCalled()
+  const [name, notify] = events.listen.mock.lastCall!
+  expect(name).toBe('workflow-browser-component')
+  for (const payload of ['downloading', 'ready', 'failed']) notify({ payload })
+  expect(events.show.mock.calls.map(c => c[1])).toEqual(['info', 'success', 'error'])
+  active = false
+  release()
+  notify({ payload: 'ready' })
+  expect(events.show).toHaveBeenCalledTimes(3)
+  await vi.waitFor(() => expect(unlisten).toHaveBeenCalledOnce())
+})
 
 it('rejects stale tasks, wrong identities and replays, chunks screenshots, closes on logout', async () => {
   const handlers: Record<string, Function> = {}

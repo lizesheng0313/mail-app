@@ -3,4 +3,5 @@
 | 文件 | 用途 |
 | --- | --- |
 | worker.cjs | 桌面工作流固定网页动作，标准输入输出传输 |
-| driver/ | 构建期校验并解包的 Playwright 驱动及许可证 |
+| components.json | 平台、Playwright 版本和各架构的运行时内容指纹 |
+| driver/ | 仅本地测试使用的生成目录，禁止打入安装包和更新包 |

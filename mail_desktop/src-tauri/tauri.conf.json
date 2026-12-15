@@ -5,10 +5,10 @@
   "version": "1.1.0",
   "identifier": "com.mailservice.desktop",
   "build": {
-    "frontendDist": "../../mail_frontend/dist",
+    "frontendDist": "target/desktop-assets/web",
     "devUrl": "http://localhost:9996",
-    "beforeDevCommand": "python3 scripts/prepare_browser.py && cd ../mail_frontend && pnpm dev",
-    "beforeBuildCommand": "python3 scripts/prepare_browser.py && cd ../mail_frontend && pnpm build"
+    "beforeDevCommand": "cd ../mail_frontend && pnpm dev",
+    "beforeBuildCommand": "pnpm --dir ../mail_frontend run build && node scripts/prepare_assets.cjs"
   },
   "app": {
     "windows": [
@@ -30,7 +30,7 @@
   },
   "bundle": {
     "active": true,
-    "resources": { "browser/": "browser/" },
+    "resources": { "browser/worker.cjs": "browser/worker.cjs" },
     "targets": "all",
     "createUpdaterArtifacts": "v1Compatible",
     "windows": {
@@ -45,7 +45,7 @@
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
-      "icons/icon.icns",
+      "target/desktop-assets/icon.icns",
       "icons/icon.ico"
     ]
   },

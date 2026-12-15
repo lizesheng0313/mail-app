@@ -100,6 +100,14 @@ PY
             }
         }
 
+        stage('校验并发布独立浏览器组件') {
+            steps {
+                sshagent(credentials: ['server-ssh-key']) {
+                    sh 'python3 mail_desktop/scripts/deploy_browser.py'
+                }
+            }
+        }
+
         stage('上传到服务器') {
             steps {
                 sshagent(credentials: ['server-ssh-key']) {

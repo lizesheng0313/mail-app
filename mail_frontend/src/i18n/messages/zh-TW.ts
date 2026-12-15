@@ -1,5 +1,8 @@
 const zhTW = {
   workflowBrowser: {
+    downloading: '正在下載瀏覽器元件',
+    ready: '瀏覽器元件已就緒',
+    installFailed: '瀏覽器元件安裝失敗，請重試',
     nodes: {
       open_browser: '開啟網址',
       click_element: '點擊元素',

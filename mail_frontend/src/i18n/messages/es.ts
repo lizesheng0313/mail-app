@@ -1,6 +1,9 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
   workflowBrowser: {
+    downloading: 'Descargando el componente del navegador',
+    ready: 'Componente del navegador listo',
+    installFailed: 'No se pudo instalar el componente del navegador. Vuelve a intentarlo.',
     nodes: {
       open_browser: 'Abrir URL',
       click_element: 'Hacer clic',
