@@ -1,4 +1,4 @@
-export const DESKTOP_RELEASE_VERSION = '4.6.3'
+export const DESKTOP_RELEASE_VERSION = '4.6.4'
 
 const DESKTOP_RELEASE_BASE_URL = 'https://zjkdongao.cn/downloads'
 
