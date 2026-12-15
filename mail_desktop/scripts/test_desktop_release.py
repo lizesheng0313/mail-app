@@ -1,10 +1,40 @@
 import unittest
+import io
+import os
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 import desktop_release as release
 
 
 class DesktopReleaseTest(unittest.TestCase):
+    @patch.object(release.time, 'sleep')
+    @patch.object(release.time, 'time', return_value=100)
+    @patch.object(release, 'urlopen')
+    def test_rate_limit_waits_for_the_github_reset(self, urlopen, now, sleep):
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value = io.BytesIO(b'{"tag_name":"v4.6.4"}')
+        urlopen.side_effect = [HTTPError(release.API, 403, 'rate limited',
+                             {'X-RateLimit-Remaining':'0', 'X-RateLimit-Reset':'180'}, None), response]
+        self.assertEqual(release.github('releases/latest'), {'tag_name': 'v4.6.4'})
+        sleep.assert_called_once_with(81)
+
+    @patch.object(release.time, 'sleep')
+    @patch.object(release, 'urlopen', side_effect=HTTPError(release.API, 403, 'denied', {}, None))
+    def test_permission_errors_are_not_retried(self, urlopen, sleep):
+        with self.assertRaises(HTTPError):
+            release.github('releases/latest')
+        sleep.assert_not_called()
+
+    @patch.dict(os.environ, {'GITHUB_TOKEN': 'test-credential'})
+    @patch.object(release, 'urlopen')
+    def test_github_queries_use_the_ci_credential(self, urlopen):
+        urlopen.return_value.__enter__.return_value = io.BytesIO(b'{"tag_name":"v4.6.4"}')
+        self.assertEqual(release.github('releases/latest'), {'tag_name': 'v4.6.4'})
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, release.API + 'releases/latest')
+        self.assertEqual(request.get_header('Authorization'), 'Bearer test-credential')
+
     def test_version(self):
         self.assertEqual(release.choose('4.6.2', '', False), '4.6.3')
         self.assertEqual(release.choose('4.6.2', '4.7.0', False), '4.7.0')

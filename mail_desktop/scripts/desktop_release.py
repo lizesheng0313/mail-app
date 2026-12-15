@@ -13,9 +13,26 @@ API = 'https://api.github.com/repos/' + REPO + '/'
 
 
 def github(path):
-    request = Request(API + path, headers={'User-Agent': 'mail-desktop-jenkins'})
-    with urlopen(request, timeout=30) as response:
-        return json.load(response)
+    headers = {'User-Agent': 'mail-desktop-jenkins'}
+    token = os.getenv('GITHUB_TOKEN')
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    request = Request(API + path, headers=headers)
+    deadline = time.monotonic() + 50 * 60
+    while True:
+        try:
+            with urlopen(request, timeout=30) as response:
+                return json.load(response)
+        except HTTPError as error:
+            fields = error.headers or {}
+            if error.code != 429 and not (error.code == 403 and fields.get('X-RateLimit-Remaining') == '0'):
+                raise
+            delay = max(1, int(fields.get('Retry-After', '65')),
+                        int(fields.get('X-RateLimit-Reset', '0')) - int(time.time()) + 1)
+            if time.monotonic() + delay >= deadline:
+                raise TimeoutError('GitHub API 限流恢复时间超过等待上限') from error
+            print(f'GitHub API rate limited; retry in {delay} seconds', file=sys.stderr, flush=True)
+            time.sleep(delay)
 
 
 def parse(value):

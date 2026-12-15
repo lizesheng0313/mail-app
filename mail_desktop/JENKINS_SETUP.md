@@ -10,6 +10,7 @@
 | 版本 | `DESKTOP_VERSION` 留空时递增最新正式版补丁号，指定版本必须高于当前正式版 |
 | 重新部署 | `DEPLOY_ONLY` 默认关闭，开启时必须指定最新已发布版本 |
 | 签名 | GitHub Actions 的 Tauri 签名凭据，Jenkins 不接收签名密码 |
+| GitHub 查询 | 遵守 GitHub `Retry-After` 和配额恢复时间，限流期间等待；支持已配置的 `GITHUB_TOKEN`，认证头仅发送至 GitHub API |
 | 网站 | 桌面部署成功后自动触发 `mail_fronted` 并等待结果 |
 
 ## 发布规则

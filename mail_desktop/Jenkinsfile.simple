@@ -49,14 +49,15 @@ pipeline {
 import json
 import os
 import urllib.request
+import sys
+sys.path.insert(0, 'mail_desktop/scripts')
+from desktop_release import github
 
 repo = "${REPO}"
 version = "${env.VERSION}"
-api_url = f"https://api.github.com/repos/{repo}/releases/tags/v{version}"
 output_dir = "release_artifacts"
 
-with urllib.request.urlopen(api_url) as response:
-    release = json.load(response)
+release = github(f"releases/tags/v{version}")
 
 with open(os.path.join(output_dir, "release.json"), "w", encoding="utf-8") as fh:
     json.dump(release, fh, ensure_ascii=False)
