@@ -46,7 +46,7 @@ fn channel_for(value: &str) -> Result<&'static str, String> {
     }
 }
 
-async fn default_channel() -> Result<&'static str, String> {
+pub(crate) async fn default_channel() -> Result<&'static str, String> {
     #[cfg(target_os = "macos")]
     let mut cmd = {
         let mut cmd = Command::new("/usr/bin/osascript");

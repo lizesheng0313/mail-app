@@ -1,5 +1,23 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
+  mailWriting: {
+    draft: "Rascunho de e-mail",
+    useDraft: "Usar rascunho",
+    copy: "Copiar",
+    shorten: "Mais curto",
+    formal: "Mais formal",
+    copied: "Copiado",
+    copyFailed: "Não foi possível copiar",
+    shortenPrompt: "Encurte este e-mail mantendo as informações importantes.",
+    formalPrompt: "Torne este e-mail mais formal sem alterar o significado.",
+    write: "Escrever com IA",
+    undo: "Desfazer alterações da IA",
+    selectSender: "Escolher caixa",
+    tooLong: "O contexto da IA aceita 200 caracteres no assunto e 12000 no corpo",
+    editorBusy: "O editor está ocupado. Tente novamente em instantes.",
+    editingDraft: "Editar rascunho",
+    introduction: "Que e-mail você quer escrever?",
+  },
   workflowBrowser: {
     downloading: 'Baixando o componente do navegador',
     ready: 'Componente do navegador pronto',
@@ -348,6 +366,10 @@ export default {
     "toolCalls": "Chamadas de ferramentas",
     "historicalToolCalls": "Chamadas anteriores",
     "executionLog": "Registro de execução",
+    "executionView": "Detalhes da execução",
+    "snapshotUnavailable": "Snapshot da execução indisponível",
+    "allLogs": "Todos os registros",
+    "collapseLogs": "Recolher registros",
     "expandLog": "Expandir registro",
     "collapseLog": "Recolher registro",
     "logTime": "Hora",
@@ -1628,6 +1650,7 @@ export default {
     "deleteFailed": "Falha na exclusão"
   },
   "externalMailbox": {
+    "auxiliaryAddress": 'E-mail de recuperação',
     "online": "On-line",
     "connectionFailed": "Falha na conexão",
     "disabled": "Desativado",

@@ -2,8 +2,9 @@
   <div id="app">
     <RouterView />
     <MobileNavigation />
-    <FloatingLiveChat v-if="userStore.isAuthenticated && userStore.user?.is_admin" v-show="!workflowAssistant" />
-    <UnifiedAssistant v-if="!userStore.user?.is_admin || workflowAssistant || assistantDock" />
+    <FloatingLiveChat v-if="userStore.isAuthenticated && userStore.user?.is_admin" v-show="!workflowAssistant && !mailComposer && !executionAssistantContext" />
+    <UnifiedAssistant v-if="!userStore.user?.is_admin || workflowAssistant || assistantDock || mailComposer || executionAssistantContext" />
+    <WorkflowInteractionHost v-if="userStore.isAuthenticated" />
     <SystemMaintenance ref="maintenanceRef" />
     <AppUpdater v-if="isTauri()" />
   </div>
@@ -11,7 +12,7 @@
 
 <script setup lang="ts">
 import { RouterView, useRouter } from 'vue-router'
-import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, provide, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { usePageTracking } from '@/composables/usePageTracking'
 import { useAuthSessionSync } from '@/composables/useAuthSessionSync'
@@ -23,14 +24,17 @@ import { stopDesktopMailboxCache } from '@/services/desktopMailboxCache'
 import { desktopExternalMailSync } from '@/services/desktopExternalMailSync'
 import { setRealtimeIdentity, stopRealtime } from '@/services/realtimeClient'
 import { dispatchMailboxChange } from '@/services/mailboxChanges'
-import { workflowAssistant, assistantDock } from '@/services/unifiedAssistant'
+import { workflowAssistant, assistantDock, executionAssistantContext } from '@/services/unifiedAssistant'
+import { mailComposer } from '@/services/mailComposeAssistant'
 import { startMobileHeartbeat } from '@/services/mobileSession'
 import MobileNavigation from '@/components/MobileNavigation/index.vue'
 
 const UnifiedAssistant = defineAsyncComponent(() => import('@/components/UnifiedAssistant/index.vue'))
+const WorkflowInteractionHost = defineAsyncComponent(() => import('@/ai/workflow/WorkflowInteractionHost.vue'))
 const AppUpdater = defineAsyncComponent(() => import('@/components/AppUpdater/index.vue'))
 const FloatingLiveChat = defineAsyncComponent(() => import('@/components/FloatingLiveChat/index.vue'))
 
+provide('workflow-interaction-host', true)
 const router = useRouter()
 const userStore = useUserStore()
 const maintenanceRef = ref<InstanceType<typeof SystemMaintenance>>()

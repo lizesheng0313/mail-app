@@ -1,6 +1,6 @@
 <template>
-  <section class="node-run-log" :aria-label="t('workflowCanvas.executionLog')">
-    <div class="mb-3 flex items-center gap-3 text-xs text-gray-500">
+  <section class="node-run-log flex min-h-0 flex-col" :aria-label="t('workflowCanvas.executionLog')">
+    <div v-if="!compact" class="mb-3 flex items-center gap-3 text-xs text-gray-500">
       <span v-if="status" class="flex items-center gap-1.5" :class="status === 'failed' ? 'text-red-600' : ['success', 'completed'].includes(status) ? 'text-green-600' : ''">
         <span class="h-1.5 w-1.5 rounded-full" :class="status === 'failed' ? 'bg-red-500' : ['success', 'completed'].includes(status) ? 'bg-green-500' : status === 'running' ? 'animate-pulse bg-blue-500' : 'bg-gray-400'" />
         {{ t(`workflowCanvas.status_${status}`) }}
@@ -13,12 +13,21 @@
       <article v-for="log in logs" :key="log.id" :data-log-id="log.id" class="border-t border-gray-100 py-3 text-xs">
         <div class="mb-1.5 flex items-center gap-2 text-[11px] text-gray-400">
           <time class="font-mono tabular-nums">{{ time(log.created_at) }}</time>
-          <span :class="log.status === 'failed' || log.level === 'ERROR' ? 'text-red-600' : log.status === 'success' ? 'text-green-600' : ''">
+          <span v-if="!compact && log.step_name" class="min-w-0 truncate">{{ log.step_name }}</span>
+          <span v-if="!compact" :class="log.status === 'failed' || log.level === 'ERROR' ? 'text-red-600' : log.status === 'success' ? 'text-green-600' : ''">
             {{ log.status ? t(`workflowCanvas.status_${log.status}`) : log.level }}
           </span>
-          <span v-if="log.duration_ms != null" class="ml-auto font-mono tabular-nums">{{ formatDuration(log.duration_ms) }}</span>
+          <span v-if="!compact && log.duration_ms != null" class="ml-auto font-mono tabular-nums">{{ formatDuration(log.duration_ms) }}</span>
         </div>
         <div class="whitespace-pre-wrap break-words text-gray-700" :class="log.status === 'failed' || log.level === 'ERROR' ? 'text-red-600' : ''">{{ log.message }}</div>
+        <div v-if="filename(log)" class="mt-2">
+          <a v-if="previews[filename(log)]" :href="previews[filename(log)]" target="_blank" rel="noopener noreferrer">
+            <img :src="previews[filename(log)]" :alt="t('workflowBrowser.nodes.capture_screenshot')" class="max-h-40 max-w-full rounded-lg border border-gray-200" />
+          </a>
+          <button v-else type="button" class="rounded-md px-2 py-1 text-primary-700 hover:bg-primary-50 disabled:opacity-50"
+            :disabled="!!requests[filename(log)]" @click="loadScreenshot(filename(log))">{{ t(requests[filename(log)] ? 'common.loading' : 'workflowBrowser.nodes.capture_screenshot') }}</button>
+          <span v-if="failures[filename(log)]" role="alert" class="ml-2 text-amber-600">{{ t('executionHistory.loadLogsFailed') }}</span>
+        </div>
       </article>
       <div v-if="!logs.length" class="grid min-h-24 place-items-center text-xs text-gray-400">{{ t('workflowCanvas.noLogs') }}</div>
     </div>
@@ -26,14 +35,45 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getWorkflowScreenshotFilename } from '@/utils/workflowScreenshots'
 import { formatDuration, type RunLog } from './execution'
 const props = defineProps<{
-  status: string; duration?: number | null; logs: RunLog[]; error?: string
+  status: string; duration?: number | null; logs: RunLog[]; error?: string; compact?: boolean
 }>()
 const { t, locale } = useI18n()
 const scrollArea = ref<HTMLElement>()
+const filename = (log: RunLog) => getWorkflowScreenshotFilename(log.screenshot_url)
+const previews = ref<Record<string, string>>({}), failures = ref<Record<string, boolean>>({})
+const requests = shallowReactive<Record<string, AbortController>>({})
+const filenames = computed(() => new Set(props.logs.map(filename).filter(Boolean)))
+function discardScreenshot(name: string) {
+  requests[name]?.abort(); delete requests[name]
+  if (previews.value[name]) URL.revokeObjectURL(previews.value[name])
+  delete previews.value[name]; delete failures.value[name]
+}
+async function loadScreenshot(name: string) {
+  if (!filenames.value.has(name) || requests[name] || previews.value[name]) return
+  const controller = new AbortController(); requests[name] = controller; delete failures.value[name]
+  try {
+    const { workflowApi } = await import('@/api/workflow')
+    const blob = await workflowApi.getScreenshot(name, controller.signal)
+    if (!controller.signal.aborted && filenames.value.has(name)) {
+      if (!(blob instanceof Blob) || !['image/png', 'image/jpeg', 'image/webp'].includes(blob.type)) throw new Error('Invalid image')
+      previews.value[name] = URL.createObjectURL(blob)
+    }
+  } catch { if (!controller.signal.aborted) failures.value[name] = true }
+  finally { if (requests[name] === controller) delete requests[name] }
+}
+watch(filenames, names => {
+  for (const name of new Set([...Object.keys(previews.value), ...Object.keys(requests), ...Object.keys(failures.value)])) {
+    if (!names.has(name)) discardScreenshot(name)
+  }
+})
+onBeforeUnmount(() => {
+  for (const name of new Set([...Object.keys(previews.value), ...Object.keys(requests)])) discardScreenshot(name)
+})
 let followEnd = true
 let savedScrollTop = 0
 const time = (value?: number | null) => value == null ? '—' :
@@ -54,5 +94,5 @@ watch(() => props.logs.length, async () => {
 </script>
 
 <style scoped>
-.node-log-body { max-height: min(54vh, 480px); }
+.node-log-body { flex: 1; min-height: 0; }
 </style>

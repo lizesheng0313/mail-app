@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { assistantVisible, registerWorkflowAssistant, workflowAssistant, assistantDock } from '@/services/unifiedAssistant'
 import Assistant from './index.vue'
+import { clearMailDraft, mailComposer, registerMailComposer, takeMailDraft } from '@/services/mailComposeAssistant'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(), post: vi.fn(), put: vi.fn(), push: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock('@/services/api', () => ({
 vi.mock('@/stores/user', () => ({ useUserStore: () => mocks.user }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }), RouterLink: { props: ['to'], template: '<a><slot /></a>' } }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, te: () => true, locale: { value: 'zh-CN' } }) }))
+vi.mock('@/utils/message', () => ({ showMessage: vi.fn() }))
 vi.mock('@/services/realtimeClient', () => ({
   registerRealtimeScope: vi.fn(() => vi.fn()),
   subscribeRealtime: (_events: unknown, callback: () => unknown) => { mocks.realtime = callback; return vi.fn() },
@@ -37,6 +39,7 @@ const mountAssistant = () => {
 }
 let state: any
 beforeEach(() => {
+  mailComposer.value = null; clearMailDraft()
   vi.clearAllMocks()
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 })
@@ -61,6 +64,7 @@ beforeEach(() => {
   mocks.put.mockResolvedValue({ code: 0 })
 })
 afterEach(() => {
+  mailComposer.value = null; clearMailDraft()
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
   document.body.innerHTML = ''
   vi.useRealTimers()
@@ -68,6 +72,68 @@ afterEach(() => {
 })
 
 describe('one assistant entry', () => {
+  it('never shows unrelated general tools in an empty, active or restored conversation', async () => {
+    const wrapper = mountAssistant(); assistantVisible.value = true
+    await flushPromises()
+    expect(wrapper.find('.assistant-suggestions').exists()).toBe(false)
+    await wrapper.get('textarea').setValue('帮我写封申请邮件')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.find('.assistant-suggestions').exists()).toBe(false)
+    await flushPromises()
+    expect(wrapper.find('.assistant-suggestions').exists()).toBe(false)
+    wrapper.unmount()
+    const restored = mountAssistant(); await flushPromises()
+    expect(restored.find('.assistant-suggestions').exists()).toBe(false)
+  })
+
+  it('uses the current draft as context, auto fills only an empty editor and offers related draft actions', async () => {
+    const apply = vi.fn(() => true)
+    registerMailComposer({ ownerId: 41, read: () => ({ subject: '', body: '' }), apply })
+    const action = { type: 'email_draft', subject: '申请 GLM API 试用', body: '您好，希望申请 API 试用。' }
+    mocks.post.mockImplementation(async (path: string) => {
+      if (path === '/assistant/messages') {
+        state.items = [{ id: 'mail-draft', role: 'assistant', content: '已起草。', action, created_at_ms: 1 }]
+        return { code: 0, data: { mode: 'ai', action } }
+      }
+      return { code: 0 }
+    })
+    const wrapper = mountAssistant(); assistantVisible.value = true; await flushPromises()
+    expect(wrapper.find('.assistant-suggestions').exists()).toBe(false)
+    await wrapper.get('textarea').setValue('帮我申请 GLM API 试用')
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(mocks.post).toHaveBeenCalledWith('/assistant/messages', expect.objectContaining({ mail_draft: { subject: '', body: '' } }), expect.anything())
+    expect(apply).toHaveBeenCalledWith({ subject: action.subject, body: action.body }, true)
+    await vi.waitFor(() => expect(wrapper.find('.mail-draft-card').exists()).toBe(true))
+    const card = wrapper.get('.mail-draft-card')
+    expect(card.text()).toContain(action.body)
+    await card.findAll('button').find(item => item.text() === 'mailWriting.shorten')!.trigger('click')
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('mailWriting.shortenPrompt')
+  })
+
+  it('hands a chosen draft to the writing page for this account only', async () => {
+    state.items = [{ id: 'mail-draft', role: 'assistant', content: '已起草。',
+      action: { type: 'email_draft', subject: '申请', body: '邮件正文' }, created_at_ms: 1 }]
+    const wrapper = mountAssistant(); assistantVisible.value = true; await flushPromises()
+    await vi.waitFor(() => expect(wrapper.find('.mail-draft-card').exists()).toBe(true))
+    await wrapper.get('.mail-draft-card').findAll('button')[0].trigger('click')
+    expect(mocks.push).toHaveBeenCalledWith('/user/external-bulk-send')
+    expect(takeMailDraft(41)).toEqual({ subject: '申请', body: '邮件正文' })
+  })
+
+  it('does not write a delayed response into a different editor on the same account', async () => {
+    const previous = vi.fn(() => true), next = vi.fn(() => true)
+    registerMailComposer({ ownerId: 41, read: () => ({ subject: '', body: '' }), apply: previous })
+    let finish!: (value: unknown) => void
+    mocks.post.mockReturnValue(new Promise(resolve => { finish = resolve }))
+    const wrapper = mountAssistant(); assistantVisible.value = true; await flushPromises()
+    await wrapper.get('textarea').setValue('起草申请邮件')
+    await wrapper.get('form').trigger('submit')
+    registerMailComposer({ ownerId: 41, read: () => ({ subject: '', body: '' }), apply: next })
+    finish({ code: 0, data: { mode: 'ai', action: { type: 'email_draft', subject: '申请', body: '迟到的草稿' } } })
+    await flushPromises()
+    expect(previous).not.toHaveBeenCalled()
+    expect(next).not.toHaveBeenCalled()
+  })
   it('uses the supplied cat and answers product questions with help links without creating a canvas', async () => {
     const wrapper = mountAssistant()
     await flushPromises()
@@ -521,16 +587,15 @@ describe('workspace assistant dock', () => {
     expect(wrapper.get('.unified-panel').classes()).not.toContain('assistant-docked')
   })
 
-  it('opens in the empty detail column, suggests drafts and yields the column to selected mail', async () => {
+  it('opens in the empty detail column without unrelated tools and yields to selected mail', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     assistantDock.value = { element: host, detailOpen: false }
     const wrapper = mountAssistant()
     await flushPromises()
     expect(wrapper.get('.unified-panel').classes()).toContain('assistant-docked')
-    expect(wrapper.findAll('.assistant-suggestions button')).toHaveLength(4)
-    await wrapper.findAll('.assistant-suggestions button')[1].trigger('click')
-    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('unifiedAssistant.prompt_attachments')
+    expect(wrapper.find('.assistant-suggestions').exists()).toBe(false)
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('')
     expect(mocks.post).not.toHaveBeenCalled()
     assistantDock.value = { element: host, detailOpen: true }
     await nextTick()

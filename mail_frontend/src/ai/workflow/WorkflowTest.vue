@@ -105,7 +105,7 @@ import { clone, graphOf, type Draft } from './model'
 const props = defineProps<{ draft: Draft }>()
 const choices = ref<Record<string, string>>({})
 const interactive = computed(() => props.draft.steps.filter(item =>
-  ['mail:request_mailboxes', 'mail:generate_mailboxes', 'mail:review_pairs', 'mail:pair_mailboxes'].includes(item.plugin_id)))
+  ['mail:request_mailboxes', 'mail:generate_mailboxes', 'mail:review_pairs', 'mail:pair_mailboxes', 'mail:bind_auxiliary'].includes(item.plugin_id)))
 const emit = defineEmits<{ close: []; result: [value: any] }>()
 const { t, te, locale } = useI18n()
 const fieldLabel = (field: string) => {

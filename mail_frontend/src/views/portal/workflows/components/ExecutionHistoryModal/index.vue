@@ -133,6 +133,8 @@
 
 
 
+  <WorkflowExecutionViewer v-if="showRunViewer" :execution="selectedRun" @close="showRunViewer = false" />
+
   <ExecutionResultModal
     :visible="showAccountDialog"
     :execution-data="selectedExecution"
@@ -141,7 +143,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { workflowApi } from '@/api/workflow'
 import { showMessage } from '@/utils/message'
@@ -150,6 +152,7 @@ import ActionButton from '@/components/ActionButton/index.vue'
 import AdminDataTable from '@/components/AdminDataTable/index.vue'
 import ExecutionResultModal from '../ExecutionResultModal/index.vue'
 import { getCurrentLocale } from '@/i18n'
+const WorkflowExecutionViewer = defineAsyncComponent(() => import('@/ai/workflow/WorkflowExecutionViewer.vue'))
 
 const props = defineProps({
   workflowId: {
@@ -179,6 +182,8 @@ const executions = computed(() => {
 const showRetryConfirm = ref(false)
 const retryLoading = ref(false)
 const showAccountDialog = ref(false)
+const showRunViewer = ref(false)
+const selectedRun = ref({})
 const selectedExecution = ref({})
 const retryConfirmData = ref({
   execution: null,
@@ -230,7 +235,8 @@ const openAccountDialog = (execution) => {
 }
 
 const viewExecutionDetail = (execution) => {
-  openAccountDialog(execution)
+  if (getExecutionAccounts(execution).length) openAccountDialog(execution)
+  else { selectedRun.value = execution; showRunViewer.value = true }
 }
 
 const canRerunExecution = (execution) => {

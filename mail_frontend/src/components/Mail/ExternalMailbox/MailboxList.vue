@@ -183,6 +183,9 @@
             {{ getUpdatedText(account) }}
           </span>
         </p>
+        <p v-if="account.auxiliary_binding?.address" class="mt-1 flex min-w-0 items-center gap-1 text-xs text-primary-700">
+          <ShieldCheckIcon class="h-3.5 w-3.5 shrink-0" /><span class="truncate">{{ t('externalMailbox.auxiliaryAddress') }}: {{ account.auxiliary_binding.address }}</span>
+        </p>
         <MailboxTags
           v-if="!isSendEmailView && toAccountId(account) in tagsData"
           :mailbox-id="toAccountId(account)"

@@ -1,4 +1,22 @@
 const en = {
+  mailWriting: {
+    draft: "Email draft",
+    useDraft: "Use draft",
+    copy: "Copy",
+    shorten: "Shorter",
+    formal: "More formal",
+    copied: "Copied",
+    copyFailed: "Could not copy",
+    shortenPrompt: "Make this email shorter while keeping the key information.",
+    formalPrompt: "Make this email more formal without changing its meaning.",
+    write: "Write with AI",
+    undo: "Undo AI changes",
+    selectSender: "Choose mailbox",
+    tooLong: "AI draft context supports up to 200 subject characters and 12,000 body characters",
+    editorBusy: "The editor is busy. Try again shortly.",
+    editingDraft: "Editing draft",
+    introduction: "What would you like to write?",
+  },
   workflowBrowser: {
     downloading: 'Downloading browser component',
     ready: 'Browser component ready',
@@ -1417,6 +1435,7 @@ const en = {
     deleteFailed: 'Delete failed'
   },
   externalMailbox: {
+    auxiliaryAddress: 'Recovery email',
     online: 'Online',
     connectionFailed: 'Connection failed',
     disabled: 'Disabled',
@@ -2481,6 +2500,10 @@ const en = {
     "toolCalls": "Tool calls",
     "historicalToolCalls": "Previous tool calls",
     "executionLog": "Execution log",
+    "executionView": "Execution details",
+    "snapshotUnavailable": "Execution snapshot unavailable",
+    "allLogs": "All logs",
+    "collapseLogs": "Collapse logs",
     "expandLog": "Expand log",
     "collapseLog": "Collapse log",
     "logTime": "Time",

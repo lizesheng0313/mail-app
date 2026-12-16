@@ -23,6 +23,8 @@ vi.mock('@/ai/workflow/api', () => ({
   streamChat: mocks.chat, streamRun: mocks.stream
 }))
 
+vi.mock('@/services/clientPlatform', () => ({ isTauri: () => true, isAndroidApp: () => false }))
+vi.mock('@tauri-apps/api/core', () => ({ invoke: async () => 'Chrome' }))
 let page: VueWrapper
 const button = (label: string) => page.findAll('button').find(item => item.text().trim() === label)!
 const owned = [{ id: 7, email: 'one@outlook.com' }, { id: 8, email: 'two@outlook.com' }]
@@ -127,7 +129,7 @@ it('opens the template as editable user-owned graph data without loading mailbox
   expect(router.currentRoute.value.query.template).toBeUndefined()
   expect(draft.steps.map(step => step.plugin_id)).toEqual([
     'mail:request_mailboxes', 'mail:request_mailboxes', 'builtin:condition',
-    'mail:pair_mailboxes', 'mail:generate_mailboxes', 'mail:pair_mailboxes', 'mail:review_pairs'
+    'mail:pair_mailboxes', 'mail:generate_mailboxes', 'mail:pair_mailboxes', 'mail:bind_auxiliary'
   ])
   expect(draft.settings.workflow_canvas.execution).toBe('graph')
   expect(draft.settings.workflow_canvas.edges).toHaveLength(9)
@@ -194,28 +196,23 @@ it('shows only the requested interaction, submits ordered references once and do
   expect(page.findComponent(WorkflowInteraction).exists()).toBe(false)
 })
 
-it('chooses generation explicitly, then confirms the engine-provided count and a verified domain without issuing create calls', async () => {
+it('carries the explicitly chosen generation source to the engine without creating mailboxes in the view', async () => {
   const receive = await startRun()
   await receive(choose)
-  const panel = () => page.getComponent(WorkflowInteraction)
-  await panel().findAll('button').find(item => item.text() === '生成邮箱')!.trigger('click')
-  expect(mocks.answer).toHaveBeenCalledWith(71, 'a', { mailboxes: [], generate: true })
   mocks.get.mockResolvedValueOnce({ code: 0, data: { items: [
     { id: 11, domain_name: 'mine.test', verification_status: 'verified' },
     { id: 12, domain_name: 'expired.test', verification_status: 'verified', expires_at: 1 }
   ] } })
-  await receive({ kind: 'create', title: '生成邮箱', request_id: 'c', count: 2, created: 0, source: 'choose' })
+  const panel = () => page.getComponent(WorkflowInteraction)
+  await panel().findAll('button').find(item => item.text() === '生成邮箱')!.trigger('click'); await flushPromises()
+  expect(mocks.answer).not.toHaveBeenCalled()
   expect(panel().text()).toContain('mine.test')
-  expect(panel().text()).toContain('生成数量2')
-  const confirm = panel().findAll('button').find(item => item.text() === '确认生成')!
+  const confirm = panel().findAll('button').find(item => item.text() === '确认')!
   await Promise.all([confirm.trigger('click'), confirm.trigger('click')])
-  expect(mocks.answer).toHaveBeenCalledTimes(2)
-  expect(mocks.answer).toHaveBeenLastCalledWith(71, 'c', { source: 'hosted', domain_id: 11 })
+  expect(mocks.answer).toHaveBeenCalledExactlyOnceWith(71, 'a', { mailboxes: [], generate: true, generation: { source: 'hosted', domain_id: 11 } })
   expect(mocks.post).not.toHaveBeenCalled()
   await receive({ kind: 'create', title: '生成邮箱', request_id: 'd', count: 1, created: 1, source: 'system', error: '额度不足' })
-  expect(panel().text()).toContain('已生成 1 个邮箱')
-  expect(panel().text()).toContain('额度不足')
-  expect(panel().text()).not.toContain('选择域名')
+  expect(panel().text()).toContain('已生成 1 个邮箱'); expect(panel().text()).toContain('额度不足')
   await panel().findAll('button').find(item => item.text() === '确认生成')!.trigger('click')
   expect(mocks.answer).toHaveBeenLastCalledWith(71, 'd', { source: 'system' })
 })
@@ -238,4 +235,40 @@ it('rechecks owned addresses and keeps the final review manual', async () => {
   await panel.findAll('button').find(item => item.text() === '确认')!.trigger('click')
   expect(mocks.answer).toHaveBeenCalledWith(71, 'r', { confirmed: true })
   expect(mocks.chat).not.toHaveBeenCalled()
+})
+
+it('confirms actual binding without manual success marks or an unrelated security-page link', async () => {
+  const receive = await startRun()
+  mocks.post.mockResolvedValue({ code: 0, data: { excluded: 0, items: [
+    { ...owned[0], status: 'pending', auxiliary: { id: 12, email: 'alt@example.test' } }
+  ] } })
+  await receive({ kind: 'review', binding: true, title: '绑定辅助邮箱', request_id: 'bind-review',
+    primary: [{ type: 'external', id: 7 }], auxiliary: [{ type: 'hosted', id: 12 }] })
+  const panel = page.getComponent(WorkflowInteraction)
+  expect(panel.find('a').exists()).toBe(false)
+  expect(panel.find('[role=combobox]').exists()).toBe(false)
+  expect(mocks.answer).not.toHaveBeenCalled()
+  await panel.findAll('button').find(button => button.text() === '绑定辅助邮箱')!.trigger('click')
+  expect(mocks.answer).toHaveBeenLastCalledWith(71, 'bind-review', { confirmed: true })
+})
+
+it('shows the verified binding result without sending a client success claim', async () => {
+  const receive = await startRun()
+  mocks.get.mockResolvedValue({ code: 0, data: { status: 'succeeded' } })
+  await receive({ kind: 'auxiliary_binding', title: '绑定辅助邮箱', request_id: 'binding',
+    task_id: 'a'.repeat(32), index: 1, total: 2 })
+  await flushPromises()
+  expect(mocks.get).toHaveBeenCalledWith('/unified-emails/microsoft-auxiliary/' + 'a'.repeat(32), expect.anything())
+  expect(mocks.answer).not.toHaveBeenCalled()
+  expect(page.text()).toContain('绑定成功')
+})
+
+it('leaves an interactive template without sending a stop request or keeping the old view locked', async () => {
+  const receive = await startRun()
+  await receive(choose)
+  await page.get('button[aria-label="关闭"]').trigger('click'); await flushPromises()
+  expect(page.getComponent(WorkflowGraph).props('draft').steps).toEqual([])
+  expect(page.findComponent(WorkflowInteraction).exists()).toBe(false)
+  expect(button('执行').attributes('disabled')).toBeUndefined()
+  expect(mocks.post).not.toHaveBeenCalled(); expect(mocks.remove).not.toHaveBeenCalled()
 })

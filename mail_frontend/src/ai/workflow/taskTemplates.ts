@@ -25,10 +25,10 @@ export const taskTemplates: TaskTemplate[] = [{
     { id: 'plan', plugin_id: 'mail:pair_mailboxes', action: 'pair_mailboxes', output_name: 'plan',
       parameters: { primary: '${accounts.items}', auxiliary: '${auxiliary.items}' }, icon: 'file' },
     { id: 'generate', plugin_id: 'mail:generate_mailboxes', action: 'generate_mailboxes', output_name: 'auxiliary',
-      parameters: { count: '${plan.missing}', plan: '${plan}', source: 'choose' }, icon: 'create' },
+      parameters: { count: '${plan.missing}', plan: '${plan}', source: 'choose', generation: '${auxiliary.generation}' }, icon: 'create' },
     { id: 'pairs', plugin_id: 'mail:pair_mailboxes', action: 'pair_mailboxes', output_name: 'pairs',
       parameters: { primary: '${accounts.items}', auxiliary: '${auxiliary.items}' }, icon: 'file' },
-    { id: 'review', plugin_id: 'mail:review_pairs', action: 'review_pairs', output_name: 'review',
+    { id: 'review', plugin_id: 'mail:bind_auxiliary', action: 'bind_auxiliary', output_name: 'binding',
       parameters: { pairs: '${pairs}' }, icon: 'star', color: 'violet' }
   ],
   connections: [
@@ -42,7 +42,8 @@ export function templateDraft(template: TaskTemplate, t: (key: string) => string
   const label = (name: string) => t('workflowCanvas.templates.' + name)
   const draft = normalizeDraft({
     name: t(template.title),
-    steps: template.steps.map(({ id, icon, color, ...step }) => ({ ...step, step_id: id, name: label(id) }))
+    steps: template.steps.map(({ id, icon, color, ...step }) => ({ ...step, step_id: id,
+      name: step.action === 'bind_auxiliary' ? t('automationWorkflows.auxiliary') : label(id) }))
   })
   const graph = graphOf(draft)
   graph.execution = 'graph'

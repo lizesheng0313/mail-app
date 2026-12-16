@@ -33,7 +33,7 @@
         <p v-if="loading" role="status" class="py-4 text-center text-xs text-gray-400">{{ t('common.loading') }}</p>
         <div v-else-if="!timeline.length" class="assistant-message">
           <span class="assistant-message-avatar"><CatAvatar /></span>
-          <div class="assistant-bubble">{{ t('unifiedAssistant.introduction') }}</div>
+          <div class="assistant-bubble">{{ t(mailComposer ? 'mailWriting.introduction' : 'unifiedAssistant.introduction') }}</div>
         </div>
         <article v-for="item in timeline" :key="item.id" class="assistant-message" :class="{ 'is-user': item.role === 'user' }"
                  :data-message-role="item.role">
@@ -61,6 +61,8 @@
             <button v-if="item.action?.type === 'login'" type="button" class="assistant-text-button mt-2" @click="router.push('/login')">{{ t('unifiedAssistant.login') }}</button>
             <button v-if="item.action?.workflow_id" type="button" class="assistant-text-button mt-2" @click="openWorkflow(item.action)">{{ t('unifiedAssistant.openWorkflow') }}</button>
             <AccountActionCard v-for="card in item.cards || []" :key="card.id || card.path" :card="card" @changed="updateAccountCard(item, $event)" />
+            <MailDraftCard v-if="item.action?.type === 'email_draft' && mailDraft(item.action)" :draft="mailDraft(item.action)!" :disabled="busy"
+              @apply="useMailDraft" @refine="prompt => { refineTarget = mailDraft(item.action); draft = prompt; input?.focus() }" />
             <div v-if="item.created_at_ms || item.human_id" class="assistant-message-meta">
               <span v-if="item.role === 'human'">{{ t('unifiedAssistant.human') }}</span>
               <time v-if="item.created_at_ms">{{ messageTime(item.created_at_ms) }}</time>
@@ -68,11 +70,6 @@
             </div>
           </div>
         </article>
-        <div v-if="mode === 'ai' && (!workflow || workflow.blankCanvas?.value) && !sending" class="assistant-suggestions">
-          <button v-for="key in suggestionKeys" :key="key" type="button" @click="draft = t(`unifiedAssistant.prompt_${key}`); input?.focus()">
-            {{ t(`unifiedAssistant.suggestion_${key}`) }}<ArrowUpRightIcon class="h-4 w-4 shrink-0" />
-          </button>
-        </div>
         <div v-if="sending || (workflow?.busy.value && !lastMessage?.content)" role="status" class="assistant-message assistant-pending">
           <span class="assistant-message-avatar"><CatAvatar /></span>
           <span class="assistant-bubble assistant-typing"><i /><i /><i /><span class="sr-only">{{ t('unifiedAssistant.working') }}</span></span>
@@ -83,6 +80,10 @@
       </div>
       <form class="assistant-footer" @submit.prevent="send">
         <div class="assistant-composer">
+        <div v-if="refineTarget" class="flex items-center gap-2 px-1 pb-2 text-xs text-emerald-800">
+          <span class="min-w-0 flex-1 truncate">{{ t('mailWriting.editingDraft') }} · {{ refineTarget.subject }}</span>
+          <button type="button" :aria-label="t('common.close')" @click="refineTarget = null">×</button>
+        </div>
         <div v-if="attachments.length" class="mb-2 flex gap-2 px-1 pt-1">
           <div v-for="(image, index) in attachments" :key="image.url" class="relative h-12 w-12">
             <img :src="image.url" alt="" class="h-full w-full rounded-lg object-cover" />
@@ -121,10 +122,12 @@ import { workflowApi } from '@/api/workflow'
 import { assistantVisible as visible, workflowAssistant as workflow, assistantDock, type AssistantActivity } from '@/services/unifiedAssistant'
 import { getGuestVisitorId } from '@/utils/guestIdentity'
 import { registerRealtimeScope, subscribeRealtime } from '@/services/realtimeClient'
+import { mailComposer, mailDraft, queueMailDraft, clearMailDraft, type MailDraft } from '@/services/mailComposeAssistant'
 import { uploadImageFile } from '@/utils/imageUpload'
 import CatAvatar from './CatAvatar.vue'
 import { useAssistantLauncher } from './launcher'
 const AccountActionCard = defineAsyncComponent(() => import('./AccountActionCard.vue'))
+const MailDraftCard = defineAsyncComponent(() => import('./MailDraftCard.vue'))
 
 type Message = {
   id: string; role: string; content: string; created_at_ms: number; request_id?: string; human_id?: number; is_read?: boolean
@@ -147,7 +150,6 @@ function rememberMinimized(value: boolean) {
   minimized.value = value
   try { localStorage.setItem(MINIMIZED_KEY, value ? '1' : '0') } catch {}
 }
-const suggestionKeys = ['filter', 'attachments', 'save', 'automation']
 watch(docked, (value, previous) => {
   if (value) visible.value = !minimized.value
   else if (previous && !workflow.value) visible.value = false
@@ -156,6 +158,7 @@ const messages = ref<Message[]>([])
 const outgoing = ref<Message[]>([])
 const mode = ref('ai')
 const draft = ref('')
+const refineTarget = ref<MailDraft | null>(null)
 const loading = ref(false)
 const sending = ref(false)
 const uploading = ref(false)
@@ -287,6 +290,7 @@ async function send() {
   const current = generation
   const id = pending.id
   const sentImages = JSON.parse(images)
+  const composer = mailComposer.value?.ownerId === Number(userStore.user?.id) ? mailComposer.value : null
   if (!outgoing.value.some(item => item.request_id === id)) {
     outgoing.value.push({ id: `outgoing:${id}`, request_id: id, role: 'user', content,
       attachments: sentImages, created_at_ms: Date.now(),
@@ -295,16 +299,24 @@ async function send() {
   draft.value = ''; attachments.value = []
   void follow()
   try {
+    const currentDraft = refineTarget.value || composer?.read()
+    if (currentDraft && (currentDraft.subject.length > 200 || currentDraft.body.length > 12000)) {
+      throw new Error(t('mailWriting.tooLong'))
+    }
     const response: any = await api.post('/assistant/messages', {
       content, request_id: id, locale: locale.value, canvas_open: !!workflow.value, attachments: sentImages,
       page: { path: router.currentRoute?.value.path || '', ...assistantDock.value?.context },
+      ...(currentDraft ? { mail_draft: currentDraft } : {}),
     }, options())
     if (response.code !== 0) throw new Error(response.message)
     if (current !== generation || disposed) return
     pending = null
+    refineTarget.value = null
     mode.value = response.data.mode
     await load()
     const action = response.data.action
+    const emailDraft = action?.type === 'email_draft' && mailDraft(action)
+    if (emailDraft && composer && mailComposer.value === composer) composer.apply(emailDraft, true)
     if (action?.type === 'workflow') {
       activeWorkflowRequests.add(id)
       if (workflow.value) await workflow.value.submit(action.message)
@@ -317,6 +329,16 @@ async function send() {
       if (!draft.value && !attachments.value.length) { draft.value = content; attachments.value = sentImages }
     }
   } finally { sending.value = false }
+}
+async function useMailDraft(draft: MailDraft) {
+  const ownerId = Number(userStore.user?.id)
+  if (!userStore.isAuthenticated || !ownerId) { await router.push('/login'); return }
+  if (mailComposer.value?.ownerId === ownerId) {
+    if (!mailComposer.value.apply(draft)) error.value = t('mailWriting.editorBusy')
+    return
+  }
+  queueMailDraft(ownerId, draft)
+  await router.push('/user/external-bulk-send')
 }
 function onEnter(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229) return
@@ -356,12 +378,15 @@ function updateAccountCard(item: Message, card: any) {
 }
 watch(visible, async value => {
   if (!value) return
+  rememberMinimized(false)
   launcher.interact(); loading.value = true
   await load(); await nextTick(); input.value?.focus()
 })
 watch(timeline, () => { if (visible.value && atBottom()) void follow() }, { deep: true })
 watch(workflow, value => { if (!value) activeWorkflowRequests.clear() })
 watch(() => userStore.user?.id, () => {
+  clearMailDraft()
+  refineTarget.value = null
   clearTimeout(humanIdleTimer)
   generation++; messages.value = []; outgoing.value = []; attachments.value = []; error.value = ''; draft.value = ''; pending = null
   ownedWorkflow.value = null; activeWorkflowRequests.clear(); unread.value = 0; readThrough = 0
@@ -390,9 +415,6 @@ onBeforeUnmount(() => {
 .assistant-docked { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; box-shadow: none; animation: none; }
 .assistant-docked .assistant-header { cursor: default; touch-action: auto; }
 .assistant-dock-reopen { display: flex; align-items: center; gap: 12px; padding: 16px; width: 100%; color: #24392b; font-weight: 600; }
-.assistant-suggestions { display: grid; gap: 8px; margin: 12px 0 20px 42px; }
-.assistant-suggestions button { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; text-align: left; border: 1px solid #e4ebe6; border-radius: 14px; background: white; color: #43564a; font-size: 13px; line-height: 1.6; }
-.assistant-suggestions button:hover { background: #f4faf5; border-color: #9ed6af; }
 .assistant-header { cursor: grab; touch-action: none; user-select: none; display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 17px 18px; border-bottom: 1px solid #edf1ee; background: linear-gradient(110deg, #f4faf5, white 75%); }
 .assistant-header:active { cursor: grabbing; }
 .assistant-header-avatar { position: relative; width: 42px; height: 42px; flex-shrink: 0; border: 2px solid white; border-radius: 50%; box-shadow: 0 2px 6px #1838250a; }

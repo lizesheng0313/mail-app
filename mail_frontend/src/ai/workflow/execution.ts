@@ -3,7 +3,7 @@ export type NodeRun = {
 }
 export type RunLog = {
   id: number; created_at?: number | null; node_id?: string | null; step_name?: string
-  level: string; status?: string | null; message: string; duration_ms?: number | null
+  level: string; status?: string | null; message: string; duration_ms?: number | null; screenshot_url?: string
 }
 export function formatDuration(value?: number | null) {
   if (value == null || !Number.isFinite(value) || value < 0) return '—'

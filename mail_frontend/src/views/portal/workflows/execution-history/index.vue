@@ -218,165 +218,15 @@
           @close="showExecutionResult = false"
         />
 
-        <!-- 执行日志对话框 -->
-        <div v-if="showLogsModal" class="fixed inset-0 z-[160] overflow-y-auto">
-          <div class="fixed inset-0 bg-slate-950/45 backdrop-blur-sm" @click="showLogsModal = false"></div>
-          <div class="relative mx-auto flex min-h-screen max-w-7xl items-start justify-center px-4 py-8 sm:px-6">
-            <div class="relative w-full overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_30px_80px_rgba(15,23,42,0.25)]">
-            <div class="border-b border-slate-200 bg-[linear-gradient(135deg,#ffffff_0%,#f6faf7_100%)] px-6 py-5">
-              <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div class="space-y-3">
-                  <div>
-                    <h3 class="text-xl font-semibold text-slate-900">{{ t('executionHistory.logsTitle') }}</h3>
-                    <p class="mt-1 text-sm text-slate-500">
-                      {{ currentWorkflowName || selectedExecution?.workflow_id || '-' }}
-                    </p>
-                  </div>
-                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <div class="rounded-2xl bg-white px-4 py-3 shadow-sm">
-                        <div class="text-xs text-slate-400">状态</div>
-                        <div class="mt-2">
-                        <span :class="getDisplayStatusColor(selectedExecution)" class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold">
-                          {{ getDisplayStatusText(selectedExecution) }}
-                        </span>
-                      </div>
-                    </div>
-                    <div class="rounded-2xl bg-white px-4 py-3 shadow-sm">
-                      <div class="text-xs text-slate-400">执行者</div>
-                      <div class="mt-2 text-sm font-medium text-slate-900">{{ selectedExecution?.executor_name || '-' }}</div>
-                    </div>
-                    <div class="rounded-2xl bg-white px-4 py-3 shadow-sm">
-                      <div class="text-xs text-slate-400">开始时间</div>
-                      <div class="mt-2 text-sm font-medium text-slate-900">{{ formatTime(selectedExecution?.start_time) }}</div>
-                    </div>
-                    <div class="rounded-2xl bg-white px-4 py-3 shadow-sm">
-                      <div class="text-xs text-slate-400">耗时</div>
-                      <div class="mt-2 text-sm font-medium text-slate-900">{{ formatDuration(selectedExecution?.duration) }}</div>
-                    </div>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2">
-                  <button
-                    v-if="executionLogs.length > 0"
-                    type="button"
-                    class="inline-flex h-10 items-center gap-2 rounded-xl border border-red-200 bg-white px-4 text-sm font-medium text-red-600 transition-colors hover:bg-red-50"
-                    @click="showClearLogsConfirm = true"
-                  >
-                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                    清除日志
-                  </button>
-                  <button @click="showLogsModal = false" class="rounded-xl p-2 text-slate-400 transition-colors hover:bg-white hover:text-slate-700">
-                    <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            </div>
+        <WorkflowExecutionViewer v-if="showLogsModal && selectedExecution" :execution="selectedExecution"
+          :name="currentWorkflowName" @close="showLogsModal = false" />
 
-            <div class="max-h-[76vh] overflow-y-auto px-6 py-6">
-
-
-              <div
-                v-if="executionErrorSummary"
-                class="mb-5 rounded-2xl border border-red-200 bg-red-50 px-5 py-4"
-              >
-                <div class="text-sm font-semibold text-red-700">失败原因</div>
-                <div class="mt-2 text-sm leading-6 text-red-700">{{ executionErrorSummary }}</div>
-                <div v-if="executionErrorDetailEntries.length" class="mt-3 grid gap-2 sm:grid-cols-2">
-                  <div
-                    v-for="item in executionErrorDetailEntries"
-                    :key="item.label"
-                    class="rounded-xl bg-white/80 px-3 py-2"
-                  >
-                    <div class="text-xs text-slate-400">{{ item.label }}</div>
-                    <div class="mt-1 break-all text-sm font-medium text-slate-800">{{ item.value }}</div>
-                  </div>
-                </div>
-              </div>
-
-              <div v-if="loadingLogs" class="p-8 text-center">
-                <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-primary-500 mx-auto"></div>
-                <p class="mt-2 text-black">{{ t('executionHistory.loadingLogs') }}</p>
-              </div>
-              
-              <div v-else-if="executionLogs.length === 0" class="p-8 text-center text-black">
-                {{ t('executionHistory.noLogs') }}
-              </div>
-              
-              <div v-else class="space-y-3">
-                <div
-                  v-for="log in executionLogs"
-                  :key="log.id"
-                  class="rounded-2xl border p-4"
-                  :class="getLogLevelColor(log.log_level)"
-                >
-                  <div class="flex items-start justify-between">
-                    <div class="flex-1">
-                      <div class="mb-2 flex flex-wrap items-center gap-2">
-                        <span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="getLogLevelBadgeColor(log.log_level)">
-                          {{ log.log_level }}
-                        </span>
-                        <span class="text-xs text-slate-500">{{ formatTime(log.created_at) }}</span>
-                        <span v-if="log.step_name" class="text-xs text-slate-500">{{ log.step_name }}</span>
-                      </div>
-                      <p class="whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">{{ log.log_message }}</p>
-                      <div v-if="getLogScreenshotUrl(log)" class="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                        <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                          <div class="text-xs font-medium uppercase tracking-[0.16em] text-slate-400">截图预览</div>
-                          <a
-                            :href="getLogScreenshotUrl(log)"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="text-xs font-medium text-primary-600 hover:text-primary-700"
-                          >
-                            查看原图
-                          </a>
-                        </div>
-                        <img
-                          :src="getLogScreenshotUrl(log)"
-                          alt="workflow screenshot"
-                          class="max-h-[420px] w-full bg-slate-100 object-contain"
-                        />
-                      </div>
-                      <div v-if="log.log_data && Object.keys(log.log_data).length > 0" class="mt-2">
-                        <details class="text-xs">
-                          <summary class="cursor-pointer font-medium text-slate-600">{{ t('executionHistory.detailData') }}</summary>
-                          <div class="mt-2 overflow-x-auto rounded-xl bg-slate-900 px-3 py-3">
-                            <pre class="min-w-0 whitespace-pre text-[12px] leading-6 text-slate-100">{{ JSON.stringify(log.log_data, null, 2) }}</pre>
-                          </div>
-                        </details>
-                      </div>
-                    </div>
-                    <div v-if="log.execution_time_ms > 0" class="ml-4 shrink-0 text-xs text-slate-500">
-                      {{ log.execution_time_ms }}ms
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          </div>
-        </div>
-
-        <ConfirmDialog
-          :visible="showClearLogsConfirm"
-          title="清除日志"
-          message="确定清除当前这次执行的全部详细日志吗？执行记录会保留，日志清除后无法恢复。"
-          type="danger"
-          confirm-text="清除"
-          :loading="clearingLogs"
-          @confirm="confirmClearLogs"
-          @cancel="showClearLogsConfirm = false"
-        />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { workflowApi } from '@/api/workflow'
@@ -386,12 +236,10 @@ import CustomSelect from '@/components/CustomSelect/index.vue'
 import ActionButton from '@/components/ActionButton/index.vue'
 import AdminDataTable from '@/components/AdminDataTable/index.vue'
 import ConfirmDialog from '@/components/ConfirmDialog/index.vue'
-import HoverTooltip from '@/components/HoverTooltip/index.vue'
 import ExecutionResultModal from '@/views/portal/workflows/components/ExecutionResultModal/index.vue'
-import { showPrompt } from '@/utils/dialog'
 import { showMessage } from '@/utils/message'
 import { formatTimestamp } from '@/utils/timeUtils'
-import { getWorkflowScreenshotFilename } from '@/utils/workflowScreenshots'
+const WorkflowExecutionViewer = defineAsyncComponent(() => import('@/ai/workflow/WorkflowExecutionViewer.vue'))
 
 const { t } = useI18n()
 
@@ -401,49 +249,14 @@ const isWorkspaceView = computed(() => route.path.startsWith('/user/'))
 
 // 响应式数据
 const loading = ref(false)
-const loadingLogs = ref(false)
 const showLogsModal = ref(false)
 const executions = ref([])
 const workflows = ref([])
-const selectedExecution = ref(null)
-const executionLogs = ref([])
-const screenshotPreviews = ref<Record<string, string>>({})
-let screenshotController: AbortController | null = null
-
-const clearScreenshotPreviews = () => {
-  screenshotController?.abort()
-  screenshotController = null
-  Object.values(screenshotPreviews.value).forEach(url => URL.revokeObjectURL(url))
-  screenshotPreviews.value = {}
-}
-
-const loadScreenshotPreviews = async (logs) => {
-  const controller = new AbortController()
-  screenshotController = controller
-  const filenames = [...new Set<string>(logs.map(log => getWorkflowScreenshotFilename(log?.log_data?.screenshot_url)).filter(Boolean))]
-  for (let index = 0; index < filenames.length; index += 4) {
-    if (controller.signal.aborted) return
-    await Promise.all(filenames.slice(index, index + 4).map(async filename => {
-      try {
-        const blob = await workflowApi.getScreenshot(filename, controller.signal)
-        if (!controller.signal.aborted && blob instanceof Blob && blob.type.startsWith('image/')) {
-          screenshotPreviews.value[filename] = URL.createObjectURL(blob)
-        }
-      } catch {
-        // 已撤销、无权访问或无法确认归属的历史截图不展示预览。
-      }
-    }))
-  }
-}
-
-watch(showLogsModal, visible => { if (!visible) clearScreenshotPreviews() })
-onUnmounted(clearScreenshotPreviews)
+const selectedExecution = ref<any>(null)
 const showRetryConfirm = ref(false)
 const retrying = ref(false)
 const retryingExecution = ref(null)
 const showExecutionResult = ref(false)
-const showClearLogsConfirm = ref(false)
-const clearingLogs = ref(false)
 const executionResultData = ref({
   result: null
 })
@@ -490,39 +303,6 @@ const totalPages = computed(() => {
 const paginatedExecutions = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
   return executions.value.slice(start, start + pageSize.value)
-})
-
-const latestErrorLog = computed(() =>
-  executionLogs.value.find((log) => String(log.log_level || '').toUpperCase() === 'ERROR') || null
-)
-
-const executionErrorSummary = computed(() => {
-  return (
-    selectedExecution.value?.error_message ||
-    latestErrorLog.value?.log_message ||
-    ''
-  )
-})
-
-const executionErrorDetailEntries = computed(() => {
-  const detail = latestErrorLog.value?.log_data
-  const entries = []
-  if (selectedExecution.value?.failed_plugin) {
-    entries.push({ label: '失败能力', value: String(selectedExecution.value.failed_plugin) })
-  }
-
-  if (!detail || typeof detail !== 'object') return entries
-
-  if (detail.failed_plugin) {
-    const failedPlugin = String(detail.failed_plugin)
-    if (!entries.some((item) => item.label === '失败能力' && item.value === failedPlugin)) {
-      entries.push({ label: '失败能力', value: failedPlugin })
-    }
-  }
-  if (detail.error) {
-    entries.push({ label: '错误详情', value: String(detail.error) })
-  }
-  return entries
 })
 
 // 计算属性
@@ -667,66 +447,10 @@ const viewExecutionDetail = (execution) => {
   }
 }
 
-const viewExecutionLogs = async (execution) => {
-  clearScreenshotPreviews()
+const viewExecutionLogs = (execution) => {
   selectedExecution.value = execution
   showLogsModal.value = true
-  loadingLogs.value = true
-  
-  try {
-    // 调用后端的日志API - 使用正确的endpoint
-    const response = await workflowApi.getExecutionLogs(execution.workflow_id, execution.execution_id)
-    if (!showLogsModal.value || selectedExecution.value?.execution_id !== execution.execution_id) return
-    if (response.code === 0 && response.data) {
-      executionLogs.value = response.data.logs || []
-      void loadScreenshotPreviews(executionLogs.value)
-    } else {
-      executionLogs.value = []
-      console.warn('获取日志失败:', response.message)
-    }
-  } catch (error) {
-    console.error('加载执行日志失败:', error)
-    executionLogs.value = []
-    showMessage(t('executionHistory.loadLogsFailed'), 'error')
-  } finally {
-    loadingLogs.value = false
-  }
 }
-
-const confirmClearLogs = async () => {
-  const execution = selectedExecution.value
-  const workflowId = execution?.workflow_id || currentWorkflowId.value
-  const executionId = execution?.execution_id
-  if (!workflowId || !executionId) {
-    showMessage('没有找到要清除的执行日志', 'error')
-    showClearLogsConfirm.value = false
-    return
-  }
-
-  clearingLogs.value = true
-  try {
-    const response = await workflowApi.clearExecutionLogs(workflowId, executionId)
-    if (response.code === 0) {
-      clearScreenshotPreviews()
-      executionLogs.value = []
-      if (selectedExecution.value) {
-        selectedExecution.value.error_message = ''
-        selectedExecution.value.failed_plugin = ''
-      }
-      showClearLogsConfirm.value = false
-      showMessage(response.message || '执行日志已清除', 'success')
-      await fetchExecutions()
-      return
-    }
-    showMessage(response.message || '清除日志失败', 'error')
-  } catch (error) {
-    console.error('清除执行日志失败:', error)
-    showMessage('清除日志失败', 'error')
-  } finally {
-    clearingLogs.value = false
-  }
-}
-
 
 const getWorkflowName = (workflowId) => {
   return currentWorkflowName.value || workflowId
@@ -763,31 +487,6 @@ const getDisplayStatusColor = (execution) => {
   if (currentWorkflowIsOwner.value) return getStatusColor(execution?.status)
   return getStatusColor(execution?.status)
 }
-
-const getLogLevelColor = (level) => {
-  const colorMap = {
-    'DEBUG': 'bg-slate-50 border-slate-200',
-    'INFO': 'bg-sky-50 border-sky-200',
-    'WARN': 'bg-amber-50 border-amber-200',
-    'ERROR': 'bg-red-50 border-red-200'
-  }
-  return colorMap[level] || 'bg-gray-50 border-gray-200'
-}
-
-const getLogLevelBadgeColor = (level) => {
-  const colorMap = {
-    'DEBUG': 'bg-slate-200 text-slate-700',
-    'INFO': 'bg-sky-100 text-sky-700',
-    'WARN': 'bg-amber-100 text-amber-700',
-    'ERROR': 'bg-red-100 text-red-700'
-  }
-  return colorMap[level] || 'bg-gray-100 text-black'
-}
-
-const getLogScreenshotUrl = (log) => {
-  return screenshotPreviews.value[getWorkflowScreenshotFilename(log?.log_data?.screenshot_url)] || ''
-}
-
 
 const formatDuration = (duration) => {
   if (!duration) return '0ms'

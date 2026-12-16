@@ -1,4 +1,22 @@
 const zhTW = {
+  mailWriting: {
+    draft: "郵件草稿",
+    useDraft: "寫入郵件",
+    copy: "複製",
+    shorten: "更簡短",
+    formal: "更正式",
+    copied: "已複製",
+    copyFailed: "複製失敗",
+    shortenPrompt: "把這封郵件改得更簡短，保留關鍵資訊。",
+    formalPrompt: "把這封郵件改得更正式，保留原意。",
+    write: "AI 寫信",
+    undo: "復原 AI 寫入",
+    selectSender: "選擇信箱",
+    tooLong: "AI 草稿內容最多支援 200 字主旨及 12000 字正文",
+    editorBusy: "編輯器正在處理，請稍後再寫入",
+    editingDraft: "改寫草稿",
+    introduction: "想寫什麼郵件？",
+  },
   workflowBrowser: {
     downloading: '正在下載瀏覽器元件',
     ready: '瀏覽器元件已就緒',
@@ -347,6 +365,10 @@ const zhTW = {
     "toolCalls": "工具呼叫",
     "historicalToolCalls": "歷史工具呼叫",
     "executionLog": "執行日誌",
+    "executionView": "執行詳情",
+    "snapshotUnavailable": "執行快照無法使用",
+    "allLogs": "全部日誌",
+    "collapseLogs": "收起日誌",
     "expandLog": "展開日誌",
     "collapseLog": "收合日誌",
     "logTime": "時間",
@@ -1620,6 +1642,7 @@ const zhTW = {
     deleteFailed: '刪除失敗'
   },
   externalMailbox: {
+    auxiliaryAddress: '輔助信箱',
     online: '在線',
     connectionFailed: '連線失敗',
     disabled: '已停用',

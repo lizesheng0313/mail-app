@@ -50,7 +50,7 @@ describe('workflow SSE client', () => {
     const events: any[] = []
     const task = streamRun(20, 0, new AbortController().signal, value => events.push(value))
     await flushPromises()
-    expect(events.slice(-1)[0]).toEqual({ type: 'connection', status: 'reconnecting' })
+    expect(events.slice(-1)[0]).toMatchObject({ type: 'connection', status: 'reconnecting', message: '执行状态连接已断开' })
     await vi.advanceTimersByTimeAsync(750)
     await task
     expect(events.filter(value => value.type === 'run').map(value => value.data.last_log_id)).toEqual([4, 5])

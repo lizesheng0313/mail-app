@@ -1,5 +1,23 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
+  mailWriting: {
+    draft: "Brouillon de mail",
+    useDraft: "Utiliser le brouillon",
+    copy: "Copier",
+    shorten: "Plus court",
+    formal: "Plus formel",
+    copied: "Copié",
+    copyFailed: "Échec de la copie",
+    shortenPrompt: "Raccourcis ce mail en conservant les informations essentielles.",
+    formalPrompt: "Rends ce mail plus formel sans changer son sens.",
+    write: "Rédiger avec l’IA",
+    undo: "Annuler les modifications IA",
+    selectSender: "Choisir une boîte",
+    tooLong: "Le contexte IA accepte 200 caractères pour l’objet et 12000 pour le texte",
+    editorBusy: "L’éditeur est occupé. Réessayez dans un instant.",
+    editingDraft: "Modifier le brouillon",
+    introduction: "Quel mail souhaitez-vous rédiger ?",
+  },
   workflowBrowser: {
     downloading: 'Téléchargement du composant de navigation',
     ready: 'Composant de navigation prêt',
@@ -348,6 +366,10 @@ export default {
     "toolCalls": "Appels d’outils",
     "historicalToolCalls": "Appels d’outils précédents",
     "executionLog": "Journal d’exécution",
+    "executionView": "Détails d’exécution",
+    "snapshotUnavailable": "Instantané d’exécution indisponible",
+    "allLogs": "Tous les journaux",
+    "collapseLogs": "Réduire les journaux",
     "expandLog": "Développer le journal",
     "collapseLog": "Réduire le journal",
     "logTime": "Temps",
@@ -1628,6 +1650,7 @@ export default {
     "deleteFailed": "Échec de la suppression"
   },
   "externalMailbox": {
+    "auxiliaryAddress": 'Adresse de récupération',
     "online": "En ligne",
     "connectionFailed": "La connexion a échoué",
     "disabled": "Désactivé",

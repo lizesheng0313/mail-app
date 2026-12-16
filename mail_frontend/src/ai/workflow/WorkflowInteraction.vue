@@ -1,37 +1,46 @@
 <template>
-  <div class="absolute inset-0 z-[4100] flex justify-end bg-slate-900/10" @keydown.esc.stop>
-    <section role="dialog" :aria-label="prompt.title" aria-modal="true"
-      class="flex h-full w-full min-w-0 max-w-[480px] flex-col bg-white shadow-xl">
-      <header class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <h2 class="truncate text-base font-semibold text-slate-900">{{ prompt.title }}</h2>
-        <button type="button" class="shrink-0 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50"
-          @click="emit('stop')">{{ t('workflowCanvas.stop') }}</button>
+  <div v-show="prompt.kind !== 'auxiliary_binding' || bindingVisible" class="workflow-interaction-layer" @keydown.esc.stop>
+    <section :role="prompt.kind === 'auxiliary_binding' ? 'region' : 'dialog'" :aria-label="prompt.title" :aria-modal="prompt.kind === 'auxiliary_binding' ? undefined : true"
+      class="workflow-interaction-panel">
+      <header class="flex shrink-0 items-center gap-3 border-b border-slate-100 px-5 py-4">
+        <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-700">
+          <ShieldCheckIcon v-if="prompt.kind === 'review' || prompt.kind === 'auxiliary_binding'" class="h-[18px] w-[18px]" />
+          <PlusIcon v-else-if="prompt.kind === 'create'" class="h-[18px] w-[18px]" />
+          <EnvelopeIcon v-else class="h-[18px] w-[18px]" />
+        </span>
+        <h2 class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{{ prompt.title }}</h2>
+        <span v-if="prompt.kind === 'auxiliary_binding'" class="rounded-md bg-slate-50 px-2 py-1 text-[11px] tabular-nums text-slate-500">{{ prompt.index }} / {{ prompt.total }}</span>
+        <button type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
+          :aria-label="t('workflowCanvas.stop')" :title="t('workflowCanvas.stop')" @click="emit('stop')"><StopIcon class="h-4 w-4" /></button>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto p-5">
-        <MailboxPicker v-if="prompt.kind === 'mailboxes'" v-model="selected" :single="prompt.mode === 'single'"
+        <AuxiliaryBindingSession v-if="prompt.kind === 'auxiliary_binding'" :key="prompt.task_id" :task-id="prompt.task_id"
+          compact
+          @visibility="bindingVisible = $event" @settled="bindingSettled = true" />
+        <MailboxPicker v-else-if="prompt.kind === 'mailboxes' && !choosingGeneration" v-model="selected" :single="prompt.mode === 'single'"
           :initial-source="initialSource" :fixed-provider="prompt.source === 'microsoft' ? 'microsoft' : undefined"
           :lock-source="prompt.source !== 'all'" :disabled="busy" @source="selected = []" />
-        <div v-else-if="prompt.kind === 'create'" class="space-y-4">
+        <div v-else-if="prompt.kind === 'create' || choosingGeneration" class="space-y-4">
           <div>
             <div class="mb-1.5 text-xs text-slate-600">{{ t('workflowCanvas.mailboxPicker.type') }}</div>
-            <CustomSelect v-model="source" :options="createOptions" :disabled="busy || prompt.source !== 'choose'"
+            <CustomSelect v-model="source" :options="createOptions" :disabled="busy || prompt.kind === 'create' && prompt.source !== 'choose'"
               size="sm" :aria-label="t('workflowCanvas.mailboxPicker.type')" />
           </div>
           <div v-if="source === 'hosted'">
             <div class="mb-1.5 text-xs text-slate-600">{{ t('home.customGenerateDomainLabel') }}</div>
             <CustomSelect v-model="domainId" :options="domains" size="sm" :aria-label="t('home.customGenerateDomainLabel')"
-              :disabled="busy || loading || !domains.length || !!prompt.domain_id"
+              :disabled="busy || loading || !domains.length || prompt.kind === 'create' && !!prompt.domain_id"
               :placeholder="loading ? t('common.loading') : t('home.customGenerateDomainLabel')" />
             <div v-if="!loading && !domains.length" role="status" class="mt-2 text-xs text-slate-500">
               {{ tr('noDomain') }}
               <button type="button" class="ml-2 text-primary-700" @click="loadDomains">{{ t('common.retry') }}</button>
             </div>
           </div>
-          <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-700">
-            <span>{{ t('home.customGenerateQuantityLabel') }}</span><strong>{{ prompt.count }}</strong>
+          <div class="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-4 text-sm text-slate-600">
+            <span>{{ t('home.customGenerateQuantityLabel') }}</span><strong class="text-xl font-semibold tabular-nums text-slate-900">{{ prompt.kind === 'create' ? prompt.count : '—' }}</strong>
           </div>
-          <div v-if="prompt.created" class="text-sm text-emerald-700">{{ tr('created', { count: prompt.created }) }}</div>
-          <div v-if="prompt.error" class="text-sm text-amber-700" role="alert">{{ prompt.error }}</div>
+          <div v-if="prompt.kind === 'create' && prompt.created" class="text-sm text-emerald-700">{{ tr('created', { count: prompt.created }) }}</div>
+          <div v-if="prompt.kind === 'create' && prompt.error" class="text-sm text-amber-700" role="alert">{{ prompt.error }}</div>
         </div>
         <template v-else-if="prompt.kind === 'review'">
           <div v-if="loading" class="py-8 text-center text-sm text-slate-500" role="status">{{ t('common.loading') }}</div>
@@ -49,17 +58,17 @@
               <span>{{ page }} / {{ pages }}</span>
               <button type="button" class="text-primary-700 disabled:text-gray-400" :disabled="page >= pages" @click="page++">{{ t('pagination.nextPage') }}</button>
             </div>
-            <div class="divide-y divide-gray-100 rounded-xl border border-gray-200">
-              <article v-for="row in visibleRows" :key="row.id" class="space-y-2 px-3 py-3">
+            <div class="space-y-2.5">
+              <article v-for="row in visibleRows" :key="row.id" class="space-y-3 rounded-xl border border-slate-100 bg-slate-50/40 px-4 py-4">
                 <div class="flex items-start justify-between gap-3">
                   <span class="min-w-0 break-all text-sm font-medium text-slate-900">{{ row.email }}</span>
-                  <span class="shrink-0 text-xs" :class="tones[status(row)]">{{ tr(status(row)) }}</span>
+                  <span class="shrink-0 rounded-md bg-white px-2 py-1 text-[11px] ring-1 ring-slate-100" :class="tones[status(row)]">{{ tr(status(row)) }}</span>
                 </div>
-                <div v-if="row.auxiliary" class="flex items-center gap-1.5 text-sm text-slate-600">
+                <div v-if="row.auxiliary" class="flex items-start gap-2 text-[13px] text-slate-600">
                   <ArrowTurnDownRightIcon class="h-4 w-4 shrink-0 text-primary-600" />
                   <span class="break-all">{{ row.auxiliary.email }}</span>
                 </div>
-                <div v-if="row.auxiliary" class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div v-if="row.auxiliary && !prompt.binding" class="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <a :href="securityUrl" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs text-primary-700 hover:underline"
                     @click="openSecurity($event, securityUrl)">
                     {{ tr('security') }} <ArrowTopRightOnSquareIcon class="h-3.5 w-3.5" />
@@ -73,15 +82,15 @@
         </template>
         <div v-if="error" role="alert" class="mt-3 text-sm text-red-600">{{ error }}</div>
       </div>
-      <footer class="flex flex-wrap items-center justify-end gap-3 border-t border-gray-100 px-5 py-4">
+      <footer v-if="prompt.kind !== 'auxiliary_binding' || (bindingSettled && error)" class="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/40 px-5 py-4">
         <button v-if="prompt.kind === 'mailboxes' && prompt.allow_generate" type="button"
-          :disabled="busy || !!selected.length" @click="submit(true)"
-          class="h-10 rounded-lg border border-primary-200 px-4 text-sm text-primary-700 hover:bg-primary-50 disabled:opacity-40">
+          :disabled="busy || !!selected.length" @click="choosingGeneration = !choosingGeneration; loadDomains()"
+          class="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 transition-colors hover:border-primary-200 hover:bg-primary-50 hover:text-primary-700 disabled:opacity-40">
           {{ tr('generate') }}
         </button>
-        <button type="button" class="h-10 rounded-lg bg-primary-600 px-4 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-40"
-          :disabled="busy || !ready" @click="submit(false)">
-          {{ t(prompt.kind === 'create' ? 'home.customGenerateConfirm' : 'common.confirm') }}
+        <button type="button" class="h-10 rounded-xl bg-primary-600 px-5 text-sm font-medium text-white transition-colors hover:bg-primary-700 disabled:opacity-40"
+          :disabled="busy || !ready" @click="submit(choosingGeneration)">
+          {{ t(prompt.kind === 'create' ? 'home.customGenerateConfirm' : prompt.kind === 'review' && prompt.binding ? 'automationWorkflows.auxiliary' : prompt.kind === 'auxiliary_binding' ? 'common.retry' : 'common.confirm') }}
         </button>
       </footer>
     </section>
@@ -91,7 +100,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowTopRightOnSquareIcon, ArrowTurnDownRightIcon } from '@heroicons/vue/24/outline'
+import { ArrowTopRightOnSquareIcon, ArrowTurnDownRightIcon, EnvelopeIcon, PlusIcon, ShieldCheckIcon, StopIcon } from '@heroicons/vue/24/outline'
 import { hostedDomainAPI } from '@/api/hostedDomain'
 import { isAndroidApp, isTauri } from '@/services/clientPlatform'
 import { openExternalAuthUrl } from '@/utils/openExternalAuthUrl'
@@ -99,6 +108,7 @@ import CustomSelect from '@/components/CustomSelect/index.vue'
 import { reviewAddresses, type AddressReview, type Preview } from '@/components/Mail/MicrosoftAuxiliary/candidates'
 import { canGenerateHostedMailbox } from '@/components/Mail/SystemMailbox/domainFreshness'
 import MailboxPicker from '@/components/Mail/MailboxPicker/index.vue'
+import AuxiliaryBindingSession from '@/components/Mail/MicrosoftAuxiliary/AuxiliaryBindingSession.vue'
 import type { MailboxRef } from '@/components/Mail/MailboxPicker/api'
 import { authoringApi } from './api'
 import type { RunPrompt } from './interaction'
@@ -109,6 +119,7 @@ const { t } = useI18n()
 const tr = (key: string, params = {}) => t('workflowCanvas.templates.' + key, params)
 const busy = ref(false)
 const selected = ref<MailboxRef[]>([])
+const bindingSettled = ref(false), bindingVisible = ref(false), choosingGeneration = ref(false)
 const initialSource = computed(() => {
   const item = props.prompt
   if (item.kind !== 'mailboxes') return
@@ -141,7 +152,7 @@ const summary = computed(() => {
     const key = status(row)
     counts[['existing', 'duplicate', 'missing'].includes(key) ? 'skipped' : key]++
   }
-  return counts
+  return props.prompt.kind === 'review' && props.prompt.binding ? { pending: counts.pending, skipped: counts.skipped } : counts
 })
 async function openSecurity(event: MouseEvent, url: string) {
   if (!isTauri() && !isAndroidApp()) return
@@ -151,12 +162,13 @@ async function openSecurity(event: MouseEvent, url: string) {
 }
 
 const ready = computed(() => {
-  if (props.prompt.kind === 'mailboxes') return !!selected.value.length
+  if (props.prompt.kind === 'auxiliary_binding') return bindingSettled.value
+  if (props.prompt.kind === 'mailboxes' && !choosingGeneration.value) return !!selected.value.length
   if (props.prompt.kind === 'review') return !!result.value
   return source.value === 'system' || (!loading.value && domains.value.some(item => item.value === domainId.value))
 })
 async function loadDomains() {
-  if (loading.value || props.prompt.kind !== 'create' || source.value !== 'hosted') return
+  if (loading.value || (props.prompt.kind !== 'create' && !choosingGeneration.value) || source.value !== 'hosted') return
   loading.value = true
   error.value = ''
   try {
@@ -185,12 +197,12 @@ onMounted(() => {
 })
 async function submit(generate: boolean) {
   const item = props.prompt
-  if (busy.value || (generate ? item.kind !== 'mailboxes' || !item.allow_generate || selected.value.length : !ready.value)) return
+  if (busy.value || !ready.value || (generate && (item.kind !== 'mailboxes' || !item.allow_generate || !!selected.value.length))) return
   busy.value = true
   error.value = ''
-  const value = item.kind === 'mailboxes' ? { mailboxes: selected.value, generate }
+  const value = item.kind === 'mailboxes' ? { mailboxes: selected.value, generate, ...(generate ? { generation: { source: source.value, ...(source.value === 'hosted' ? { domain_id: domainId.value } : {}) } } : {}) }
     : item.kind === 'create' ? { source: source.value, ...(source.value === 'hosted' ? { domain_id: domainId.value } : {}) }
-    : { confirmed: true }
+    : item.kind === 'auxiliary_binding' ? { task_id: item.task_id } : { confirmed: true }
   try {
     const response: any = await authoringApi.answer(props.execution, item.request_id, value)
     if (response.code !== 0) throw new Error()
@@ -200,3 +212,9 @@ async function submit(generate: boolean) {
   }
 }
 </script>
+
+<style scoped>
+.workflow-interaction-layer { position: absolute; inset: 56px 16px 16px; z-index: 4100; display: flex; align-items: flex-start; justify-content: flex-end; pointer-events: none; }
+.workflow-interaction-panel { display: flex; width: 440px; max-width: 100%; max-height: 100%; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid #e2e8e7; border-radius: 20px; background: white; box-shadow: 0 18px 56px #1638241f, 0 2px 8px #1638240a; pointer-events: auto; }
+@media (max-width: 640px) { .workflow-interaction-layer { inset: 52px 10px 10px; } .workflow-interaction-panel { width: 100%; border-radius: 16px; } }
+</style>

@@ -1,4 +1,22 @@
 const zhCN = {
+  mailWriting: {
+    draft: "邮件草稿",
+    useDraft: "写入邮件",
+    copy: "复制",
+    shorten: "更简短",
+    formal: "更正式",
+    copied: "已复制",
+    copyFailed: "复制失败",
+    shortenPrompt: "把这封邮件改得更简短，保留关键信息。",
+    formalPrompt: "把这封邮件改得更正式，保留原意。",
+    write: "AI 写信",
+    undo: "撤销 AI 写入",
+    selectSender: "选择邮箱",
+    tooLong: "AI 草稿上下文最多支持 200 字主题和 12000 字正文",
+    editorBusy: "编辑器正在处理，请稍后再写入",
+    editingDraft: "改写草稿",
+    introduction: "想写什么邮件？",
+  },
   workflowBrowser: {
     downloading: '正在下载浏览器组件',
     ready: '浏览器组件已就绪',
@@ -1377,6 +1395,7 @@ const zhCN = {
     deleteFailed: '删除失败'
   },
   externalMailbox: {
+    auxiliaryAddress: '辅助邮箱',
     online: '在线',
     connectionFailed: '连接失败',
     disabled: '已禁用',
@@ -2426,6 +2445,10 @@ const zhCN = {
     "toolCalls": "工具调用",
     "historicalToolCalls": "历史调用",
     "executionLog": "执行日志",
+    "executionView": "执行详情",
+    "snapshotUnavailable": "执行快照不可用",
+    "allLogs": "全部日志",
+    "collapseLogs": "收起日志",
     "expandLog": "展开日志",
     "collapseLog": "收起日志",
     "logTime": "时间",

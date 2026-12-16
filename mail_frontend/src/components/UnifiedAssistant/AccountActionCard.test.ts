@@ -20,6 +20,8 @@ it('shows the object and sends only the frozen action identifier when confirming
   expect(api.post).not.toHaveBeenCalled()
   const confirm = wrapper.findAll('button').find(button => button.text() === 'accountAction.confirm')!
   await confirm.trigger('click'); await confirm.trigger('click')
+  expect(wrapper.get('section').attributes('aria-busy')).toBe('true')
+  expect(wrapper.get('[role=status]').text()).toBe('accountAction.running')
   expect(api.post).toHaveBeenCalledTimes(1)
   expect(api.post).toHaveBeenCalledWith('/assistant/actions/own_action', { decision: 'confirm' }, expect.anything())
   finish({ code: 0, data: { ...pending(), status: 'succeeded' } })
@@ -69,5 +71,17 @@ it('shows the fixed all-mailbox counts and protected objects before confirmation
   expect(wrapper.text()).toContain('201')
   expect(wrapper.text()).toContain('accountAction.protected')
   expect(wrapper.text()).toContain('mine@example.invalid')
+  expect(api.post).not.toHaveBeenCalled()
+})
+
+it('expires an updated card at its own deadline and keeps the complete operation fields visible', async () => {
+  vi.useFakeTimers()
+  const card = { ...pending(), fields: [{ label: '正文', value: '完整的待发送正文\n第二行' }] }
+  const wrapper = render(card)
+  expect(wrapper.get('dd').text()).toContain('第二行')
+  await wrapper.setProps({ card: { ...card, expires_at_ms: Date.now() + 1000 } })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(wrapper.get('[role=status]').text()).toBe('accountAction.expired')
+  expect(wrapper.find('footer').exists()).toBe(false)
   expect(api.post).not.toHaveBeenCalled()
 })

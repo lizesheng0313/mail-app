@@ -35,6 +35,9 @@
             </button>
           </span>
         </HoverTooltip>
+        <button type="button" class="inline-flex h-8 items-center gap-1 rounded px-2 text-xs font-medium text-primary-700 hover:bg-primary-50 disabled:opacity-40"
+          :disabled="sending" @click="assistantVisible = true"><SparklesIcon class="h-4 w-4" aria-hidden="true" />{{ t('mailWriting.write') }}</button>
+        <button v-if="canUndoAiDraft" type="button" class="h-8 rounded px-2 text-xs text-gray-500 hover:bg-gray-100" :disabled="sending" @click="undoAiDraft">{{ t('mailWriting.undo') }}</button>
         <button
           type="button"
           :disabled="sending"
@@ -238,7 +241,9 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { assistantVisible } from '@/services/unifiedAssistant'
+import { mailDraft, registerMailComposer, type MailDraft } from '@/services/mailComposeAssistant'
 import { useI18n } from 'vue-i18n'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import { createMailEditorExtensions, mailHtmlToText, prepareMailHtml } from '@/utils/mailEditor'
@@ -254,7 +259,8 @@ import {
   ArrowUpTrayIcon,
   ArrowDownTrayIcon,
   CodeBracketIcon,
-  XMarkIcon
+  XMarkIcon,
+  SparklesIcon
 } from '@heroicons/vue/24/outline'
 import { batchLoginAPI } from '@/api/batchLogin'
 import mailboxProxyApi from '@/api/mailboxProxy'
@@ -348,6 +354,7 @@ interface ReplyDraftPayload {
 const props = defineProps<{
   selectedMailboxIds?: number[]
   pageMode?: boolean
+  ownerId?: number
 }>()
 
 const loading = ref(false)
@@ -484,6 +491,25 @@ const setBodyFromText = (text: string) => {
   setBodyFromHtml(plainTextToHtml(text))
 }
 
+const previousAiDraft = shallowRef<{ subject: string; html: string; appliedSubject: string; appliedHtml: string } | null>(null)
+const canUndoAiDraft = computed(() => !!previousAiDraft.value &&
+  previousAiDraft.value.appliedSubject === form.value.subject && previousAiDraft.value.appliedHtml === form.value.contentHtml)
+const applyAiDraft = (value: MailDraft, onlyEmpty = false) => {
+  const draft = mailDraft(value)
+  if (!draft || sending.value || aiBusy.value || (onlyEmpty && (form.value.subject.trim() || bodyContentText.value.trim()))) return false
+  const before = { subject: form.value.subject, html: form.value.contentHtml }
+  form.value.subject = draft.subject
+  setBodyFromText(draft.body)
+  previousAiDraft.value = { ...before, appliedSubject: form.value.subject, appliedHtml: form.value.contentHtml }
+  return true
+}
+const undoAiDraft = () => {
+  if (!canUndoAiDraft.value || !previousAiDraft.value || sending.value) return
+  form.value.subject = previousAiDraft.value.subject
+  setBodyFromHtml(previousAiDraft.value.html)
+  previousAiDraft.value = null
+}
+
 const clearBodyContent = () => {
   setBodyFromHtml('')
 }
@@ -537,13 +563,17 @@ const splitEmails = (text: string) => {
     .filter((e) => e.includes('@'))
 }
 
+let dataGeneration = 0
 const loadData = async () => {
+  const current = ++dataGeneration
+  const owner = props.ownerId
   loading.value = true
   try {
     const [extRes, smtpRes] = await Promise.all([
       batchLoginAPI.getAccounts(1, 100),
       smtpAccountsAPI.getAccounts()
     ])
+    if (current !== dataGeneration || owner !== props.ownerId) return
 
     if (extRes.code === 0) {
       externalAccounts.value = extRes.data.accounts || []
@@ -555,7 +585,7 @@ const loadData = async () => {
   } catch (error) {
     console.error(tc('loadAccountsFailed'), error)
   } finally {
-    loading.value = false
+    if (current === dataGeneration) loading.value = false
   }
 }
 
@@ -975,7 +1005,8 @@ defineExpose({
   smtpAccounts,
   loadData,
   loadDraftFromSent,
-  loadReplyDraft
+  loadReplyDraft,
+  applyAiDraft
 })
 
 watch(bodyMode, (mode) => {
@@ -1002,11 +1033,29 @@ watch(bodyEditor, (editor) => {
 
 watch(sending, (value) => bodyEditor.value?.setEditable(!value))
 
+let releaseComposer: (() => void) | undefined
+watch(() => props.ownerId, (ownerId, previous) => {
+  releaseComposer?.()
+  if (previous && ownerId !== previous) {
+    form.value = { to: '', cc: '', bcc: '', subject: '', content: '', contentHtml: '' }
+    recipients.value = []; recipientInput.value = ''; ccRecipients.value = []; bccRecipients.value = []
+    ccInput.value = ''; bccInput.value = ''; attachments.value = []; historicalAttachmentHints.value = []
+    previousAiDraft.value = null
+    clearBodyContent()
+    smtpAccounts.value = []; externalAccounts.value = []
+    void loadData()
+  }
+  if (ownerId && ownerId > 0) releaseComposer = registerMailComposer({ ownerId,
+    read: () => ({ subject: form.value.subject, body: bodyContentText.value }), apply: applyAiDraft })
+}, { immediate: true })
+
 onMounted(() => {
   loadData()
 })
 
 onBeforeUnmount(() => {
+  dataGeneration++
+  releaseComposer?.()
   bodyEditor.value?.destroy()
 })
 </script>

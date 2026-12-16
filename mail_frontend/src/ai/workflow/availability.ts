@@ -27,7 +27,7 @@ export function asLocalBrowser(step: any, tools: any[]) {
 }
 
 export function desktopOnly(tool: any) {
-  return tool?.plugin_id === 'local_browser' || tool?.desktop_only === true || tool?._meta?.desktop_only === true ||
+  return ['local_browser', 'mail:bind_auxiliary'].includes(tool?.plugin_id) || tool?.desktop_only === true || tool?._meta?.desktop_only === true ||
     tool?._meta?.path === '/open/v1/files/save-local' ||
     /^platform_save_local_files_post_/.test(tool?.action || '')
 }
@@ -36,7 +36,7 @@ export function containsDesktopTool(steps: any[], tools: any[], depth = 0, brows
   if (!Array.isArray(steps) || depth > 6) return false
   return steps.some(step => {
     if (!step || typeof step !== 'object') return false
-    if (browserOnly ? step.plugin_id === 'local_browser' : desktopOnly(findActionTool(step, tools) || step)) return true
+    if (browserOnly ? ['local_browser', 'mail:bind_auxiliary'].includes(step.plugin_id) : desktopOnly(findActionTool(step, tools) || step)) return true
     const parameters = step.parameters || {}
     const embedded = [
       parameters.workflow,

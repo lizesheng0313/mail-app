@@ -3,6 +3,7 @@ import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import zhCN from '@/i18n/messages/zh-CN'
 import HoverTooltip from '@/components/HoverTooltip/index.vue'
+import { mailComposer } from '@/services/mailComposeAssistant'
 
 const mocks = vi.hoisted(() => ({
   desktop: true,
@@ -30,9 +31,9 @@ vi.mock('@/utils/message', () => ({ showMessage: mocks.message }))
 import SendEmailPanel from './SendEmailPanel.vue'
 
 const wrappers: ReturnType<typeof mount>[] = []
-const setup = async () => {
+const setup = async (props: Record<string, unknown> = {}) => {
   const wrapper = mount(SendEmailPanel, {
-    props: { pageMode: true, selectedMailboxIds: [7] },
+    props: { pageMode: true, selectedMailboxIds: [7], ...props },
     attachTo: document.body,
     global: {
       stubs: { Teleport: true },
@@ -86,6 +87,50 @@ const loadDraft = async (wrapper: ReturnType<typeof mount>) => {
 }
 
 describe('compact composer', () => {
+  it('accepts an AI draft without a sender or recipient and supports undo', async () => {
+    mocks.getSmtp.mockResolvedValue({ code: 0, data: { accounts: [] } })
+    const wrapper = await setup({ ownerId: 41, selectedMailboxIds: [] })
+    const composer = mailComposer.value!
+    expect(composer.ownerId).toBe(41)
+    expect(composer.apply({ subject: '试用申请', body: '您好，希望申请 API 试用。' }, true)).toBe(true)
+    await flushPromises()
+    expect(wrapper.get('input[aria-label="主题"]').element).toHaveProperty('value', '试用申请')
+    expect(wrapper.get('.ProseMirror').text()).toContain('希望申请 API 试用')
+    const send = wrapper.findAll('button').find(item => item.text() === '发送')!
+    expect(send.attributes('disabled')).toBeDefined()
+    expect(mocks.invoke).not.toHaveBeenCalled()
+    await wrapper.findAll('button').find(item => item.text() === '撤销 AI 写入')!.trigger('click')
+    expect(composer.read()).toEqual({ subject: '', body: '' })
+  })
+
+  it('protects a manual draft from automatic replacement and preserves its recipients on explicit apply', async () => {
+    const wrapper = await setup({ ownerId: 41 })
+    await loadDraft(wrapper)
+    const composer = mailComposer.value!
+    const before = composer.read()
+    expect(composer.apply({ subject: 'AI subject', body: 'AI body' }, true)).toBe(false)
+    expect(composer.read()).toEqual(before)
+    expect(composer.apply({ subject: 'AI subject', body: 'AI body' })).toBe(true)
+    await flushPromises()
+    expect(wrapper.text()).toContain('recipient@example.test')
+    await wrapper.get('input[aria-label="主题"]').setValue('My manual subject')
+    expect(wrapper.findAll('button').some(item => item.text() === '撤销 AI 写入')).toBe(false)
+    await wrapper.setProps({ ownerId: 42 })
+    expect(mailComposer.value?.ownerId).toBe(42)
+    expect(mailComposer.value?.read()).toEqual({ subject: '', body: '' })
+  })
+
+  it('ignores sending accounts returned after an account change', async () => {
+    let finish!: (value: unknown) => void
+    mocks.getSmtp.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const wrapper = await setup({ ownerId: 41 })
+    await wrapper.setProps({ ownerId: 42 })
+    await flushPromises()
+    finish({ code: 0, data: { accounts: [{ id: 999, email: 'previous-owner@example.test', password: 'old-fixture' }] } })
+    await flushPromises()
+    expect((wrapper.vm as any).smtpAccounts.some((account: any) => account.email === 'previous-owner@example.test')).toBe(false)
+    expect(mailComposer.value?.ownerId).toBe(42)
+  })
   it('opens context menus in text and tables and closes them when switching to HTML', async () => {
     const wrapper = await setup()
     await loadDraft(wrapper)

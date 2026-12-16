@@ -9,3 +9,6 @@ target/
 Thumbs.db
 *.log
 *.tsbuildinfo
+
+# Machine-local credentials and verification artifacts
+.local/

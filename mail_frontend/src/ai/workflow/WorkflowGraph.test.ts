@@ -13,6 +13,30 @@ vi.mock('@vue-flow/background', () => ({ Background: { template: '<span />' } })
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 beforeEach(() => { vi.clearAllMocks(); mocks.getViewport.mockReturnValue({ x: 0, y: 0, zoom: 1.25 }) })
 describe('readable canvas viewport', () => {
+  it('opens execution viewers with the entire frozen graph in view', async () => {
+    const wrapper = shallowMount(Graph, { props: { draft: normalizeDraft({ steps: [{ step_id: 'one' }] }), disabled: true, initialOverview: true } })
+    wrapper.getComponent({ name: 'VueFlow' }).vm.$emit('nodes-initialized')
+    await flushPromises()
+    expect(mocks.fitView).toHaveBeenCalledWith(expect.objectContaining({ duration: 0, minZoom: 0.1 }))
+    expect(mocks.setViewport).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+  it('reserves space for expanded node logs without changing saved positions or drag coordinates', async () => {
+    const draft = normalizeDraft({ steps: [{ step_id: 'one' }, { step_id: 'two' }] })
+    const original = JSON.stringify(draft.settings.workflow_canvas.nodes)
+    const wrapper = shallowMount(Graph, { props: { draft } })
+    const originalNodes = mocks.setNodes.mock.lastCall![0]
+    await wrapper.setProps({ expandedLogId: 'step:one' }); await flushPromises()
+    const rendered = mocks.setNodes.mock.lastCall![0]
+    const two = rendered.find((node: any) => node.id === 'step:two')
+    const before = originalNodes.find((node: any) => node.id === 'step:two')
+    const shift = before.position.y > originalNodes.find((node: any) => node.id === 'step:one').position.y ? 240 : 0
+    expect(two.position.y).toBe(before.position.y + shift)
+    expect(JSON.stringify(draft.settings.workflow_canvas.nodes)).toBe(original)
+    wrapper.getComponent({ name: 'VueFlow' }).vm.$emit('node-drag-stop', { node: { id: two.id, position: { x: two.position.x + 10, y: two.position.y + 20 } } })
+    expect(wrapper.emitted('move')?.slice(-1)[0]).toEqual([two.id, { x: before.position.x + 10, y: before.position.y + 20 }])
+    wrapper.unmount()
+  })
   it('shows configured switch cases and an optional failure port', async () => {
     const draft = normalizeDraft({ steps: [{ step_id: 'switch', plugin_id: 'builtin:switch', parameters: { cases: ['paid', 'pending'] } }] })
     draft.settings.workflow_canvas.nodes.find((node: any) => node.step_id === 'switch').failure_output = true

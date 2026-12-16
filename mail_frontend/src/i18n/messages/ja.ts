@@ -1,5 +1,23 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
+  mailWriting: {
+    draft: "メールの下書き",
+    useDraft: "下書きを使用",
+    copy: "コピー",
+    shorten: "短くする",
+    formal: "丁寧にする",
+    copied: "コピーしました",
+    copyFailed: "コピーできませんでした",
+    shortenPrompt: "重要な情報を残し、このメールを短くしてください。",
+    formalPrompt: "意味を変えず、このメールをより丁寧にしてください。",
+    write: "AI で作成",
+    undo: "AI の変更を元に戻す",
+    selectSender: "メールボックスを選択",
+    tooLong: "AI 下書きの件名は200文字、本文は12000文字までです",
+    editorBusy: "エディターは処理中です。しばらくしてから再試行してください。",
+    editingDraft: "下書きを編集",
+    introduction: "どのようなメールを作成しますか？",
+  },
   workflowBrowser: {
     downloading: 'ブラウザコンポーネントをダウンロード中',
     ready: 'ブラウザコンポーネントの準備完了',
@@ -348,6 +366,10 @@ export default {
     "toolCalls": "ツール呼び出し",
     "historicalToolCalls": "過去のツール呼び出し",
     "executionLog": "実行ログ",
+    "executionView": "実行の詳細",
+    "snapshotUnavailable": "実行スナップショットを利用できません",
+    "allLogs": "すべてのログ",
+    "collapseLogs": "ログを折りたたむ",
     "expandLog": "ログを展開",
     "collapseLog": "ログを折りたたむ",
     "logTime": "時間",
@@ -1628,6 +1650,7 @@ export default {
     "deleteFailed": "削除に失敗しました"
   },
   "externalMailbox": {
+    "auxiliaryAddress": '予備のメールアドレス',
     "online": "オンライン",
     "connectionFailed": "接続に失敗しました",
     "disabled": "障害者",

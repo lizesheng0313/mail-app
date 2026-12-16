@@ -409,6 +409,7 @@
         :is="SendEmailPanel"
         ref="sendEmailPanelRef"
         :selected-mailbox-ids="selectedExternalMailboxIds"
+        :owner-id="Number(userStore.user?.id)"
       />
       <div v-else role="status" class="flex h-full items-center justify-center text-sm text-gray-500">
         {{ t('common.loading') }}

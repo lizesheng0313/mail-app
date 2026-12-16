@@ -591,7 +591,8 @@ describe('canvas workflow migration', () => {
     await wrapper.get('button[aria-label="workflowCanvas.openAssistant"]').trigger('click')
     const panel = wrapper.get('.assistant-panel')
     const placement = { style: panel.attributes('style'), classes: panel.attributes('class') }
-    expect(panel.element.parentElement).toBe(wrapper.get('main').element.parentElement)
+    expect(wrapper.get('main').element.contains(panel.element)).toBe(false)
+    expect(wrapper.element.contains(panel.element)).toBe(true)
     const graph = wrapper.getComponent(WorkflowGraph)
     graph.vm.$emit('select', 'node', 'step:email')
     await flushPromises()
@@ -1159,48 +1160,53 @@ describe('node execution logs over SSE', () => {
 
   const log = { id: 1, created_at: 1000, node_id: 'step:email', level: 'INFO', message: '提取邮件链接', status: 'running' }
 
-  it('uses SSE, updates live timers, and opens only the clicked node logs', async () => {
+  it('keeps status colors and node logs on the graph without the bottom panel', async () => {
+    mocks.executeWorkflow.mockResolvedValue({ code: 0, data: { execution_id: 20, status: 'executing' } })
+    let receive!: (event: any) => void
+    mocks.streamRun.mockImplementation((_id, _cursor, _signal, event) => { receive = event; return new Promise(() => {}) })
+    const wrapper = shallowMount(Editor, { props: { workflow: legacy } })
+    await flushPromises()
+    await button(wrapper, 'workflowCanvas.run').trigger('click'); await flushPromises()
+    receive({ type: 'run', data: { status: 'failed', node_details: {
+      'step:email': { status: 'success' }, 'step:browser': { status: 'failed' }
+    }, logs: [log, { ...log, id: 2, node_id: 'step:browser', status: 'failed' }], last_log_id: 2 } })
+    await flushPromises()
+    const graph = wrapper.getComponent(WorkflowGraph)
+    expect(graph.props('logs')).toHaveLength(2)
+    graph.vm.$emit('select', 'node', 'step:browser'); await flushPromises()
+    expect(graph.props('expandedLogId')).toBe('step:browser')
+    expect(wrapper.find('.appearance-panel').exists()).toBe(false)
+    graph.vm.$emit('logs', ''); await flushPromises()
+    expect(graph.props('expandedLogId')).toBe('')
+    expect(wrapper.find('[data-testid="canvas-bottom-logs"]').exists()).toBe(false)
+    expect(graph.props('results')).toMatchObject({ 'step:email': { status: 'success' }, 'step:browser': { status: 'failed' } })
+    graph.vm.$emit('configure', 'step:email'); await flushPromises()
+    expect(wrapper.find('.appearance-panel').exists()).toBe(true)
+    expect(graph.props('expandedLogId')).toBe('')
+    wrapper.unmount()
+  })
+
+  it('keeps live node timers on the graph and freezes their completion time', async () => {
     vi.useFakeTimers()
     mocks.executeWorkflow.mockResolvedValue({ code: 0, data: { execution_id: 20, status: 'executing' } })
     let receive!: (event: any) => void
     mocks.streamRun.mockImplementation((_id, _cursor, _signal, event) => { receive = event; return new Promise(() => {}) })
-    const wrapper = shallowMount(Editor, { props: { workflow: legacy }, global: { stubs: { WorkflowRunLog: false } } })
-    await flushPromises()
-    await button(wrapper, 'workflowCanvas.run').trigger('click')
-    await flushPromises()
+    const wrapper = shallowMount(Editor, { props: { workflow: legacy } }); await flushPromises()
+    await button(wrapper, 'workflowCanvas.run').trigger('click'); await flushPromises()
     expect(mocks.streamRun).toHaveBeenCalledWith(20, 0, expect.any(AbortSignal), expect.any(Function))
     expect(mocks.get).not.toHaveBeenCalled()
-    expect(wrapper.findComponent(WorkflowRunLog).exists()).toBe(false)
-    receive({ type: 'run', data: {
-      status: 'running', server_time: 1500, started_at: 1000, duration_ms: 500,
-      node_details: { 'step:email': { status: 'running', started_at: 1000 } }, logs: [log], last_log_id: 1,
-    } })
-    wrapper.getComponent(WorkflowGraph).vm.$emit('select', 'node', 'step:email')
+    receive({ type: 'run', data: { status: 'running', server_time: 1500, started_at: 1000,
+      node_details: { 'step:email': { status: 'running', started_at: 1000 } }, logs: [log] } })
     await flushPromises()
-    const panel = wrapper.getComponent(WorkflowRunLog)
-    expect(panel.props('duration')).toBe(500)
+    const graph = wrapper.getComponent(WorkflowGraph)
+    expect(graph.props('now')).toBe(1500)
     await vi.advanceTimersByTimeAsync(750)
-    expect(panel.props('duration')).toBe(1250)
-    receive({ type: 'run', data: {
-      status: 'completed', duration_ms: 3000,
-      node_details: { 'step:email': { status: 'success', duration_ms: 2500 }, 'step:browser': { status: 'failed', error: '网页失败' } },
-      logs: [log, { ...log, id: 2, status: 'success', duration_ms: 2500, message: '提取完成' },
-        { ...log, id: 3, node_id: 'step:browser', status: 'failed', message: '网页失败' }], last_log_id: 3,
-    } })
-    await flushPromises()
-    expect(panel.props('logs').map((item: any) => item.id)).toEqual([1, 2])
-    expect(wrapper.text()).toContain('提取完成')
-    expect(wrapper.text()).not.toContain('网页失败')
-    expect(wrapper.getComponent(WorkflowGraph).props('results')?.['step:email']).toMatchObject({ duration_ms: 2500 })
-    await vi.advanceTimersByTimeAsync(5000)
-    expect(panel.props('duration')).toBe(2500)
-    await wrapper.get('[role="tablist"]').findAll('button')[1].trigger('click')
-    expect(wrapper.findComponent(WorkflowRunLog).exists()).toBe(false)
-    wrapper.getComponent(WorkflowGraph).vm.$emit('select', 'node', 'step:browser')
-    await flushPromises()
-    expect(wrapper.getComponent(WorkflowRunLog).props('logs').map((item: any) => item.id)).toEqual([3])
-    expect(wrapper.text()).toContain('网页失败')
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(graph.props('now')).toBe(2250)
+    receive({ type: 'run', data: { status: 'completed', duration_ms: 3000,
+      node_details: { 'step:email': { status: 'success', duration_ms: 2500 } }, logs: [log] } })
+    await flushPromises(); await vi.advanceTimersByTimeAsync(5000)
+    expect(graph.props('results')?.['step:email']).toMatchObject({ status: 'success', duration_ms: 2500 })
+    expect(graph.props('logs')).toHaveLength(1)
     wrapper.unmount()
   })
 
@@ -1223,7 +1229,7 @@ describe('node execution logs over SSE', () => {
     receivers[0](event); receivers[0](event)
     wrapper.getComponent(WorkflowGraph).vm.$emit('select', 'node', 'step:email')
     await flushPromises()
-    expect(wrapper.getComponent(WorkflowRunLog).props('logs')).toHaveLength(1)
+    expect(wrapper.getComponent(WorkflowGraph).props('logs')).toHaveLength(1)
     mocks.executeWorkflow.mockResolvedValue({ code: 0, data: { execution_id: 21, status: 'pending' } })
     await button(wrapper, 'workflowCanvas.run').trigger('click')
     await flushPromises()
@@ -1275,8 +1281,7 @@ describe('node execution logs over SSE', () => {
     await flushPromises()
     expect(mocks.post).toHaveBeenCalledWith('/ai/workflows/runs/20/stop')
     expect(mocks.get).not.toHaveBeenCalled()
-    expect(wrapper.getComponent(WorkflowRunLog).props('status')).toBe('interrupted')
-    expect(wrapper.getComponent(WorkflowRunLog).props('duration')).toBe(1000)
+    expect(wrapper.getComponent(WorkflowGraph).props('results')?.['step:email']).toMatchObject({ status: 'interrupted', duration_ms: 1000 })
     wrapper.unmount()
   })
 

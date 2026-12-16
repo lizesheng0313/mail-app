@@ -12,6 +12,7 @@ export const authoringApi = {
     api.post('/ai/workflows/preview', { draft, sample, test_trigger: testTrigger, ...(choices ? { choices } : {}) }),
   answer: (id: number, requestId: string, value: Record<string, unknown>) =>
     api.post(`/ai/workflows/runs/${id}/answer`, { request_id: requestId, value }),
+  runCanvas: (id: number, signal?: AbortSignal) => api.get(`/ai/workflows/runs/${id}/canvas`, { signal, silentErrorMessage: true, suppressErrorMessage: true } as any),
   sampleEmail: (draft: Draft, scenario: string, locale: string) => api.post('/ai/workflows/sample-email', { draft, scenario, locale }, { timeout: 60000 }),
   validate: (draft: Draft) => api.post('/ai/workflows/validate', { draft }),
   versions: (id: string) => api.get(`/ai/workflows/${encodeURIComponent(id)}/versions`),
@@ -145,7 +146,7 @@ export async function streamRun(
     } catch (error: any) {
       if (signal.aborted || error?.name === 'AbortError') return
       if (error instanceof RunStreamError && error.fatal) throw error
-      onEvent({ type: 'connection', status: 'reconnecting' })
+      onEvent({ type: 'connection', status: 'reconnecting', message: error instanceof RunStreamError ? error.message : '' })
       await reconnectDelay(Math.min(750 * 2 ** retries++, 5000), signal)
     }
   }

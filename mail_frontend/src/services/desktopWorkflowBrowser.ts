@@ -6,6 +6,7 @@ import { showMessage } from '@/utils/message'
 import api from './api'
 import { directoryOwner, openPlatformRoot } from './desktopWorkflowFiles'
 import { browserDeviceId } from './workflowDevice'
+import { bindDesktopAuxiliary } from './desktopAuxiliaryBrowser'
 
 type Task = {
   task_id: string; session_id: string; device: string; user_id: number; start: boolean
@@ -32,6 +33,7 @@ async function fileInput(params: Task['parameters'], signal: AbortSignal) {
 }
 
 export function bindDesktopBrowser(socket: Socket, userId: number, active: () => boolean) {
+  const unbindAuxiliary = bindDesktopAuxiliary(socket, userId, active)
   const owner = directoryOwner(userId)
   const device = browserDeviceId()
   const sessions = new Map<string, Session>()
@@ -123,6 +125,7 @@ export function bindDesktopBrowser(socket: Socket, userId: number, active: () =>
   socket.on('disconnect', disconnect)
   void socket.timeout(8000).emitWithAck('desktop_browser_register', { device }).catch(disconnect)
   return () => {
+    unbindAuxiliary()
     void notices.then(unlisten => unlisten?.()).catch(() => {})
     disconnect()
     socket.off('desktop_browser_step', step)

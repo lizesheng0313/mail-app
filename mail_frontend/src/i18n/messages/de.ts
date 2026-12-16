@@ -1,5 +1,23 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
+  mailWriting: {
+    draft: "E-Mail-Entwurf",
+    useDraft: "Entwurf übernehmen",
+    copy: "Kopieren",
+    shorten: "Kürzer",
+    formal: "Formeller",
+    copied: "Kopiert",
+    copyFailed: "Kopieren fehlgeschlagen",
+    shortenPrompt: "Kürze diese E-Mail und behalte die wichtigen Informationen bei.",
+    formalPrompt: "Formuliere diese E-Mail formeller, ohne ihre Bedeutung zu ändern.",
+    write: "Mit KI schreiben",
+    undo: "KI-Änderungen rückgängig",
+    selectSender: "Postfach wählen",
+    tooLong: "Der KI-Kontext unterstützt bis zu 200 Zeichen im Betreff und 12000 im Text",
+    editorBusy: "Der Editor ist beschäftigt. Bitte später erneut versuchen.",
+    editingDraft: "Entwurf bearbeiten",
+    introduction: "Welche E-Mail möchtest du schreiben?",
+  },
   workflowBrowser: {
     downloading: 'Browserkomponente wird heruntergeladen',
     ready: 'Browserkomponente ist bereit',
@@ -348,6 +366,10 @@ export default {
     "toolCalls": "Werkzeugaufrufe",
     "historicalToolCalls": "Frühere Werkzeugaufrufe",
     "executionLog": "Ausführungsprotokoll",
+    "executionView": "Ausführungsdetails",
+    "snapshotUnavailable": "Ausführungssnapshot nicht verfügbar",
+    "allLogs": "Alle Protokolle",
+    "collapseLogs": "Protokolle einklappen",
     "expandLog": "Protokoll aufklappen",
     "collapseLog": "Protokoll einklappen",
     "logTime": "Zeit",
@@ -1628,6 +1650,7 @@ export default {
     "deleteFailed": "Das Löschen ist fehlgeschlagen"
   },
   "externalMailbox": {
+    "auxiliaryAddress": 'Wiederherstellungs-E-Mail',
     "online": "Online",
     "connectionFailed": "Verbindung fehlgeschlagen",
     "disabled": "Deaktiviert",

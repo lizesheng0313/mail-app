@@ -1,5 +1,23 @@
 // Keep the same message keys and interpolation parameters as en.ts.
 export default {
+  mailWriting: {
+    draft: "메일 초안",
+    useDraft: "초안 사용",
+    copy: "복사",
+    shorten: "더 짧게",
+    formal: "더 정중하게",
+    copied: "복사됨",
+    copyFailed: "복사할 수 없습니다",
+    shortenPrompt: "중요한 정보를 유지하면서 이 메일을 더 짧게 작성해 주세요.",
+    formalPrompt: "의미를 유지하면서 이 메일을 더 정중하게 작성해 주세요.",
+    write: "AI로 작성",
+    undo: "AI 변경 취소",
+    selectSender: "메일함 선택",
+    tooLong: "AI 초안 문맥은 제목 200자, 본문 12000자까지 지원합니다",
+    editorBusy: "편집기가 처리 중입니다. 잠시 후 다시 시도해 주세요.",
+    editingDraft: "초안 수정",
+    introduction: "어떤 메일을 작성할까요?",
+  },
   workflowBrowser: {
     downloading: '브라우저 구성 요소 다운로드 중',
     ready: '브라우저 구성 요소 준비 완료',
@@ -348,6 +366,10 @@ export default {
     "toolCalls": "도구 호출",
     "historicalToolCalls": "이전 도구 호출",
     "executionLog": "실행 로그",
+    "executionView": "실행 상세",
+    "snapshotUnavailable": "실행 스냅샷을 사용할 수 없음",
+    "allLogs": "모든 로그",
+    "collapseLogs": "로그 접기",
     "expandLog": "로그 펼치기",
     "collapseLog": "로그 접기",
     "logTime": "시간",
@@ -1628,6 +1650,7 @@ export default {
     "deleteFailed": "삭제 실패"
   },
   "externalMailbox": {
+    "auxiliaryAddress": '복구 이메일',
     "online": "온라인",
     "connectionFailed": "연결 실패",
     "disabled": "장애인",

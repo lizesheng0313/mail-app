@@ -104,7 +104,7 @@ describe('workflow graph synchronization with Vue Flow', () => {
     expect(failed.classes()).toContain('run-failed')
     expect(failed.text()).toContain('通知失败')
     await failed.get('button').trigger('click')
-    expect(wrapper.emitted('select')?.slice(-1)[0]).toEqual(['node', 'step:notify'])
+    expect(wrapper.emitted('logs')?.slice(-1)[0]).toEqual(['step:notify'])
     expect(wrapper.get('[data-run-status="skipped"]').classes()).toContain('run-inactive')
     expect(store.getEdges.value).toHaveLength(4)
     expect(wrapper.findAll('.vue-flow__edge-path')).toHaveLength(4)

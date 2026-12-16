@@ -25,23 +25,12 @@
             <div class="truncate text-sm font-semibold text-gray-900">{{ data.title }}</div>
             <div class="mt-1 truncate text-xs text-gray-500">{{ data.capability }}</div>
           </div>
-          <CheckCircleIcon v-if="['success', 'completed'].includes(data.status)" class="h-5 w-5 shrink-0 text-green-600" />
-          <XCircleIcon v-else-if="data.status === 'failed'" class="h-5 w-5 shrink-0 text-red-600" />
-          <ArrowPathIcon v-else-if="data.status === 'running'" class="h-4 w-4 shrink-0 animate-spin text-blue-600" />
+
         </div>
         <div v-if="data.note" class="mt-3 whitespace-pre-wrap break-words text-xs text-gray-500">{{ data.note }}</div>
-        <div v-if="data.error" class="mt-2 line-clamp-2 break-words text-xs text-red-600">{{ data.error }}</div>
-        <div v-if="data.status || data.logCount" class="workflow-node-result" :class="data.status === 'failed' ? 'text-red-600' : ['success', 'completed'].includes(data.status) ? 'text-green-600' : 'text-gray-500'">
-          <span>
-            <span v-if="data.status">{{ t(`workflowCanvas.status_${data.status}`) }}</span>
-            <span v-if="data.duration != null" :data-node-duration="data.id" class="ml-1.5 font-mono tabular-nums">{{ formatDuration(data.duration) }}</span>
-          </span>
-          <button type="button" class="nodrag nopan workflow-node-log-button"
-                  :aria-label="`${t('workflowCanvas.executionLog')} · ${data.title}`" @click.stop="emit('select', 'node', data.id)">
-            <CommandLineIcon class="h-3.5 w-3.5" />
-            <span>{{ t('workflowCanvas.logMessage') }}</span>
-          </button>
-        </div>
+        <WorkflowNodeRun :node-id="data.id" :title="data.title" :status="data.status" :duration="data.duration" :error="data.error"
+          :logs="data.logs" :expanded="expandedLogId === data.id" :configurable="!disabled"
+          @toggle="toggleLogs(data.id)" @configure="emit('configure', data.id)" />
         <Handle id="input" type="target" :position="vertical ? Position.Top : Position.Left" :connectable="!disabled" :title="t('workflowCanvas.inputPort')" />
         <template v-for="(branch, index) in data.outputs" :key="branch">
           <Handle :id="branch" type="source" :position="vertical ? Position.Bottom : Position.Right" :connectable="!disabled"
@@ -64,12 +53,9 @@
         <div v-for="trigger in data.triggers" :key="trigger.id" class="mt-1 truncate text-xs font-normal text-gray-500" :class="{ 'opacity-40': !trigger.is_enabled }">{{ trigger.name }}</div>
         <div v-if="data.triggerCount > 3" class="mt-1 text-xs font-normal text-gray-400">+{{ data.triggerCount - 3 }}</div>
         <div v-if="data.kind === 'start' && !data.triggerCount" class="mt-1 text-xs font-normal text-gray-400">{{ t('workflowCanvas.triggerManualExecution') }}</div>
-        <button v-if="data.status || data.logCount" type="button" class="nodrag nopan mt-2 flex w-full items-center justify-center gap-1.5 text-[11px] font-normal"
-                :class="data.status === 'failed' ? 'text-red-600' : ['success', 'completed'].includes(data.status) ? 'text-green-600' : 'text-gray-500'"
-                :aria-label="`${t('workflowCanvas.executionLog')} · ${data.title}`" @click.stop="emit('select', 'node', data.id)">
-          <span v-if="data.status">{{ t(`workflowCanvas.status_${data.status}`) }}</span>
-          <CommandLineIcon class="h-3.5 w-3.5" />
-        </button>
+        <WorkflowNodeRun :node-id="data.id" :title="data.title" :status="data.status" :duration="data.duration" :error="data.error"
+          :logs="data.logs" :expanded="expandedLogId === data.id"
+          @toggle="toggleLogs(data.id)" />
         <Handle v-if="data.kind === 'end'" id="input" type="target" :position="vertical ? Position.Top : Position.Left" :connectable="!disabled" :title="t('workflowCanvas.inputPort')" />
         <Handle v-else id="always" type="source" :position="vertical ? Position.Bottom : Position.Right" :connectable="!disabled" :title="t('workflowCanvas.branch_always')" />
       </div>
@@ -86,11 +72,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { VueFlow, Handle, Position, MarkerType, useVueFlow, type Connection, type Node } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
-import { ArrowPathIcon, CheckCircleIcon, CommandLineIcon, XCircleIcon } from '@heroicons/vue/24/outline'
+import WorkflowNodeRun from './WorkflowNodeRun.vue'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import { graphOf, palette, type Draft } from './model'
@@ -100,18 +86,29 @@ import { extractionLabel, isMailExtractor } from './mailExtraction'
 import { isRobot } from './notificationNodes'
 import NotificationIcon from './NotificationIcon.vue'
 import { triggersOf } from './triggers'
-import { elapsed, formatDuration, type NodeRun } from './execution'
+import { elapsed, type NodeRun, type RunLog } from './execution'
 
 const props = withDefaults(defineProps<{
-  draft: Draft; activeEdges?: string[]; selectedId?: string; disabled?: boolean; tools?: any[]; results?: Record<string, NodeRun | string>; logCounts?: Record<string, number>; now?: number
-}>(), { activeEdges: () => [], selectedId: '', disabled: false, tools: () => [], results: () => ({}), logCounts: () => ({}), now: 0 })
+  draft: Draft; activeEdges?: string[]; selectedId?: string; disabled?: boolean; initialOverview?: boolean; tools?: any[]; results?: Record<string, NodeRun | string>; logCounts?: Record<string, number>; logs?: RunLog[]; expandedLogId?: string; now?: number
+}>(), { activeEdges: () => [], selectedId: '', disabled: false, tools: () => [], results: () => ({}), logCounts: () => ({}), logs: () => [], expandedLogId: '', now: 0 })
 const emit = defineEmits<{
   select: [kind: string, id: string]
   move: [id: string, position: { x: number; y: number }]
   connect: [connection: { source: string; target: string; branch: string }]
   zoom: [value: number]
+  logs: [id: string]
+  configure: [id: string]
 }>()
 const { t } = useI18n()
+const toggleLogs = (id: string) => emit('logs', props.expandedLogId === id ? '' : id)
+const nodeLogs = computed(() => {
+  const grouped: Record<string, RunLog[]> = {}
+  for (const log of props.logs) {
+    const id = log.node_id || graphOf(props.draft).nodes.find(node => node.kind === 'end')?.id
+    if (id) (grouped[id] ||= []).push(log)
+  }
+  return grouped
+})
 const branchTitle = (branch: string) => branch.startsWith('case:') ? branch.slice(5) : t(`workflowCanvas.branch_${branch}`)
 const canvasId = `workflow-${globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)}`
 const { fitView, screenToFlowCoordinate, zoomTo, getViewport, setViewport, setCenter, dimensions, setNodes, setEdges } = useVueFlow(canvasId)
@@ -125,15 +122,19 @@ const collapsedNodes = computed(() => {
   return new Map(graph.nodes.filter(node => node.group && collapsed.has(node.group)).map(node => [node.id, `group:${node.group}`]))
 })
 const vertical = computed(() => graphOf(props.draft).direction === 'vertical')
+// Reserve temporary space for inline logs without writing runtime layout into the draft.
+const logAnchor = computed(() => graphOf(props.draft).nodes.find(node => node.id === props.expandedLogId))
+const displayPosition = (node: { id: string; position: { x: number; y: number } }) => ({ ...node.position,
+  y: node.position.y + (logAnchor.value && node.position.y > logAnchor.value.position.y ? 240 : 0) })
 const nodes = computed<Node[]>(() => {
   const graph = graphOf(props.draft)
   const frames: Node[] = (graph.groups || []).flatMap(group => {
     const members = graph.nodes.filter(node => node.group === group.id)
     if (!members.length) return []
-    const left = Math.min(...members.map(node => node.position.x)) - 20
-    const top = Math.min(...members.map(node => node.position.y)) - 38
-    const width = group.collapsed ? 244 : Math.max(...members.map(node => node.position.x)) - left + 264
-    const height = group.collapsed ? 64 : Math.max(...members.map(node => node.position.y)) - top + 110
+    const left = Math.min(...members.map(node => displayPosition(node).x)) - 20
+    const top = Math.min(...members.map(node => displayPosition(node).y)) - 38
+    const width = group.collapsed ? 244 : Math.max(...members.map(node => displayPosition(node).x)) - left + 264
+    const height = group.collapsed ? 64 : Math.max(...members.map(node => displayPosition(node).y)) - top + 110
     return [{
       id: `group:${group.id}`, type: 'frame', position: { x: left, y: top },
       data: { ...group, kind: 'group', groupId: group.id }, draggable: false,
@@ -169,13 +170,13 @@ const nodes = computed<Node[]>(() => {
       if (!outputs.includes(branch)) outputs.push(branch)
     })
     return {
-      id: node.id, type: node.kind === 'action' ? 'action' : 'terminal', position: { ...node.position },
+      id: node.id, type: node.kind === 'action' ? 'action' : 'terminal', position: displayPosition(node),
       data: { ...node, outputs, capability, notification,
               triggers: node.kind === 'start' ? triggersOf(props.draft).slice(0, 3) : [],
               triggerCount: node.kind === 'start' ? triggersOf(props.draft).length : 0,
               status, duration: elapsed(result, props.now), error: result?.error || '',
-              runClass, runColor, logCount: props.logCounts[node.id] || 0 },
-      draggable: !props.disabled
+              runClass, runColor, logs: nodeLogs.value[node.id] || [], logCount: props.logCounts[node.id] || 0 },
+      draggable: !props.disabled, zIndex: props.expandedLogId === node.id ? 20 : 0
     }
   })]
 })
@@ -194,7 +195,8 @@ const edges = computed(() => {
   })).filter(edge => edge.source !== edge.target)
 })
 const moveNode = ({ node }: { node: Node }) => {
-  if (!props.disabled) emit('move', node.id, { x: node.position.x, y: node.position.y })
+  const stored = graphOf(props.draft).nodes.find(item => item.id === node.id)
+  if (!props.disabled && stored) emit('move', node.id, { x: node.position.x, y: node.position.y - (displayPosition(stored).y - stored.position.y) })
 }
 const validConnection = (connection: Connection) => {
   if (connection.source === connection.target) return false
@@ -225,6 +227,14 @@ watch([nodes, edges], ([nextNodes, nextEdges], previous) => {
   if (nextNodes !== previous?.[0]) setNodes(nextNodes)
   if (nextEdges !== previous?.[1]) setEdges(nextEdges)
 }, { immediate: true })
+watch(() => props.expandedLogId, async id => {
+  const node = graphOf(props.draft).nodes.find(item => item.id === id)
+  if (!node) return
+  await nextTick()
+  if (props.expandedLogId !== id) return
+  void setCenter(node.position.x + (node.kind === 'action' ? 122 : 68), node.position.y + 120,
+    { zoom: Math.max(0.85, getViewport().zoom), duration: 180 })
+})
 let initialized = false
 const readable = (duration = 180) => {
   const graph = graphOf(props.draft)
@@ -237,14 +247,14 @@ const readable = (duration = 180) => {
   }, { duration })
   return setCenter(target.position.x + (target.kind === 'action' ? 122 : 68), target.position.y + 42, { zoom: 1.25, duration })
 }
-const fitGraph = () => fitView({ padding: 0.09, maxZoom: 1.2, duration: 0 })
+const fitGraph = () => fitView({ padding: 0.09, minZoom: 0.1, maxZoom: 1.2, duration: 0 })
 watch(() => [dimensions.value.width, dimensions.value.height], ([width, height]) => {
-  if (initialized && vertical.value && width && height) void fitGraph()
+  if (initialized && (vertical.value || props.initialOverview) && width && height) void fitGraph()
 }, { flush: 'post' })
 const initializeView = () => {
   if (initialized) return
   initialized = true
-  if (vertical.value) {
+  if (vertical.value || props.initialOverview) {
     void fitGraph()
     return
   }
@@ -269,16 +279,16 @@ defineExpose({
 .workflow-node-result { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 11px; line-height: 18px; white-space: nowrap; }
 .workflow-node-log-button { display: inline-flex; align-items: center; gap: 4px; padding: 1px 3px; border-radius: 4px; color: #64748b; }
 .workflow-node-log-button:hover { background: #ffffffb3; color: #0f172a; }
-.run-success { border-color: #86efac; background: #f0fdf4; }
-.run-failed { border-color: #fca5a5; background: #fef2f2; }
-.run-running { border-color: #93c5fd; background: #eff6ff; }
+.run-success { border-color: #22c55e; background: #dcfce7; }
+.run-failed { border-color: #ef4444; background: #fee2e2; }
+.run-running { border-color: #3b82f6; background: #dbeafe; box-shadow: 0 0 0 3px #3b82f61a; }
 .run-inactive { border-color: #cbd5e1; background: #f8fafc; }
 .workflow-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: var(--node-color); background: color-mix(in srgb, var(--node-color) 8%, white); font-size: 18px; }
 .workflow-action.has-branches { padding-right: 40px; }
 .workflow-port-label { position: absolute; right: 10px; transform: translateY(-50%); color: #64748b; font-size: 10px; line-height: 14px; pointer-events: none; }
 .workflow-terminal { width: 136px; min-height: 48px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 24px; background: white; color: #475569; font-size: 13px; font-weight: 600; }
-.workflow-terminal.run-success { background: #f0fdf4; }
-.workflow-terminal.run-failed { background: #fef2f2; }
+.workflow-terminal.run-success { background: #dcfce7; }
+.workflow-terminal.run-failed { background: #fee2e2; }
 .workflow-frame { width: 100%; height: 100%; border: 1px dashed; border-radius: 14px; padding: 12px 16px; background: #f1f5f94d; }
 .is-selected { outline: 2px solid #3b82f6; outline-offset: 3px; }
 :deep(.vue-flow__handle) { width: 10px; height: 10px; border: 2px solid white; background: #94a3b8; }

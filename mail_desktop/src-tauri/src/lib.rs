@@ -7,6 +7,7 @@ mod mail;
 mod oauth_callback_server;
 mod workflow_files;
 mod workflow_browser;
+mod auxiliary_browser;
 mod browser_component;
 
 use commands::{add_external_mailbox, check_for_update, download_and_install_update, download_attachment, fetch_emails, get_attachment_path, is_tauri, open_external_url, open_local_attachment, recover_and_fetch_external_mailbox, recover_external_mailbox_session, refresh_oauth2_token_locally, send_smtp_email};
@@ -21,6 +22,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(DesktopMailWatchState::default())
         .manage(workflow_browser::Browsers::default())
+        .manage(auxiliary_browser::Bindings::default())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -64,6 +66,8 @@ pub fn run() {
             workflow_files::save_workflow_file,
             workflow_browser::workflow_browser_step,
             workflow_browser::workflow_browser_status,
+            auxiliary_browser::auxiliary_browser_step,
+            auxiliary_browser::close_auxiliary_browser,
             workflow_browser::close_workflow_browser,
         ])
         .run(tauri::generate_context!())
