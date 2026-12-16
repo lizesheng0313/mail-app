@@ -517,8 +517,6 @@ import { useMailStore } from '@/stores/mail'
 import ThreeColumnLayout from '@/components/Mail/Layout/ThreeColumnLayout.vue'
 import MailboxCreationActions from '@/components/Mail/MailboxList/MailboxCreationActions.vue'
 import MailboxHeaderAction from '@/components/Mail/MailboxList/MailboxHeaderAction.vue'
-import OutboxListPanel from '@/components/Mail/OutboxListPanel.vue'
-import OutboxDetailPanel from '@/components/Mail/OutboxDetailPanel.vue'
 import TempMailbox from '@/components/Mail/TempMailbox/TempMailbox.vue'
 import SystemMailboxList from '@/components/Mail/SystemMailbox/MailboxList.vue'
 import ExternalMailboxList from '@/components/Mail/ExternalMailbox/MailboxList.vue'
@@ -572,6 +570,8 @@ const SpamMailPanel = defineAsyncComponent(() => import('@/components/Mail/SpamM
 import { folderMessages } from '@/components/Mail/folderMessages'
 import { assistantDock } from '@/services/unifiedAssistant'
 
+const OutboxListPanel = defineAsyncComponent(() => import('@/components/Mail/OutboxListPanel.vue'))
+const OutboxDetailPanel = defineAsyncComponent(() => import('@/components/Mail/OutboxDetailPanel.vue'))
 const ShareMailboxModal = defineAsyncComponent(() => import('@/components/Mail/ShareMailboxModal.vue'))
 const SendEmailModal = defineAsyncComponent(() => import('@/components/Mail/SendEmailModal.vue'))
 const EmailContentModal = defineAsyncComponent(() => import('@/components/Mail/EmailContentModal.vue'))

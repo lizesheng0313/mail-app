@@ -6,6 +6,7 @@
     <UnifiedAssistant v-if="!userStore.user?.is_admin || workflowAssistant || assistantDock || mailComposer || executionAssistantContext" />
     <WorkflowInteractionHost v-if="userStore.isAuthenticated" />
     <SystemMaintenance ref="maintenanceRef" />
+    <DesktopMailRuntime v-if="isTauri()" />
     <AppUpdater v-if="isTauri()" />
   </div>
 </template>
@@ -16,12 +17,9 @@ import { defineAsyncComponent, provide, onBeforeUnmount, onMounted, ref, watch }
 import { useUserStore } from '@/stores/user'
 import { usePageTracking } from '@/composables/usePageTracking'
 import { useAuthSessionSync } from '@/composables/useAuthSessionSync'
-import { useDesktopOAuthKeepAlive } from '@/composables/useDesktopOAuthKeepAlive'
 import SystemMaintenance from '@/components/SystemMaintenance/index.vue'
 import { registerMaintenanceCallback, isTauri } from '@/services/api'
 import { showMessage } from '@/utils/message'
-import { stopDesktopMailboxCache } from '@/services/desktopMailboxCache'
-import { desktopExternalMailSync } from '@/services/desktopExternalMailSync'
 import { setRealtimeIdentity, stopRealtime } from '@/services/realtimeClient'
 import { dispatchMailboxChange } from '@/services/mailboxChanges'
 import { workflowAssistant, assistantDock, executionAssistantContext } from '@/services/unifiedAssistant'
@@ -31,6 +29,7 @@ import MobileNavigation from '@/components/MobileNavigation/index.vue'
 
 const UnifiedAssistant = defineAsyncComponent(() => import('@/components/UnifiedAssistant/index.vue'))
 const WorkflowInteractionHost = defineAsyncComponent(() => import('@/ai/workflow/WorkflowInteractionHost.vue'))
+const DesktopMailRuntime = defineAsyncComponent(() => import('@/components/DesktopMailRuntime/index.vue'))
 const AppUpdater = defineAsyncComponent(() => import('@/components/AppUpdater/index.vue'))
 const FloatingLiveChat = defineAsyncComponent(() => import('@/components/FloatingLiveChat/index.vue'))
 
@@ -40,7 +39,6 @@ const userStore = useUserStore()
 const maintenanceRef = ref<InstanceType<typeof SystemMaintenance>>()
 let unlistenOAuthCallback: null | (() => void) = null
 let unlistenMailboxRecovery: null | (() => void) = null
-const desktopOAuthKeepAlive = useDesktopOAuthKeepAlive()
 const stopMobileHeartbeat = startMobileHeartbeat()
 onBeforeUnmount(stopMobileHeartbeat)
 
@@ -107,39 +105,15 @@ onMounted(async () => {
     }
   }
 
-  // 初始路由守卫统一校验登录，认证变化由下面的 watch 接续桌面同步。
-  if (isTauri() && userStore.isAuthenticated) {
-    void desktopOAuthKeepAlive.start().catch(console.warn)
-    void desktopExternalMailSync.start(Number(userStore.user?.id || 0)).catch(console.warn)
-  }
-
   registerMaintenanceCallback(() => {
     maintenanceRef.value?.show()
   })
 })
 
-watch(
-  () => [userStore.isAuthenticated, userStore.user?.id] as const,
-  async ([isAuthenticated, userId]) => {
-    if (!isTauri()) return
-
-    if (isAuthenticated) {
-      void desktopOAuthKeepAlive.start().catch(console.warn)
-      void desktopExternalMailSync.start(Number(userId || 0)).catch(console.warn)
-    } else {
-      desktopOAuthKeepAlive.stop()
-      void desktopExternalMailSync.stop()
-      stopDesktopMailboxCache()
-    }
-  }
-)
 
 onBeforeUnmount(() => {
   stopRealtime()
   unlistenOAuthCallback?.()
   unlistenMailboxRecovery?.()
-  desktopOAuthKeepAlive.stop()
-  void desktopExternalMailSync.stop()
-  stopDesktopMailboxCache()
 })
 </script>
