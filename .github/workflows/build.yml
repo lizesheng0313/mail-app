@@ -28,6 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      macos_runner: ${{ steps.version.outputs.macos_runner }}
     steps:
       - uses: actions/checkout@v4
       - id: version
@@ -44,8 +45,20 @@ jobs:
             version="$INPUT_VERSION"
           fi
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
-          [[ -z "$(git ls-remote origin "refs/tags/v$version")" ]]
+          main_ref=$(git ls-remote --exit-code origin refs/heads/main)
+          [[ "${main_ref%%[[:space:]]*}" == "$GITHUB_SHA" ]] || exit 1
+          existing_tag=$(git ls-remote origin "refs/tags/v$version")
+          [[ -z "$existing_tag" ]] || exit 1
+          # Use the other standard macOS host pool on a new Jenkins attempt.
+          # Both hosts produce the same signed universal target.
+          macos_runner=macos-latest
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            tags=$(git ls-remote --refs origin "refs/tags/desktop-ci/$version/*")
+            if awk -v current="refs/tags/$GITHUB_REF_NAME" 'NF == 2 && $2 != current { found=1 } END { exit !found }' <<< "$tags"; then
+              macos_runner=macos-15-intel
+            fi
+          fi
+          echo "macos_runner=$macos_runner" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
@@ -54,7 +67,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          - platform: ${{ needs.prepare.outputs.macos_runner }}
             target: universal-apple-darwin
             bundles: app,dmg,updater
           - platform: windows-latest
@@ -81,7 +94,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Add macOS targets
-        if: matrix.platform == 'macos-latest'
+        if: runner.os == 'macOS'
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
 
       - name: Install frontend dependencies
@@ -121,7 +134,7 @@ jobs:
           ${{ runner.os == 'Windows' && 'python' || 'python3' }} mail_desktop/scripts/check_desktop_bundle.py mail_desktop/src-tauri/target/${{ matrix.target }}/release/bundle
 
       - name: Upload macOS artifacts
-        if: matrix.platform == 'macos-latest'
+        if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
           name: macos-artifacts
