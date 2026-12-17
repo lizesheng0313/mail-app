@@ -219,7 +219,8 @@
       </template>
 
       <template #right>
-        <EmailDetail :email="selectedEmail" @expand="openEmailModal" />
+        <EmailDetail v-if="selectedEmail" :email="selectedEmail" @expand="openEmailModal" />
+        <EmailDetailContainer v-else :title="t('emailDetail.title')" :empty-text="t('emailDetail.emptyText')" />
       </template>
     </ThreeColumnLayout>
 
@@ -243,7 +244,7 @@ import MailboxCard from '@/components/Mail/MailboxList/MailboxCard.vue'
 import EmailList from '@/components/Mail/EmailList/EmailList.vue'
 import EmailRefreshButton from '@/components/Mail/EmailList/EmailRefreshButton.vue'
 import EmailItem from '@/components/Mail/EmailItem.vue'
-import EmailDetail from '@/components/Mail/EmailDetail/EmailDetail.vue'
+import EmailDetailContainer from '@/components/Mail/EmailDetail/EmailDetailContainer.vue'
 import Pagination from '@/components/Pagination/index.vue'
 import BaseIcon from '@/components/BaseIcon/index.vue'
 import { mailboxShareAPI } from '@/api/mailboxShare'
@@ -253,6 +254,7 @@ import { registerRealtimeScope, subscribeRealtime } from '@/services/realtimeCli
 import { createRealtimeRefresh } from '@/services/realtimeRefresh'
 import { isShareTerminalState, resolveShareValidity } from './shareDisplay'
 
+const EmailDetail = defineAsyncComponent(() => import('@/components/Mail/EmailDetail/EmailDetail.vue'))
 const EmailContentModal = defineAsyncComponent(() => import('@/components/Mail/EmailContentModal.vue'))
 
 const route = useRoute()

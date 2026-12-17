@@ -59,6 +59,21 @@ describe('share page loading', () => {
     vi.restoreAllMocks()
     vi.useRealTimers()
   })
+  it('keeps detail out of the empty pane and shows it only for the selected email', async () => {
+    api.getShareEmailDetail.mockResolvedValue({ code: 0, data: { content: 'example' } })
+    const wrapper = openPage()
+    await flushPromises()
+    const page = (wrapper.vm as any).$.setupState
+    expect(wrapper.get('email-detail-container-stub').attributes('emptytext')).toBe('emailDetail.emptyText')
+    expect(api.getShareEmailDetail).not.toHaveBeenCalled()
+    await page.handleSelectEmail({ id: 99 })
+    await flushPromises()
+    expect(wrapper.find('email-detail-container-stub').exists()).toBe(false)
+    expect(page.selectedEmail).toMatchObject({ id: 99, content_text: 'example' })
+    page.selectedEmail = null
+    await flushPromises()
+    expect(wrapper.find('email-detail-container-stub').exists()).toBe(true)
+  })
   it.each(['system', 'hosted', 'external'])('refreshes a shared %s inbox at the current mailbox and page', async (mailboxType) => {
     api.getShareInfo.mockResolvedValue({ ...info, data: { ...info.data, mailbox_type: mailboxType } })
     const wrapper = mount(SharePage, { shallow: true, global: { stubs: {
