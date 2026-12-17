@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiGetMock = vi.hoisted(() => vi.fn())
+const isTauri = vi.hoisted(() => vi.fn(() => false))
 const userStoreState = vi.hoisted(() => ({
   user: { id: 1, email: 'user@example.com', is_admin: false } as any,
   isAuthenticated: true
@@ -11,7 +12,7 @@ const userStoreState = vi.hoisted(() => ({
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/services/api', () => ({
-  isTauri: () => false,
+  isTauri,
   default: {
     get: apiGetMock
   }
@@ -32,6 +33,7 @@ import WorkspaceGuide from '@/components/Mail/WorkspaceGuide/index.vue'
 
 const cleanups: Array<() => void> = []
 beforeEach(() => {
+  isTauri.mockReturnValue(false)
   userStoreState.user = { id: 1, email: 'user@example.com', is_admin: false }
   userStoreState.isAuthenticated = true
   apiGetMock.mockReset().mockResolvedValue({ code: 0, data: { items: [] } })
@@ -167,7 +169,7 @@ describe('User workspace navigation', () => {
   it('shows the brand as the home link without a duplicate mailbox title', async () => {
     const { wrapper } = await createWorkbench('/user/mailboxes/external')
     expect(wrapper.get('.workspace-content').classes()).toEqual(expect.arrayContaining(['pb-2', 'sm:pb-3']))
-    expect(wrapper.get('header').attributes('style')).toContain('height: 54px')
+    expect(wrapper.get('header').attributes('style')).toContain('min-height: 54px')
     expect(wrapper.get('a[href="/"] h1').text()).toBe('pageHeader.siteName')
     expect(wrapper.get('a[href="/"]').element.parentElement?.classList.contains('site-header-inline-padding')).toBe(true)
     expect(wrapper.get('a[href="/"]').attributes('aria-label')).toBe('pageHeader.siteName')
@@ -176,12 +178,12 @@ describe('User workspace navigation', () => {
     )
     expect(wrapper.find('header h1').exists()).toBe(false)
     await wrapper.get('button[aria-label="收起菜单"]').trigger('click')
-    const expandButton = wrapper.get('button[aria-label="展开菜单"]')
+    const expandButton = wrapper.find('button[aria-label="展开菜单"]')
     expect(expandButton.exists()).toBe(true)
     expect(expandButton.element.parentElement?.classList.contains('justify-start')).toBe(true)
     expect(expandButton.classes()).toContain('ml-0')
     expect(wrapper.get('.sidebar-shell').classes()).toContain('sidebar-shell--collapsed')
-    expect(wrapper.get('header button[aria-label="展开菜单"]').exists()).toBe(true)
+    expect(wrapper.find('header button[aria-label="展开菜单"]').exists()).toBe(true)
   })
 
   it('hides duplicate mailbox headings but keeps titles on other workspace pages', async () => {
@@ -195,14 +197,42 @@ describe('User workspace navigation', () => {
     expect(wrapper.get('header h1').text()).toBe('userLayout.automation')
   })
 
-  it('keeps public pages reachable from the workspace header', async () => {
+  it.each([
+    ['wechat', '/user/mailboxes/system'],
+    ['password', '/user/mailboxes/hosted'],
+    ['google', '/user/mailboxes/external'],
+    ['guest', '/']
+  ])('shows the public links where the mobile menu ends for %s', async (provider, path) => {
+    userStoreState.isAuthenticated = provider !== 'guest'
+    userStoreState.user = provider === 'guest' ? null : {
+      ...userStoreState.user, auth_provider: provider,
+      email: provider === 'wechat' ? null : 'user@example.com'
+    }
+    const { wrapper } = await createWorkbench(path)
+    const header = wrapper.get('header')
+    expect(header.get('button[aria-label="展开菜单"]').classes()).toContain('md:hidden')
+    const nav = header.get('nav')
+    expect(nav.classes()).toEqual(expect.arrayContaining(['hidden', 'md:flex']))
+    expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(['/open-platform', '/download', '/about'])
+    expect(header.get('a[aria-current="page"]').attributes('href')).toBe(provider === 'guest' ? '/' : '/user')
+  })
+
+  it('keeps the desktop header and its mobile menu free of the download link', async () => {
+    isTauri.mockReturnValue(true)
+    const { wrapper } = await createWorkbench('/user/automation/workflows')
+    await wrapper.get('header button[aria-label="展开菜单"]').trigger('click')
+    for (const area of [wrapper.get('header'), wrapper.get('[role="dialog"]')]) {
+      expect(area.find('a[href="/download"]').exists()).toBe(false)
+      expect(area.find('a[href="/open-platform"]').exists()).toBe(true)
+      expect(area.find('a[href="/about"]').exists()).toBe(true)
+    }
+  })
+
+  it('keeps the workspace home link accessible in both header layouts', async () => {
     const { wrapper } = await createWorkbench('/user/automation/workflows')
     expect(wrapper.get('a[href="/user"][aria-current="page"] span.hidden').text()).toBe('pageHeader.workspace')
     expect(wrapper.get('a[href="/user"][aria-current="page"]').attributes('aria-label')).toBe('pageHeader.workspace')
-    expect(wrapper.get('a[href="/user"][aria-current="page"] svg.md\\:hidden').exists()).toBe(true)
-    for (const path of ['/open-platform', '/download', '/about']) {
-      expect(wrapper.find(`a[href="${path}"]`).exists(), path).toBe(true)
-    }
+    expect(wrapper.find('a[href="/user"][aria-current="page"] svg.md\\:hidden').exists()).toBe(true)
     expect(wrapper.find('a[href="/market"]').exists()).toBe(false)
   })
 
@@ -210,9 +240,11 @@ describe('User workspace navigation', () => {
     const { wrapper } = await createWorkbench('/user/mailboxes/external')
     await wrapper.get('header button[aria-label="展开菜单"]').trigger('click')
     const drawer = wrapper.get('[role="dialog"]')
-    expect(drawer.get('a[href="/user/mailboxes/external"]').exists()).toBe(true)
+    expect(drawer.find('a[href="/user/mailboxes/external"]').exists()).toBe(true)
     expect(drawer.find('a[href="/market"]').exists()).toBe(false)
-    expect(drawer.get('a[href="/about"]').exists()).toBe(true)
+    for (const path of ['/open-platform', '/download', '/about']) {
+      expect(drawer.find(`a[href="${path}"]`).exists()).toBe(true)
+    }
 
     await drawer.get('button[aria-label="pageHeader.closeNavigationMenu"]').trigger('click')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)

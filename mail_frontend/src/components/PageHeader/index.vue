@@ -25,11 +25,11 @@
           </div>
           <div class="hidden min-w-0 flex-1 items-center justify-end gap-3 md:flex lg:gap-6">
             <!-- 菜单导航 -->
-            <div class="header-public-navigation flex min-w-0 items-center gap-3 overflow-x-auto sm:gap-4 lg:gap-5">
+            <div class="flex min-w-0 items-center gap-3 lg:gap-4">
               <!-- 工作台入口对已登录用户和游客均可见 -->
               <router-link
                 :to="userStore.isAuthenticated ? '/user' : '/'"
-                class="shrink-0 whitespace-nowrap text-xs font-medium text-black transition-colors hover:text-primary-600 sm:text-sm"
+                class="shrink-0 whitespace-nowrap text-xs font-medium text-black transition-colors hover:text-primary-600 lg:text-sm"
                 active-class="text-primary-600 font-semibold"
               >
                 {{ t('pageHeader.workspace') }}
@@ -90,14 +90,6 @@ const mobileMenuSections = computed(() => createWorkspaceMenu(t, {
   .page-header-shell {
     padding-inline: 0.5rem;
   }
-}
-
-.header-public-navigation {
-  scrollbar-width: none;
-}
-
-.header-public-navigation::-webkit-scrollbar {
-  display: none;
 }
 
 .line-clamp-2 {

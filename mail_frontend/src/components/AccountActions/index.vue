@@ -1,9 +1,9 @@
 <template>
-  <div class="flex shrink-0 items-center gap-2 sm:gap-4">
+  <div class="flex shrink-0 items-center gap-2 lg:gap-4">
     <LanguageSwitcher compact />
 
     <!-- 用户信息 -->
-    <div v-if="userStore.isAuthenticated" class="flex items-center space-x-2 sm:space-x-4">
+    <div v-if="userStore.isAuthenticated" class="flex items-center space-x-2 lg:space-x-4">
       <!-- 公告按钮 -->
       <div class="relative" ref="announcementRef">
         <button
@@ -191,8 +191,8 @@
           @click="toggleUserMenu"
           class="flex items-center space-x-2 text-sm text-black hover:text-black focus:outline-none"
         >
-          <BaseIcon name="user" size="md" class="sm:hidden" />
-          <span class="hidden max-w-24 truncate sm:inline sm:max-w-44">{{ displayUserName }}</span>
+          <BaseIcon name="user" size="md" class="sm:max-md:hidden lg:hidden" />
+          <span class="hidden max-w-44 truncate sm:max-md:inline lg:inline lg:max-xl:max-w-24">{{ displayUserName }}</span>
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               stroke-linecap="round"
@@ -264,13 +264,13 @@
     <div v-else class="flex items-center gap-2">
       <router-link
         to="/login"
-        class="inline-flex h-10 items-center justify-center rounded-md border border-gray-200 bg-white px-3 text-sm font-medium text-gray-800 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 sm:px-4"
+        class="inline-flex h-10 items-center justify-center rounded-md border border-gray-200 bg-white px-1 text-center text-xs font-medium text-gray-800 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 max-sm:min-w-12 max-sm:max-w-[24vw] sm:px-2 sm:text-sm lg:px-4"
       >
         {{ t('pageHeader.login') }}
       </router-link>
       <router-link
         to="/login?mode=register"
-        class="inline-flex h-10 items-center justify-center rounded-md bg-primary-600 px-3 text-sm font-medium text-white transition-colors hover:bg-primary-700 sm:px-4"
+        class="inline-flex h-10 items-center justify-center rounded-md bg-primary-600 px-1 text-center text-xs font-medium text-white transition-colors hover:bg-primary-700 max-sm:min-w-12 max-sm:max-w-[24vw] sm:px-2 sm:text-sm lg:px-4"
       >
         {{ t('workspace.register') }}
       </router-link>

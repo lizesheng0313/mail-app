@@ -1,11 +1,11 @@
 <template>
-  <nav :class="vertical ? 'flex flex-col items-stretch gap-1' : (compact ? 'hidden items-center gap-4 xl:flex' : 'flex shrink-0 items-center gap-3 sm:gap-4 lg:gap-5')">
+  <nav :class="vertical ? 'flex flex-col items-stretch gap-1' : 'hidden min-w-0 items-center gap-3 md:flex lg:gap-4'">
     <router-link
       v-for="item in visibleItems"
       :key="item.path"
       :to="item.path"
-      class="whitespace-nowrap font-medium text-black transition-colors hover:text-primary-600"
-      :class="vertical ? 'rounded-lg px-3 py-2.5 text-sm hover:bg-gray-50' : 'text-xs sm:text-sm'"
+      class="font-medium text-black transition-colors hover:text-primary-600"
+      :class="vertical ? 'rounded-lg px-3 py-2.5 text-sm hover:bg-gray-50' : 'py-1 text-center text-xs lg:text-sm'"
       active-class="text-primary-600 font-semibold"
       exact-active-class="text-primary-600 font-semibold"
     >
@@ -19,8 +19,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isTauri } from '@/services/api'
 
-const props = withDefaults(defineProps<{ compact?: boolean; guest?: boolean; vertical?: boolean }>(), {
-  compact: false,
+const props = withDefaults(defineProps<{ guest?: boolean; vertical?: boolean }>(), {
   guest: false,
   vertical: false
 })

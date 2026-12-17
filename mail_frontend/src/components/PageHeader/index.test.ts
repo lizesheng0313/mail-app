@@ -20,6 +20,7 @@ const mountHeader = async () => {
       { path: '/user/mailboxes/system', component: { template: '<div />' } },
       { path: '/user/mailboxes/hosted', component: { template: '<div />' } },
       { path: '/user/mailboxes/external', component: { template: '<div />' } },
+      { path: '/user/automation/workflows', component: { template: '<div />' } },
       { path: '/share-links', component: { template: '<div />' } },
       { path: '/download', component: { template: '<div />' } },
       { path: '/open-platform', component: { template: '<div />' } },
@@ -51,7 +52,7 @@ describe('public page workbench entry', () => {
     expect(workbench.text()).toBe('pageHeader.workspace')
     expect(wrapper.findAll('a[href="/"]')).toHaveLength(3)
     expect(wrapper.get('nav button[aria-label="pageHeader.navigationMenu"]').element.parentElement?.children[0].tagName).toBe('BUTTON')
-    expect(wrapper.get('nav a[aria-label="pageHeader.workspace"] svg').exists()).toBe(true)
+    expect(wrapper.find('nav a[aria-label="pageHeader.workspace"] svg').exists()).toBe(true)
     expect(wrapper.find('a[href="/market"]').exists()).toBe(false)
     expect(wrapper.get('nav h1').element.parentElement?.parentElement?.classList.contains('hidden')).toBe(true)
 
@@ -70,16 +71,28 @@ describe('public page workbench entry', () => {
     wrapper.unmount()
   })
 
+  it.each([true, false])('keeps the public links in view beside home, signed in = %s', async signedIn => {
+    auth.isAuthenticated = signedIn
+    const { wrapper } = await mountHeader()
+    const nav = wrapper.get('.page-header-shell nav')
+    expect(nav.classes()).toContain('md:flex')
+    expect(nav.element.parentElement?.classList.contains('overflow-x-auto')).toBe(false)
+    expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(
+      signedIn ? ['/open-platform', '/download', '/about'] : ['/download', '/about']
+    )
+    wrapper.unmount()
+  })
+
   it('keeps long navigation labels in a mobile menu', async () => {
     auth.isAuthenticated = true
     const { wrapper } = await mountHeader()
-    expect(wrapper.get('.page-header-shell .hidden.md\\:flex').exists()).toBe(true)
+    expect(wrapper.find('.page-header-shell .hidden.md\\:flex').exists()).toBe(true)
     const menuButton = wrapper.get('button[aria-label="pageHeader.navigationMenu"]')
     expect(menuButton.attributes('aria-expanded')).toBe('false')
 
     await menuButton.trigger('click')
     expect(menuButton.attributes('aria-expanded')).toBe('true')
-    expect(wrapper.get('[role="dialog"] a[href="/user/mailboxes/system"]').exists()).toBe(true)
+    expect(wrapper.find('[role="dialog"] a[href="/user/mailboxes/system"]').exists()).toBe(true)
     expect(wrapper.get('[role="dialog"] a[href="/share-links"]').text()).toBe('shareMailbox.managedTitle')
     expect(wrapper.get('[role="dialog"] a[href="/about"]').text()).toBe('pageHeader.about')
 

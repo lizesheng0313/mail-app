@@ -606,7 +606,7 @@ export default {
     "batchWorkbench": "Batch-Workbench",
     "downloadClient": "Client / Miniprogramm",
     "about": "Hilfecenter",
-    "login": "Melden Sie sich an",
+    "login": "Anmelden",
     "notices": "Ankündigungen",
     "systemAnnouncements": "Systemankündigungen",
     "announcementCount": "{count}-Ankündigungen",
@@ -1255,7 +1255,7 @@ export default {
     "miniapp": "Miniprogramm",
     "account": "Mein Konto",
     "accountMenu": "Kontomenü",
-    "register": "Melden Sie sich an",
+    "register": "Registrieren",
     "mailboxTools": "Mailbox-Tools",
     "platformChannel": "Senden Sie über Plattformkanäle"
   },

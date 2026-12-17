@@ -11,17 +11,19 @@
     :on-logout="logout"
   >
     <template #header-actions>
-      <router-link
-        :to="userStore.isAuthenticated ? '/user' : '/'"
-        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700 md:h-auto md:w-auto md:whitespace-nowrap md:rounded-none md:hover:bg-transparent md:text-sm"
-        :aria-label="t('pageHeader.workspace')"
-        :title="t('pageHeader.workspace')"
-        aria-current="page"
-      >
-        <HomeIcon class="h-5 w-5 md:hidden" aria-hidden="true" />
-        <span class="hidden md:inline">{{ t('pageHeader.workspace') }}</span>
-      </router-link>
-      <PublicNavigation compact />
+      <div class="flex min-w-0 items-center gap-3 max-md:shrink-0 lg:gap-4">
+        <router-link
+          :to="userStore.isAuthenticated ? '/user' : '/'"
+          class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700 md:h-auto md:w-auto md:whitespace-nowrap md:rounded-none md:hover:bg-transparent lg:text-sm"
+          :aria-label="t('pageHeader.workspace')"
+          :title="t('pageHeader.workspace')"
+          aria-current="page"
+        >
+          <HomeIcon class="h-5 w-5 md:hidden" aria-hidden="true" />
+          <span class="hidden md:inline">{{ t('pageHeader.workspace') }}</span>
+        </router-link>
+        <PublicNavigation />
+      </div>
       <AccountActions :guide-page="guidePage" @guides-reset="workspaceGuide?.replay()" />
     </template>
     <div class="flex h-full min-h-0 flex-col">

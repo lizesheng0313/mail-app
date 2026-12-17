@@ -200,9 +200,9 @@
     <!-- 右侧内容区域 -->
     <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
       <!-- 顶部导航栏 -->
-      <header class="bg-white shadow-sm border-b border-gray-200 flex-shrink-0" style="height: 54px;">
+      <header class="flex shrink-0 items-center border-b border-gray-200 bg-white shadow-sm" style="min-height: 54px;">
         <div
-          class="h-full flex items-center justify-between gap-1 px-2 sm:gap-2 sm:px-6"
+          class="flex w-full items-center justify-between gap-1 px-2 sm:gap-2 sm:px-6 md:max-lg:px-3"
         >
             <button
               type="button"
@@ -215,10 +215,12 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
-            <div v-if="pageTitle" class="min-w-0">
-              <h1 class="truncate text-lg font-semibold text-gray-900">{{ pageTitle }}</h1>
-            </div>
-            <div class="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
+            <h1
+              v-if="pageTitle"
+              :title="pageTitle"
+              class="min-w-0 flex-1 truncate text-lg font-semibold text-gray-900 md:max-w-[30%] md:flex-none"
+            >{{ pageTitle }}</h1>
+            <div class="ml-auto flex min-w-0 items-center justify-end gap-x-1 py-1 sm:gap-x-3 md:flex-wrap-reverse">
               <slot name="header-actions"></slot>
             </div>
         </div>
