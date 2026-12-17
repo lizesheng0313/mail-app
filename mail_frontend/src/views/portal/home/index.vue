@@ -507,6 +507,7 @@
 </template>
 
 <script setup lang="ts">
+import { wrapMailboxInvoke } from '@/services/mailboxIssueEvidence'
 import { invokeDesktopMailboxFetch } from '@/services/mailboxCollection'
 import { computed, defineAsyncComponent, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -585,11 +586,11 @@ async function getTauriInvoke() {
     if (typeof invoke !== 'function') return null
 
     if (isTauri()) {
-      return invoke
+      return wrapMailboxInvoke(invoke)
     }
 
     const runtimeReady = await invoke<boolean>('is_tauri').catch(() => false)
-    return runtimeReady ? invoke : null
+    return runtimeReady ? wrapMailboxInvoke(invoke) : null
   } catch {
     return null
   }

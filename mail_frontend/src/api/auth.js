@@ -40,11 +40,12 @@ export const authAPI = {
   completeGoogleLogin: (data) => api.post('/auth/google/complete', data),
 
   // 使用已发布小程序码完成网页扫码登录
-  getWechatMiniappLoginQr: () =>
-    api.get('/auth/wechat-miniapp/login-qr', { suppressErrorMessage: true }),
-  pollWechatMiniappLogin: (state) =>
+  getWechatMiniappLoginQr: (signal) =>
+    api.get('/auth/wechat-miniapp/login-qr', { signal, suppressErrorMessage: true }),
+  pollWechatMiniappLogin: (state, signal) =>
     api.get('/auth/wechat-miniapp/poll', {
       params: { state },
+      signal,
       timeout: 15000,
       suppressErrorMessage: true
     }),

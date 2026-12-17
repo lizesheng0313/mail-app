@@ -103,6 +103,7 @@
                         </span>
                         <div class="min-w-0 flex-1">
                           <p class="truncate font-mono text-sm text-slate-900">{{ result.email }}</p>
+                          <button v-if="showLivePanel && result.status === 'error'" type="button" class="mt-1 text-xs text-primary-600 hover:text-primary-700" @click="issueAccount = { email: result.email, operation: 'add', error_message: result.message }">上报问题</button>
                         </div>
                         <div class="relative max-w-[180px] flex-shrink-0 text-right">
                           <template v-if="getResultCapabilityTags(result).length">
@@ -232,9 +233,15 @@
       <p v-if="settingsError" role="alert" class="text-sm text-red-600">{{ settingsError }}</p>
     </div>
   </BaseModal>
+  <IssueReportDialog v-if="issueAccount" :account="issueAccount" @close="issueAccount = null" @submitted="issueSubmitted" />
 </template>
 
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue'
+const IssueReportDialog = defineAsyncComponent(() => import('@/components/Mail/MailboxIssues/ReportDialog.vue'))
+const issueAccount = ref<any | null>(null)
+function issueSubmitted() { issueAccount.value = null; showMessage('上报成功', 'success') }
+
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import batchLoginAPI from '@/api/batchLogin'

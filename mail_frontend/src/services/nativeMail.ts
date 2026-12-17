@@ -1,6 +1,7 @@
 import { isAndroidApp } from './clientPlatform'
 import api, { isTauri } from './api'
 import { invokeMobile } from './mobileBridge'
+import { wrapMailboxInvoke } from './mailboxIssueEvidence'
 import { buildDesktopSendableSmtpAccountMap, canDesktopSmtpSend, normalizeSmtpEmail } from '@/utils/smtpCapability'
 
 export const hasNativeMail = () => isAndroidApp() || isTauri()
@@ -20,6 +21,6 @@ export async function nativeMailInvoke() {
     }
     return invokeMobile<T>(command, args)
   }
-  if (isTauri()) return (await import('@tauri-apps/api/core')).invoke
+  if (isTauri()) return wrapMailboxInvoke((await import('@tauri-apps/api/core')).invoke)
   return null
 }

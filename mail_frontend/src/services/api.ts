@@ -5,6 +5,7 @@ import { getClientPlatform, isTauri, isAndroidApp } from '@/services/clientPlatf
 import { classifySessionError } from '@/services/sessionAuth'
 import { getBrowserInstanceId } from '@/services/sessionIdentity'
 import { applyMailboxMutationResponse } from './mailboxChanges'
+import { rememberServerMailboxFailure } from './mailboxIssueEvidence'
 
 const normalizeMessageValue = (value: any): string => {
   if (value === undefined || value === null) return ''
@@ -219,6 +220,7 @@ api.interceptors.response.use(
     }
 
     const data = response.data
+    rememberServerMailboxFailure(response)
     applyMailboxMutationResponse(data, (response.config as any).__authTokenSnapshot || '')
 
     // 请求成功，重置错误计数
@@ -238,6 +240,7 @@ api.interceptors.response.use(
   },
   (error) => {
     // 401错误不计入维护检测
+    if (error.response) rememberServerMailboxFailure(error.response)
     if (error.response?.status === 401) {
       if ((error.config as any)?.skipAuth) {
         if (!shouldSuppressErrorMessage(error.config)) {

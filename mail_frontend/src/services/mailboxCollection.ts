@@ -1,4 +1,5 @@
 import { dispatchMailboxStatus } from './mailboxChanges'
+import { wrapMailboxInvoke } from './mailboxIssueEvidence'
 
 type Invoke = <T = any>(command: string, args?: any) => Promise<T>
 
@@ -31,4 +32,4 @@ export function collectMailbox<T>(mailboxId: number, transport: string, action: 
 }
 
 export const invokeDesktopMailboxFetch = (invoke: Invoke, args: Record<string, any>) =>
-  collectMailbox(args.mailboxId, 'local', () => invoke('fetch_emails', args), args.token, args.serverUrl)
+  collectMailbox(args.mailboxId, 'local', () => wrapMailboxInvoke(invoke)('fetch_emails', args), args.token, args.serverUrl)

@@ -387,6 +387,7 @@
                     >
                       {{ resolvePanelShortMessage(virtualRow.item) }}
                     </p>
+                    <button v-if="showLivePanel && virtualRow.item.status === 'error'" type="button" class="shrink-0 text-xs text-primary-600 hover:text-primary-700" @click="issueAccount = { email: virtualRow.item.email, operation: 'verify', error_message: virtualRow.item.message }">上报问题</button>
                   </div>
                 </div>
               </div>
@@ -403,9 +404,16 @@
       </div>
     </section>
   </div>
+  <IssueReportDialog v-if="issueAccount" :account="issueAccount" @close="issueAccount = null" @submitted="issueSubmitted" />
 </template>
 
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue'
+const IssueReportDialog = defineAsyncComponent(() => import('@/components/Mail/MailboxIssues/ReportDialog.vue'))
+const issueAccount = ref<any | null>(null)
+function issueSubmitted() { issueAccount.value = null; showMessage('上报成功', 'success') }
+
+import { wrapMailboxInvoke } from '@/services/mailboxIssueEvidence'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import externalVerifyPoolAPI from '@/api/externalVerifyPool'
 import mailboxProxyApi from '@/api/mailboxProxy'
@@ -457,7 +465,7 @@ const getTauriInvoke = async () => {
   if (!isTauri()) return null
   try {
     const { invoke } = await import('@tauri-apps/api/core')
-    return invoke
+    return wrapMailboxInvoke(invoke)
   } catch {
     return null
   }

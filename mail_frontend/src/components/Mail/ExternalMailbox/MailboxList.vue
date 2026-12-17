@@ -33,6 +33,7 @@
           class="absolute right-0 top-full z-20 mt-2 min-w-[160px] overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
           @click.stop
         >
+          <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50" @click.stop="closeHeaderActionMenu(); showIssueHistory = true">我的上报</button>
           <button
             v-if="props.fetchingAll"
             type="button"
@@ -178,6 +179,7 @@
         >
           <span v-if="account.status === 'failed' && account.error_message">
             {{ account.error_message }}
+            <button v-if="!isSendEmailView" type="button" class="mt-1.5 block text-xs font-medium text-primary-600 hover:text-primary-700" @click.stop="openIssueReport(account)">{{ reportedMailboxes[account.id] ? '已上报 · 查看进度' : '上报问题' }}</button>
           </span>
           <span v-else>
             {{ getUpdatedText(account) }}
@@ -217,6 +219,7 @@
               ]"
               @click.stop
             >
+              <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50" @click.stop="closeActionMenu(); openIssueReport(account)">上报问题</button>
               <button v-if="account.protocol === 'graph'" type="button"
                 class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
                 @click.stop="closeActionMenu(); emit('oauth-reauthorize', account)">
@@ -269,9 +272,15 @@
     @confirm="confirmDelete"
     @cancel="closeDeleteConfirm"
   />
+  <IssueReportDialog v-if="issueAccount" :account="issueAccount" @close="issueAccount = null" @submitted="handleIssueSubmitted" />
+  <IssueBaseModal v-if="showIssueHistory" v-model="showIssueHistory" title="我的上报" size="lg" :show-footer="false"><IssueReportsContent :initial-report-id="initialIssueId" /></IssueBaseModal>
 </template>
 
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
+import { wrapMailboxInvoke } from '@/services/mailboxIssueEvidence'
+import { watch } from 'vue'
+
 import { invokeDesktopMailboxFetch } from '@/services/mailboxCollection'
 import { getDesktopRuntimeProxy } from '@/services/desktopMailboxCache'
 import { ref, computed, defineAsyncComponent, onMounted, onBeforeUnmount } from 'vue'
@@ -416,6 +425,31 @@ const emit = defineEmits<{
   deleted: [ids: number[]]
   'accounts-loaded': [accounts: any[]]
 }>()
+
+const IssueReportDialog = defineAsyncComponent(() => import('@/components/Mail/MailboxIssues/ReportDialog.vue'))
+const IssueReportsContent = defineAsyncComponent(() => import('@/components/Mail/MailboxIssues/ReportsContent.vue'))
+const IssueBaseModal = defineAsyncComponent(() => import('@/components/BaseModal/index.vue'))
+const issueAccount = ref<any | null>(null)
+const showIssueHistory = ref(false)
+const initialIssueId = ref<number | undefined>()
+const reportedMailboxes = ref<Record<number, number>>({})
+const issueRoute = useRoute()
+function openIssueReport(account: any) {
+  if (reportedMailboxes.value[account.id]) {
+    initialIssueId.value = reportedMailboxes.value[account.id]
+    showIssueHistory.value = true
+  } else issueAccount.value = account
+}
+function handleIssueSubmitted(report: any) {
+  if (issueAccount.value?.id) reportedMailboxes.value[issueAccount.value.id] = report.id
+  initialIssueId.value = report.id
+  issueAccount.value = null
+  showMessage('上报成功', 'success')
+}
+watch(() => issueRoute?.query?.issue_report, value => {
+  const id = Number(value)
+  if (Number.isSafeInteger(id) && id > 0) { initialIssueId.value = id; showIssueHistory.value = true }
+}, { immediate: true })
 
 const accounts = ref<any[]>([])
 const AuxiliaryTask = defineAsyncComponent(() => import('@/components/Mail/MicrosoftAuxiliary/AuxiliaryTask.vue'))
@@ -985,7 +1019,8 @@ const fetchSingleMailbox = async (accountId: number) => {
     if (account.auth_type === 'oauth2') {
       // OAuth2 邮箱 + 桌面端：先获取 token，再走本地 IMAP XOAUTH2
       try {
-        const { invoke } = await import('@tauri-apps/api/core')
+        const { invoke: nativeInvoke } = await import('@tauri-apps/api/core')
+        const invoke = wrapMailboxInvoke(nativeInvoke)
         const token = localStorage.getItem('token') || ''
         const serverUrl = getServerUrl()
 
@@ -1009,7 +1044,8 @@ const fetchSingleMailbox = async (accountId: number) => {
         const message = typeof e === 'string' ? e : e.message || t('externalMailbox.fetchFailed')
         if (String(account.password || '').trim()) {
           try {
-            const { invoke } = await import('@tauri-apps/api/core')
+            const { invoke: nativeInvoke } = await import('@tauri-apps/api/core')
+        const invoke = wrapMailboxInvoke(nativeInvoke)
             const token = localStorage.getItem('token') || ''
             const serverUrl = getServerUrl()
             await invoke('recover_and_fetch_external_mailbox', {
@@ -1045,7 +1081,8 @@ const fetchSingleMailbox = async (accountId: number) => {
           email: account.email,
           preferRelay: account?.relay_fetch_enabled === true,
           localAction: async () => {
-            const { invoke } = await import('@tauri-apps/api/core')
+            const { invoke: nativeInvoke } = await import('@tauri-apps/api/core')
+        const invoke = wrapMailboxInvoke(nativeInvoke)
             const token = localStorage.getItem('token') || ''
             const serverUrl = getServerUrl()
             const host = account.protocol === 'imap' ? account.imap_host : account.pop3_host

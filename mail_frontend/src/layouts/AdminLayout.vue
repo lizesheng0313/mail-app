@@ -98,6 +98,7 @@
             </button>
             
             <div v-show="expandedMenus.user" class="ml-8 mt-1 space-y-1">
+              <router-link to="/admin/mailbox-issue-reports" class="block px-3 py-2 text-sm rounded-md hover:bg-gray-50 transition-colors" :class="$route.path === '/admin/mailbox-issue-reports' ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-600'">问题上报</router-link>
               <router-link
                 to="/admin/users"
                 class="block px-3 py-2 text-sm rounded-md hover:bg-gray-50 transition-colors"
@@ -444,6 +445,7 @@ watch(() => route.path, () => {
 // 页面标题
 const pageTitle = computed(() => {
   const titles: Record<string, string> = {
+    '/admin/mailbox-issue-reports': '问题上报',
     '/admin/domains': '域名管理',
     '/admin/monitoring': '系统监控',
     '/admin/monitoring/business': '业务监控',

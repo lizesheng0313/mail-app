@@ -25,6 +25,7 @@ const DomainManage = () => import('@/views/admin/domain/index.vue')
 const MonitoringDashboard = () => import('@/views/admin/monitoring/index.vue')
 const AdminProxyManagement = () => import('@/views/admin/proxy-management/index.vue')
 const AdminUserManagement = () => import('@/views/admin/user-management/index.vue')
+const MailboxIssueReports = () => import('@/views/admin/mailbox-issue-reports/index.vue')
 const OutlookInventory = () => import('@/views/admin/outlook-inventory/index.vue')
 const PayPalRecharges = () => import('@/views/admin/paypal-recharges/index.vue')
 const AnnouncementManagement = () => import('@/views/admin/announcement-management/index.vue')
@@ -502,6 +503,7 @@ const router = createRouter({
           name: 'admin-users',
           component: AdminUserManagement
         },
+        { path: 'mailbox-issue-reports', name: 'admin-mailbox-issue-reports', component: MailboxIssueReports },
         {
           path: 'outlook-inventory',
           name: 'admin-outlook-inventory',

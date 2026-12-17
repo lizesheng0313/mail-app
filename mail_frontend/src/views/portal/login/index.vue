@@ -39,19 +39,19 @@
     <div v-if="wechatQrVisible" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
       <div class="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl">
         <h3 class="text-xl font-semibold text-gray-900">{{ t('login.wechatQrTitle') }}</h3>
-        <p class="mt-2 text-sm leading-6 text-gray-600">{{ t('login.wechatQrDesc') }}</p>
-        <div class="mx-auto mt-5 flex h-56 w-56 items-center justify-center rounded-xl border border-gray-200 bg-white p-3">
-          <img v-if="wechatQrUrl" :src="wechatQrUrl" alt="微信小程序登录二维码" class="h-full w-full object-contain" />
-          <span v-else class="text-sm text-gray-500">{{ t('login.wechatQrLoading') }}</span>
+        <div v-if="wechatQrUrl" class="mx-auto mt-5 flex h-56 w-56 items-center justify-center rounded-xl border border-gray-200 bg-white p-3">
+          <img :src="wechatQrUrl" :alt="t('login.wechatQrTitle')" class="h-full w-full object-contain" />
         </div>
-        <p v-if="wechatStatusMessage" role="status" class="mt-3 text-sm text-gray-600">{{ wechatStatusMessage }}</p>
+        <p role="status" class="mt-3 text-sm text-gray-600">
+          {{ wechatQrExpired ? t('login.wechatQrExpired') : wechatReconnecting ? t('login.wechatReconnecting') : t('login.wechatWaitingConfirmation') }}
+        </p>
         <button
+          v-if="wechatQrExpired"
           type="button"
-          class="mt-5 w-full rounded-lg bg-primary-600 px-4 py-3 text-sm font-medium text-white disabled:opacity-50"
-          :disabled="checkingWechatStatus"
-          @click="checkWechatStatus?.()"
+          class="mt-5 w-full rounded-lg bg-primary-600 px-4 py-3 text-sm font-medium text-white"
+          @click="loginWithWechat"
         >
-          {{ checkingWechatStatus ? t('login.wechatCheckingStatus') : t('login.wechatCheckStatus') }}
+          {{ t('login.wechatRefreshQr') }}
         </button>
         <button
           type="button"
@@ -434,6 +434,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import authAPI from '@/api/auth'
+import { waitForWechatScan } from './wechatScan'
 import BaseInput from '@/components/BaseInput/index.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher/index.vue'
 import { showMessage } from '@/utils/message'
@@ -459,8 +460,10 @@ const showPassword = ref(false)
 const showConfirmPassword = ref(false)
 const googleLoading = ref(false)
 const wechatLoading = ref(false)
-const wechatQrVisible = ref(false)
 const wechatQrUrl = ref('')
+const wechatQrExpired = ref(false)
+const wechatReconnecting = ref(false)
+const wechatQrVisible = computed(() => Boolean(wechatQrUrl.value) || wechatQrExpired.value)
 const wechatChoiceVisible = ref(false)
 const wechatBindMode = ref(false)
 const wechatCompleting = ref(false)
@@ -469,12 +472,7 @@ const wechatState = ref('')
 const wechatBindEmail = ref('')
 const wechatBindPassword = ref('')
 const supportWechat = 'lizesheng1234'
-let wechatExpiryTimer: number | null = null
-const checkingWechatStatus = ref(false)
-const wechatStatusMessage = ref('')
-let checkWechatStatus: (() => Promise<unknown>) | undefined
-let activeWechatState = ''
-let wechatCheckInFlight = false
+let wechatRequest: AbortController | undefined
 
 // 消息提示
 const message = ref('')
@@ -599,6 +597,7 @@ const sendVerificationCode = async () => {
 
 const handleSubmit = async () => {
   if (userStore.loading || (isLoginMode.value && passwordCooldown.value > 0)) return
+  stopWechatLogin()
   error.value = ''
 
   if (!isLoginMode.value || (isResetMode.value && userStore.verificationCodeSent)) {
@@ -652,6 +651,7 @@ const handleSubmit = async () => {
 
 // Google 登录
 const loginWithGoogle = async () => {
+  stopWechatLogin()
   try {
     googleLoading.value = true
     error.value = ''
@@ -673,16 +673,11 @@ const loginWithGoogle = async () => {
 }
 
 const stopWechatLogin = () => {
-  activeWechatState = ''
-  checkWechatStatus = undefined
-  wechatStatusMessage.value = ''
-  if (wechatExpiryTimer !== null) {
-    window.clearTimeout(wechatExpiryTimer)
-    wechatExpiryTimer = null
-  }
-  wechatCheckInFlight = false
+  wechatRequest?.abort()
+  wechatRequest = undefined
   wechatLoading.value = false
-  wechatQrVisible.value = false
+  wechatQrExpired.value = false
+  wechatReconnecting.value = false
   wechatQrUrl.value = ''
 }
 
@@ -740,85 +735,63 @@ const completeWechatChoice = async (action: 'bind' | 'create') => {
 }
 
 const loginWithWechat = async () => {
-  if (wechatLoading.value) return
+  if (wechatLoading.value || wechatChoiceVisible.value) return
 
   error.value = ''
   wechatLoading.value = true
+  wechatQrExpired.value = false
+  const request = new AbortController()
+  wechatRequest = request
+  const { signal } = request
+  const deadline = Date.now() + 5 * 60 * 1000
   try {
-    const result: any = await authAPI.getWechatMiniappLoginQr()
+    const result: any = await authAPI.getWechatMiniappLoginQr(signal)
+    if (signal.aborted) return
     if (result.code !== 0 || !result.data?.qr_code || !result.data?.state) {
-      stopWechatLogin()
       error.value = result.message || t('login.wechatNotConfigured')
       return
     }
 
-    wechatQrUrl.value = result.data.qr_code
-    wechatQrVisible.value = true
     const state = result.data.state
-    activeWechatState = state
-    const startedAt = Date.now()
-    checkWechatStatus = async () => {
-      if (activeWechatState !== state) return
-      if (wechatCheckInFlight) return false
-      if (Date.now() - startedAt > 5 * 60 * 1000) {
-        stopWechatLogin()
-        error.value = t('login.wechatLoginFailed')
-        return
-      }
-
-      wechatCheckInFlight = true
-      checkingWechatStatus.value = true
-      try {
-        const pollResult: any = await authAPI.pollWechatMiniappLogin(state)
-        if (activeWechatState !== state) return
-        if (pollResult.code !== 0) {
-          stopWechatLogin()
-          error.value = pollResult.message || t('login.wechatLoginFailed')
-          return
-        }
-
-        if (pollResult.data?.status === 'choose') {
-          stopWechatLogin()
-          wechatState.value = state
-          wechatChoiceError.value = ''
-          wechatBindMode.value = false
-          wechatChoiceVisible.value = true
-          return
-        }
-
-        if (pollResult.data?.status !== 'success') {
-          wechatStatusMessage.value = t('login.wechatWaitingConfirmation')
-          return
-        }
-
-        const accessToken = pollResult.data.access_token
-        stopWechatLogin()
-        const loginResult = await userStore.completeLogin(accessToken, 'wechat')
-        if (loginResult.success) {
-          const redirectPath = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
-            ? route.query.redirect
-            : '/user'
-          router.push(redirectPath)
-        } else {
-          error.value = loginResult.error || t('login.wechatLoginFailed')
-        }
-      } catch (err: any) {
-        if (activeWechatState !== state) return
-        error.value = err.response?.data?.message || t('login.wechatLoginFailed')
-        return false
-      } finally {
-        wechatCheckInFlight = false
-        checkingWechatStatus.value = false
-      }
-    }
-
-    wechatExpiryTimer = window.setTimeout(() => {
+    const expiresAt = Math.min(Number(result.data.expires_at) || deadline, deadline)
+    wechatQrUrl.value = result.data.qr_code
+    const scan = await waitForWechatScan(state, expiresAt, signal, value => {
+      wechatReconnecting.value = value
+    })
+    if (signal.aborted) return
+    if (scan.status === 'expired') {
       stopWechatLogin()
-      error.value = t('login.wechatLoginFailed')
-    }, 5 * 60 * 1000)
+      wechatQrExpired.value = true
+      return
+    }
+    if (scan.status === 'choose') {
+      wechatState.value = state
+      wechatChoiceError.value = ''
+      wechatBindMode.value = false
+      wechatChoiceVisible.value = true
+      return
+    }
+    if (scan.status === 'error') {
+      error.value = scan.message || t('login.wechatLoginFailed')
+      return
+    }
+    if (scan.status !== 'success') return
+
+    wechatQrUrl.value = ''
+    const loginResult = await userStore.completeLogin(scan.token, 'wechat')
+    if (signal.aborted) return
+    if (!loginResult.success) {
+      error.value = loginResult.error || t('login.wechatLoginFailed')
+      return
+    }
+    const redirectPath = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+      ? route.query.redirect
+      : '/user'
+    router.push(redirectPath)
   } catch (err: any) {
-    stopWechatLogin()
-    error.value = err.response?.data?.message || t('login.wechatLoginFailed')
+    if (!signal.aborted) error.value = err.response?.data?.message || t('login.wechatLoginFailed')
+  } finally {
+    if (wechatRequest === request) stopWechatLogin()
   }
 }
 
@@ -855,5 +828,6 @@ watch(() => route.query.error, (queryError) => {
   }
 })
 
+watch([isLoginMode, isResetMode], stopWechatLogin, { flush: 'sync' })
 onBeforeUnmount(stopWechatLogin)
 </script>
