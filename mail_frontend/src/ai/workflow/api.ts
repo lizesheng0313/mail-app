@@ -10,6 +10,7 @@ export const authoringApi = {
   apply: (draft: Draft, operations: any[], attachToFlow = true) => api.post('/ai/workflows/apply', { draft, operations, attach_to_flow: attachToFlow }),
   preview: (draft: Draft, sample: Record<string, any>, testTrigger = false, choices?: Record<string, string>) =>
     api.post('/ai/workflows/preview', { draft, sample, test_trigger: testTrigger, ...(choices ? { choices } : {}) }),
+  run: (draft: Draft, event: Record<string, any> = {}) => api.post('/ai/workflows/run', { draft, ...event }),
   answer: (id: number, requestId: string, value: Record<string, unknown>) =>
     api.post(`/ai/workflows/runs/${id}/answer`, { request_id: requestId, value }),
   runCanvas: (id: number, signal?: AbortSignal) => api.get(`/ai/workflows/runs/${id}/canvas`, { signal, silentErrorMessage: true, suppressErrorMessage: true } as any),

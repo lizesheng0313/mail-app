@@ -235,6 +235,11 @@
               class="border-t border-gray-100 my-1"
             ></div>
 
+            <div v-if="userStore.user?.id" class="min-h-9">
+              <ResetGuides :user-id="userStore.user.id" :page="guidePage"
+                @reset="showUserMenu = false; emit('guides-reset')" />
+            </div>
+
             <!-- 退出登录 -->
             <button
               @click="handleLogout"
@@ -274,7 +279,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch } from 'vue'
+import type { GuidePage } from '@/components/Mail/WorkspaceGuide/steps'
 import { subscribeAccountState } from '@/services/accountRealtime'
 import { accountUnreadCount, refreshUnreadCounts, retainAccountUnread } from '@/services/accountUnread'
 import { useI18n } from 'vue-i18n'
@@ -291,6 +297,9 @@ import {
 } from '@/api/notification'
 import { markAllAnnouncementsAsRead } from '@/api/announcement'
 
+const ResetGuides = defineAsyncComponent(() => import('@/components/Mail/WorkspaceGuide/ResetGuides.vue'))
+defineProps<{ guidePage?: GuidePage | null }>()
+const emit = defineEmits<{ 'guides-reset': [] }>()
 const { t, locale } = useI18n()
 const router = useRouter()
 const userStore = useUserStore()

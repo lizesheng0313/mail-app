@@ -1,28 +1,21 @@
 <template>
   <div ref="container" class="relative flex shrink-0 items-center gap-2 pb-1" @focusout="onFocusOut">
-    <router-link
-      :to="compose.path"
-      :aria-current="route.path === compose.path ? 'page' : undefined"
-      class="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary-600 px-3 text-xs font-medium text-white transition-colors hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-    >
-      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16 4 4 4M4 20l4-1L20 7a2.83 2.83 0 0 0-4-4L4 15v5Z" /></svg>
-      {{ compose.label }}
-    </router-link>
-    <button
-      ref="trigger"
-      type="button"
-      aria-haspopup="menu"
-      :aria-expanded="open"
-      class="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium transition-colors hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-      :class="activeTool ? 'bg-primary-50 text-primary-700' : 'text-gray-600'"
-      @click="toggle"
-      @keydown.down.prevent="openMenu(0)"
-      @keydown.up.prevent="openMenu(-1)"
-      @keydown.esc.prevent="close(true)"
-    >
-      {{ t('workspace.mailboxTools') }}
-      <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" /></svg>
-    </button>
+    <HoverTooltip :text="compose.label" placement="bottom">
+      <router-link :to="compose.path" :aria-current="route.path === compose.path ? 'page' : undefined"
+        :aria-label="compose.label" data-guide="compose"
+        class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-600 text-white hover:bg-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600">
+        <PencilSquareIcon class="h-[18px] w-[18px]" /><span class="sr-only">{{ compose.label }}</span>
+      </router-link>
+    </HoverTooltip>
+    <HoverTooltip :text="open ? '' : t('workspace.mailboxTools')" placement="bottom">
+      <button ref="trigger" type="button" aria-haspopup="menu" :aria-expanded="open" data-guide="tools"
+        :aria-label="t('workspace.mailboxTools')"
+        class="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+        :class="activeTool || open ? 'bg-primary-50 text-primary-700' : 'text-gray-600'"
+        @click="toggle" @keydown.down.prevent="openMenu(0)" @keydown.up.prevent="openMenu(-1)" @keydown.esc.prevent="close(true)">
+        <WrenchScrewdriverIcon class="h-[18px] w-[18px]" /><span class="sr-only">{{ t('workspace.mailboxTools') }}</span>
+      </button>
+    </HoverTooltip>
     <div
       v-if="open"
       role="menu"
@@ -48,6 +41,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import HoverTooltip from '@/components/HoverTooltip/index.vue'
+import { PencilSquareIcon, WrenchScrewdriverIcon } from '@heroicons/vue/24/outline'
 import { useRoute } from 'vue-router'
 
 type Entry = { path: string; label: string }

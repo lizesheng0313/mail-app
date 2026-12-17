@@ -5,15 +5,12 @@
       <h2 class="text-base font-semibold text-black">{{ title }}</h2>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <slot name="actions" />
-        <button v-if="spamAction && email" type="button" :disabled="!email.mailbox_id" class="rounded-md px-2 py-1.5 text-xs text-primary-700 hover:bg-primary-50" @click="$emit('classifySpam',!(email.is_spam || email.folder === 'spam'))">{{ t(email.is_spam || email.folder === 'spam' ? 'mailSpam.notSpam' : 'mailSpam.markSpam') }}</button>
-        <button
-          v-if="canReplyWithMailbox"
-          type="button"
-          class="inline-flex h-8 items-center justify-center rounded-md bg-primary-50 px-3 text-xs font-medium text-primary-700 hover:bg-primary-100"
-          @click="$emit('reply', email!)"
-        >
-          {{ t('emailDetail.replyWithMailbox') }}
-        </button>
+        <MailAction v-if="spamAction && email" :disabled="!email.mailbox_id"
+          :icon="email.is_spam || email.folder === 'spam' ? InboxArrowDownIcon : NoSymbolIcon"
+          :label="t(email.is_spam || email.folder === 'spam' ? 'mailSpam.notSpam' : 'mailSpam.markSpam')"
+          @click="$emit('classifySpam', !(email.is_spam || email.folder === 'spam'))" />
+        <MailAction v-if="canReplyWithMailbox" :icon="ArrowUturnLeftIcon" :label="t('emailDetail.replyWithMailbox')"
+          @click="$emit('reply', email!)" />
         <HoverTooltip v-if="email" :text="t('emailDetail.fullscreen')">
           <button
             @click="$emit('expand', email)"
@@ -48,15 +45,9 @@
             >
               退信
             </span>
-            <button
-              v-if="canTranslate"
-              type="button"
-              class="inline-flex h-7 items-center rounded-full border border-primary-200 px-2.5 text-xs font-medium text-primary-700 hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-60"
-              :disabled="isTranslatingCurrent"
-              @click="showingTranslation ? showOriginal() : translateEmail()"
-            >
-              {{ showingTranslation ? t('emailDetail.viewOriginal') : (isTranslatingCurrent ? t('emailDetail.translating') : t('emailDetail.translate')) }}
-            </button>
+            <MailAction v-if="canTranslate" :icon="showingTranslation ? DocumentTextIcon : LanguageIcon"
+              :label="t(showingTranslation ? 'emailDetail.viewOriginal' : isTranslatingCurrent ? 'emailDetail.translating' : 'emailDetail.translate')"
+              :active="showingTranslation" :disabled="isTranslatingCurrent" @click="showingTranslation ? showOriginal() : translateEmail()" />
           </div>
           <div class="space-y-2 text-sm">
             <div class="flex">
@@ -133,6 +124,8 @@
 </template>
 
 <script setup lang="ts">
+import MailAction from '../MailAction.vue'
+import { ArrowUturnLeftIcon, DocumentTextIcon, InboxArrowDownIcon, LanguageIcon, NoSymbolIcon } from '@heroicons/vue/24/outline'
 import { computed, defineAsyncComponent } from 'vue'
 import { ArrowsPointingOutIcon } from '@heroicons/vue/24/solid'
 import { useI18n } from 'vue-i18n'

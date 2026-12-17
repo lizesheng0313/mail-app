@@ -6,12 +6,14 @@ import WorkflowGraph from './WorkflowGraph.vue'
 import WorkflowBrowser from './WorkflowBrowser.vue'
 import WorkflowNodeConfig from './WorkflowNodeConfig.vue'
 import WorkflowTriggers from './WorkflowTriggers.vue'
+import WorkflowTriggerInput from './WorkflowTriggerInput.vue'
 import WorkflowRunLog from './WorkflowRunLog.vue'
+import WorkflowRunLogPanel from './WorkflowRunLogPanel.vue'
 import { normalizeDraft, savePayload } from './model'
 import { workflowAssistant } from '@/services/unifiedAssistant'
 
 const mocks = vi.hoisted(() => ({
-  catalog: vi.fn(), apply: vi.fn(), validate: vi.fn(), preview: vi.fn(), versions: vi.fn(), version: vi.fn(),
+  catalog: vi.fn(), apply: vi.fn(), validate: vi.fn(), preview: vi.fn(), run: vi.fn(), versions: vi.fn(), version: vi.fn(),
   createWorkflow: vi.fn(), updateWorkflow: vi.fn(), getWorkflow: vi.fn(), executeWorkflow: vi.fn(), exportWorkflow: vi.fn(), streamChat: vi.fn(), streamRun: vi.fn(),
   message: vi.fn(), get: vi.fn(), post: vi.fn(), desktop: vi.fn()
 }))
@@ -467,7 +469,7 @@ describe('canvas workflow migration', () => {
     await flushPromises()
     await button(wrapper, 'workflowCanvas.run').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('workflowCanvas.status_stopped')
+    expect(wrapper.getComponent(WorkflowRunLogPanel).props('status')).toBe('stopped')
     expect(button(wrapper, 'workflowCanvas.run')).toBeDefined()
     wrapper.unmount()
   })
@@ -1160,7 +1162,7 @@ describe('node execution logs over SSE', () => {
 
   const log = { id: 1, created_at: 1000, node_id: 'step:email', level: 'INFO', message: '提取邮件链接', status: 'running' }
 
-  it('keeps status colors and node logs on the graph without the bottom panel', async () => {
+  it('keeps node colors and filters real logs in the bottom panel', async () => {
     mocks.executeWorkflow.mockResolvedValue({ code: 0, data: { execution_id: 20, status: 'executing' } })
     let receive!: (event: any) => void
     mocks.streamRun.mockImplementation((_id, _cursor, _signal, event) => { receive = event; return new Promise(() => {}) })
@@ -1172,17 +1174,17 @@ describe('node execution logs over SSE', () => {
     }, logs: [log, { ...log, id: 2, node_id: 'step:browser', status: 'failed' }], last_log_id: 2 } })
     await flushPromises()
     const graph = wrapper.getComponent(WorkflowGraph)
-    expect(graph.props('logs')).toHaveLength(2)
+    expect(wrapper.getComponent(WorkflowRunLogPanel).props('logs')).toHaveLength(2)
     graph.vm.$emit('select', 'node', 'step:browser'); await flushPromises()
-    expect(graph.props('expandedLogId')).toBe('step:browser')
+    expect(wrapper.getComponent(WorkflowRunLogPanel).props('nodeId')).toBe('step:browser')
     expect(wrapper.find('.appearance-panel').exists()).toBe(false)
     graph.vm.$emit('logs', ''); await flushPromises()
-    expect(graph.props('expandedLogId')).toBe('')
-    expect(wrapper.find('[data-testid="canvas-bottom-logs"]').exists()).toBe(false)
+    expect(wrapper.getComponent(WorkflowRunLogPanel).props('nodeId')).toBe('')
+    expect(wrapper.getComponent(WorkflowRunLogPanel).props('open')).toBe(true)
     expect(graph.props('results')).toMatchObject({ 'step:email': { status: 'success' }, 'step:browser': { status: 'failed' } })
     graph.vm.$emit('configure', 'step:email'); await flushPromises()
     expect(wrapper.find('.appearance-panel').exists()).toBe(true)
-    expect(graph.props('expandedLogId')).toBe('')
+    expect(wrapper.getComponent(WorkflowRunLogPanel).props('nodeId')).toBe('')
     wrapper.unmount()
   })
 
@@ -1206,7 +1208,7 @@ describe('node execution logs over SSE', () => {
       node_details: { 'step:email': { status: 'success', duration_ms: 2500 } }, logs: [log] } })
     await flushPromises(); await vi.advanceTimersByTimeAsync(5000)
     expect(graph.props('results')?.['step:email']).toMatchObject({ status: 'success', duration_ms: 2500 })
-    expect(graph.props('logs')).toHaveLength(1)
+    expect(wrapper.getComponent(WorkflowRunLogPanel).props('logs')).toHaveLength(1)
     wrapper.unmount()
   })
 
@@ -1224,12 +1226,12 @@ describe('node execution logs over SSE', () => {
     receivers[0]({ type: 'connection', status: 'reconnecting' })
     await flushPromises()
     expect(button(wrapper, 'workflowCanvas.stop')).toBeDefined()
-    expect(wrapper.text()).toContain('workflowCanvas.reconnecting')
+    expect(wrapper.getComponent(WorkflowRunLogPanel).props('error')).toContain('workflowCanvas.reconnecting')
     const event = { type: 'run', data: { status: 'completed', node_details: { 'step:email': { status: 'success' } }, logs: [log], last_log_id: 1 } }
     receivers[0](event); receivers[0](event)
     wrapper.getComponent(WorkflowGraph).vm.$emit('select', 'node', 'step:email')
     await flushPromises()
-    expect(wrapper.getComponent(WorkflowGraph).props('logs')).toHaveLength(1)
+    expect(wrapper.getComponent(WorkflowRunLogPanel).props('logs')).toHaveLength(1)
     mocks.executeWorkflow.mockResolvedValue({ code: 0, data: { execution_id: 21, status: 'pending' } })
     await button(wrapper, 'workflowCanvas.run').trigger('click')
     await flushPromises()
@@ -1373,7 +1375,7 @@ describe('canvas trigger configuration', () => {
     wrapper.unmount()
   })
 
-  it('creates only the first binding from the type tabs and switches only the active binding at the limit', async () => {
+  it('only shows trigger types after opting in and switches only the active binding at the limit', async () => {
     const initial = normalizeDraft(legacy)
     const wrapper = shallowMount(Editor, {
       props: { workflow: initial }, global: { stubs: { WorkflowTriggers: false, ...selectStubs } }
@@ -1383,11 +1385,18 @@ describe('canvas trigger configuration', () => {
     graph.vm.$emit('select', 'node', 'start')
     await flushPromises()
     const tab = (kind: string) => wrapper.findAll('[role="tab"]').find(item => item.text() === `workflowCanvas.trigger_${kind}`)!
+    expect(tab('schedule')).toBeUndefined()
+    expect(tab('email')).toBeUndefined()
+    await button(wrapper, 'workflowCanvas.addTrigger').trigger('click')
+    expect(graph.props('draft').settings.workflow_triggers).toBeUndefined()
     await tab('email').trigger('click')
     await tab('email').trigger('click')
     expect(graph.props('draft').settings.workflow_triggers.items).toHaveLength(1)
     await tab('schedule').trigger('click')
     expect(graph.props('draft').settings.workflow_triggers.items).toHaveLength(1)
+    await wrapper.get('[aria-label="workflowCanvas.removeTrigger"]').trigger('click')
+    expect(tab('schedule')).toBeUndefined()
+    expect(graph.props('draft').settings.workflow_triggers.items).toEqual([])
     const many = workflowWithTriggers()
     many.triggers = Array.from({ length: 20 }, (_, index) => ({ ...triggerBinding, id: index + 1 }))
     many.settings.workflow_triggers.items = many.triggers
@@ -1576,6 +1585,57 @@ describe('canvas trigger configuration', () => {
     const restored = wrapper.getComponent(WorkflowGraph).props('draft').settings.workflow_triggers
     expect(restored.items).toEqual([triggerBinding])
     expect(restored.expected).toEqual({ '14': 70 })
+    wrapper.unmount()
+  })
+})
+
+
+describe('canvas runs', () => {
+  it('starts a manual task immediately, without a test dialog, saving or a preview', async () => {
+    mocks.executeWorkflow.mockResolvedValue({ code: 0, data: { execution_id: 91, status: 'executing' } })
+    mocks.streamRun.mockImplementation(async (_id, _cursor, _signal, event) => {
+      event({ type: 'run', data: { status: 'completed', node_details: { 'step:email': { status: 'success', duration_ms: 12 } }, logs: [] } })
+    })
+    const wrapper = shallowMount(Editor, { props: { workflow: legacy } })
+    await flushPromises()
+    await button(wrapper, 'workflowCanvas.run').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent(WorkflowTriggerInput).exists()).toBe(false)
+    expect(mocks.executeWorkflow).toHaveBeenCalledExactlyOnceWith('existing', {})
+    expect(mocks.run).not.toHaveBeenCalled()
+    expect(button(wrapper, 'workflowTest.title')).toBeUndefined()
+    expect(mocks.streamRun).toHaveBeenCalledWith(91, 0, expect.any(AbortSignal), expect.any(Function))
+    expect(wrapper.getComponent(WorkflowGraph).props('results')?.['step:email']).toMatchObject({ status: 'success', duration_ms: 12 })
+    expect(mocks.updateWorkflow).not.toHaveBeenCalled()
+    expect(mocks.preview).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+  it('prepares an email trigger once, then closes the dialog and follows the real run', async () => {
+    mocks.run.mockResolvedValue({ code: 0, data: { execution_id: 92, status: 'executing' } })
+    const wrapper = shallowMount(Editor, { props: { workflow: workflowWithTriggers() } })
+    await flushPromises()
+    await button(wrapper, 'workflowCanvas.run').trigger('click')
+    expect(mocks.run).not.toHaveBeenCalled()
+    const event = { trigger_type: 'email', sample: { subject: '订单' } }
+    wrapper.getComponent(WorkflowTriggerInput).vm.$emit('start', event)
+    await flushPromises()
+    expect(mocks.run).toHaveBeenCalledWith(expect.objectContaining({ workflow_id: 'existing' }), event)
+    expect(wrapper.findComponent(WorkflowTriggerInput).exists()).toBe(false)
+    expect(mocks.streamRun).toHaveBeenCalledWith(92, 0, expect.any(AbortSignal), expect.any(Function))
+    expect(mocks.updateWorkflow).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+  it('keeps unmatched trigger data editable without submitting a run or displaying fake node success', async () => {
+    const outcome = { status: 'not_triggered', trigger: { matched: false, mode: 'email', items: [] } }
+    mocks.run.mockResolvedValue({ code: 0, data: outcome })
+    const wrapper = shallowMount(Editor, { props: { workflow: workflowWithTriggers() } })
+    await flushPromises()
+    await button(wrapper, 'workflowCanvas.run').trigger('click')
+    wrapper.getComponent(WorkflowTriggerInput).vm.$emit('start', { trigger_type: 'email', sample: { subject: '问候' } })
+    await flushPromises()
+    expect(wrapper.getComponent(WorkflowTriggerInput).props('outcome')).toEqual(outcome)
+    expect(mocks.streamRun).not.toHaveBeenCalled()
+    expect(wrapper.getComponent(WorkflowGraph).props('results')).toEqual({})
     wrapper.unmount()
   })
 })

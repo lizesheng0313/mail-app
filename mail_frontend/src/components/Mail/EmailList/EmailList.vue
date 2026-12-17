@@ -20,13 +20,10 @@
         </div>
 
         <div class="flex min-h-8 min-w-8 items-center gap-1.5 flex-shrink-0 justify-end">
-          <button
-            v-if="allowBatch && emails.length > 0"
-            @click="toggleBatchMode"
-            class="inline-flex h-7 items-center justify-center rounded-md bg-transparent px-2 text-xs font-medium text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700"
-          >
-            {{ batchSelection.isBatchMode.value ? t('mailToolbar.exitBatch') : t('mail.batchAction') }}
-          </button>
+          <MailAction v-if="allowBatch && emails.length > 0"
+            :label="t(batchSelection.isBatchMode.value ? 'mailToolbar.exitBatch' : 'mail.batchAction')"
+            :icon="batchSelection.isBatchMode.value ? XMarkIcon : QueueListIcon"
+            :active="batchSelection.isBatchMode.value" @click="toggleBatchMode" />
 
           <slot name="actions"></slot>
         </div>
@@ -114,6 +111,8 @@
 </template>
 
 <script setup lang="ts">
+import MailAction from '../MailAction.vue'
+import { QueueListIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, defineAsyncComponent, ref, watch, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBatchSelection } from '@/composables/useBatchSelection'

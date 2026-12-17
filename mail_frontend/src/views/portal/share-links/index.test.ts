@@ -164,7 +164,7 @@ describe('share creation batches', () => {
       expect(anchor.attributes('href')).toBe(`${window.location.origin}/share/example-token`)
       expect(anchor.attributes('target')).toBe('_blank')
       expect(anchor.attributes('title')).toBeUndefined()
-      const trigger = wrapper.getComponent(HoverTooltip).get('div')
+      const trigger = wrapper.findAllComponents(HoverTooltip).find(tip => tip.props('text') === 'shareMailbox.openLink')!.get('div')
       expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
       await trigger.trigger('mouseenter')
       await flushPromises()

@@ -3,6 +3,9 @@
     ref="mailboxListRef"
     :title="resolvedTitle"
     :mailboxes="resolvedMailboxes"
+    :group-type="groupEnabled ? mailboxType : undefined"
+    :group-filter="groupFilter"
+    @group-filter="emit('group-filter', $event)"
     :selectedId="selectedId"
     :showPagination="showPagination"
     :searchable="searchable"
@@ -123,14 +126,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMailboxStore } from '@/stores/auth'
 import MailboxList from '@/components/Mail/MailboxList/MailboxList.vue'
 import MailboxCard from '@/components/Mail/MailboxList/MailboxCard.vue'
 import Pagination from '@/components/Pagination/index.vue'
 import ConfirmDialog from '@/components/ConfirmDialog/index.vue'
-import MailboxTags from '@/components/MailboxTags/index.vue'
+const MailboxTags = defineAsyncComponent(() => import('@/components/MailboxTags/index.vue'))
 import HoverTooltip from '@/components/HoverTooltip/index.vue'
 import { showMessage } from '@/utils/message'
 import { unifiedAPI } from '@/api/unified'
@@ -138,6 +141,8 @@ import { mailboxTagsAPI } from '@/api/mailboxTags'
 import { formatTimestamp } from '@/utils/timeUtils'
 
 const props = withDefaults(defineProps<{
+  groupEnabled?: boolean
+  groupFilter?: number
   mailboxType?: 'system' | 'hosted'
   title?: string
   mailboxes?: any[] | null
@@ -162,7 +167,7 @@ const props = withDefaults(defineProps<{
 })
 const { t } = useI18n()
 
-const emit = defineEmits(['select', 'batch-mode-start', 'share', 'deleted', 'refresh'])
+const emit = defineEmits(['select', 'batch-mode-start', 'share', 'deleted', 'refresh', 'group-filter'])
 
 const mailboxStore = useMailboxStore()
 const mailboxListRef = ref()
@@ -242,6 +247,7 @@ const getDeleteTooltip = (mailbox: any) => {
 }
 
 const getMailboxActions = (mailbox: any) => [
+  ...(props.groupEnabled ? [{ id: 'move-group', label: t('mailGroups.move'), icon: 'folder' }] : []),
   {
     id: 'copy',
     label: t('systemMailbox.copyMailbox'),
@@ -331,6 +337,10 @@ const normalizeIds = (ids: unknown): number[] => {
 }
 
 const handleMailboxAction = (actionId: string, mailbox: any) => {
+  if (actionId === 'move-group') {
+    mailboxListRef.value?.moveToGroup(mailbox.id)
+    return
+  }
   if (actionId === 'copy') {
     void copy(mailbox.email)
     return

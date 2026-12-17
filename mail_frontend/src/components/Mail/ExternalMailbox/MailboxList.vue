@@ -4,12 +4,16 @@
     :title="isSendEmailView ? t('sendEmail.fromMailbox') : t('home.externalMailbox')"
     :subtitle="isSendEmailView ? sendViewSubtitle : ''"
     :mailboxes="displayAccounts"
+    :group-type="groupEnabled && !isSendEmailView ? 'external' : undefined"
+    :group-filter="groupFilter"
+    @group-filter="filterAccounts"
     :selectedId="activeMailboxId ?? selectedId"
     :showPagination="true"
     :hideBatchMode="isSendEmailView"
     :hide-default-batch-action="!isSendEmailView"
     :searchable="true"
     :search-keyword="searchKeyword"
+    :search-placeholder="groupEnabled && !isSendEmailView ? t('mailGroups.search') : undefined"
     @select="$emit('select', $event)"
     @batch-delete="handleBatchDelete"
     @batch-share="handleBatchShare"
@@ -19,21 +23,13 @@
     <template #header-actions>
       <slot name="header-actions"></slot>
       <div v-if="!isSendEmailView" class="relative">
-        <button
-          type="button"
-          class="inline-flex h-7 items-center justify-center gap-1 rounded-md bg-transparent px-2 text-xs font-medium text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700"
-          :title="t('externalMailbox.moreActions')"
-          @click.stop="toggleHeaderActionMenu"
-        >
-          <span>{{ t('externalMailbox.moreActions') }}</span>
-          <BaseIcon :name="showHeaderActionMenu ? 'chevron-up' : 'chevron-down'" size="xs" />
-        </button>
+        <MailAction :icon="EllipsisHorizontalIcon" :label="t('externalMailbox.moreActions')" data-guide="more"
+          :aria-expanded="showHeaderActionMenu" :active="showHeaderActionMenu" @click.stop="toggleHeaderActionMenu" />
         <div
           v-if="showHeaderActionMenu"
           class="absolute right-0 top-full z-20 mt-2 min-w-[160px] overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
           @click.stop
         >
-          <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50" @click.stop="closeHeaderActionMenu(); showIssueHistory = true">我的上报</button>
           <button
             v-if="props.fetchingAll"
             type="button"
@@ -70,7 +66,7 @@
             <BaseIcon name="download" size="sm" />
             {{ exporting ? t('externalMailbox.exporting') : t('externalMailbox.exportPasswords') }}
           </button>
-          <button
+          <button v-if="!groupEnabled"
             type="button"
             class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="totalAccounts === 0"
@@ -173,11 +169,11 @@
           {{ account.smtp_error || '未配置 SMTP，不可选' }}
         </p>
         <p
-          v-if="!isSendEmailView || (account.status === 'failed' && account.error_message)"
+          v-if="!isSendEmailView || hasMailboxError(account)"
           class="text-xs mt-1"
           :class="account.status === 'failed' ? 'text-red-500' : 'text-gray-600'"
         >
-          <span v-if="account.status === 'failed' && account.error_message">
+          <span v-if="hasMailboxError(account)">
             {{ account.error_message }}
             <button v-if="!isSendEmailView" type="button" class="mt-1.5 block text-xs font-medium text-primary-600 hover:text-primary-700" @click.stop="openIssueReport(account)">{{ reportedMailboxes[account.id] ? '已上报 · 查看进度' : '上报问题' }}</button>
           </span>
@@ -185,9 +181,20 @@
             {{ getUpdatedText(account) }}
           </span>
         </p>
-        <p v-if="account.auxiliary_binding?.address" class="mt-1 flex min-w-0 items-center gap-1 text-xs text-primary-700">
-          <ShieldCheckIcon class="h-3.5 w-3.5 shrink-0" /><span class="truncate">{{ t('externalMailbox.auxiliaryAddress') }}: {{ account.auxiliary_binding.address }}</span>
-        </p>
+        <div v-if="!isSendEmailView && account.auxiliary_binding?.address" class="mt-1 flex min-w-0 items-center gap-1 text-xs text-primary-700">
+          <button type="button" class="flex min-w-0 flex-1 items-center gap-1 rounded py-1 text-left hover:text-primary-900 hover:underline"
+            :title="t('externalMailbox.auxiliaryLinked') + ' · ' + account.auxiliary_binding.address + ' · ' + formatDate(account.auxiliary_binding.bound_at)"
+            :aria-label="t('externalMailbox.auxiliaryLinked') + ' ' + account.auxiliary_binding.address"
+            @click.stop="showBinding(account)">
+            <ShieldCheckIcon class="h-4 w-4 shrink-0" /><span class="shrink-0 font-medium">{{ t('mailGroups.linked') }}</span>
+            <span class="truncate">{{ account.auxiliary_binding.address }}</span>
+          </button>
+          <button type="button" class="rounded p-1 hover:bg-primary-100"
+            :title="t('externalMailbox.copyMailbox')" :aria-label="t('common.copy') + ' ' + account.auxiliary_binding.address"
+            @click.stop="handleCopyEmail(account.auxiliary_binding.address)">
+            <BaseIcon name="copy" size="sm" class="shrink-0" />
+          </button>
+        </div>
         <MailboxTags
           v-if="!isSendEmailView && toAccountId(account) in tagsData"
           :mailbox-id="toAccountId(account)"
@@ -219,13 +226,16 @@
               ]"
               @click.stop
             >
-              <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50" @click.stop="closeActionMenu(); openIssueReport(account)">上报问题</button>
+              <button v-if="groupEnabled" type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+                @click.stop="closeActionMenu(); mailboxListRef?.moveToGroup(account.id)">
+                <FolderArrowDownIcon class="h-4 w-4" />{{ t('mailGroups.move') }}
+              </button>
               <button v-if="account.protocol === 'graph'" type="button"
                 class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
                 @click.stop="closeActionMenu(); emit('oauth-reauthorize', account)">
                 {{ t('batchAdd.graphAuthorize') }}
               </button>
-              <button v-if="!isSendEmailView && isMicrosoft(account)" type="button"
+              <button v-if="!isSendEmailView && isMicrosoft(account) && !account.auxiliary_binding?.address" type="button"
                 class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
                 @click.stop="openAuxiliary(account)">
                 <ShieldCheckIcon class="h-4 w-4 shrink-0" />
@@ -277,6 +287,8 @@
 </template>
 
 <script setup lang="ts">
+import MailAction from '../MailAction.vue'
+import { EllipsisHorizontalIcon } from '@heroicons/vue/24/outline'
 import { useRoute } from 'vue-router'
 import { wrapMailboxInvoke } from '@/services/mailboxIssueEvidence'
 import { watch } from 'vue'
@@ -284,14 +296,15 @@ import { watch } from 'vue'
 import { invokeDesktopMailboxFetch } from '@/services/mailboxCollection'
 import { getDesktopRuntimeProxy } from '@/services/desktopMailboxCache'
 import { ref, computed, defineAsyncComponent, onMounted, onBeforeUnmount } from 'vue'
-import { ShieldCheckIcon } from '@heroicons/vue/24/outline'
+import { FolderArrowDownIcon, ShieldCheckIcon } from '@heroicons/vue/24/outline'
+import type { BindingRecord } from '../MailboxGroups/groups'
 import { useI18n } from 'vue-i18n'
 import MailboxList from '@/components/Mail/MailboxList/MailboxList.vue'
 import MailboxCard from '@/components/Mail/MailboxList/MailboxCard.vue'
 import Pagination from '@/components/Pagination/index.vue'
 import ConfirmDialog from '@/components/ConfirmDialog/index.vue'
 import BaseIcon from '@/components/BaseIcon/index.vue'
-import MailboxTags from '@/components/MailboxTags/index.vue'
+const MailboxTags = defineAsyncComponent(() => import('@/components/MailboxTags/index.vue'))
 import { batchLoginAPI } from '@/api/batchLogin'
 import { unifiedAPI } from '@/api/unified'
 import { mailboxTagsAPI } from '@/api/mailboxTags'
@@ -308,6 +321,7 @@ import {
 } from '@/utils/externalMailboxRelay'
 
 const props = defineProps<{
+  groupEnabled?: boolean
   isSendEmailView?: boolean
   activeMailboxId?: number | null
   selectedSendIds?: number[]
@@ -414,6 +428,7 @@ const handleItemClick = (
 }
 
 const emit = defineEmits<{
+  'binding-info': [record: BindingRecord]
   select: [id: number]
   refresh: [payload?: { mailboxId?: number }]
   'fetch-all': []
@@ -434,6 +449,9 @@ const showIssueHistory = ref(false)
 const initialIssueId = ref<number | undefined>()
 const reportedMailboxes = ref<Record<number, number>>({})
 const issueRoute = useRoute()
+function hasMailboxError(account: Record<string, unknown>) {
+  return account.status === 'failed' && typeof account.error_message === 'string' && !!account.error_message.trim()
+}
 function openIssueReport(account: any) {
   if (reportedMailboxes.value[account.id]) {
     initialIssueId.value = reportedMailboxes.value[account.id]
@@ -452,6 +470,18 @@ watch(() => issueRoute?.query?.issue_report, value => {
 }, { immediate: true })
 
 const accounts = ref<any[]>([])
+function showBinding(account: any) {
+  const { address, type, bound_at } = account.auxiliary_binding
+  emit('binding-info', { id: Number(account.id), email: account.email, address, type, bound_at })
+}
+const groupFilter = ref(-1)
+watch(() => props.isSendEmailView, () => {
+  if (groupFilter.value >= 0) void loadAccounts(1)
+})
+function filterAccounts(id: number) {
+  groupFilter.value = id
+  void loadAccounts(1, true)
+}
 const AuxiliaryTask = defineAsyncComponent(() => import('@/components/Mail/MicrosoftAuxiliary/AuxiliaryTask.vue'))
 const auxiliaryPrimary = ref<{ id: number; email: string } | null>(null)
 const isMicrosoft = (account: any) => account.oauth_provider === 'microsoft' ||
@@ -479,7 +509,7 @@ const mergedFetchingIds = computed(() => {
   const ids = [...(props.fetchingIds || []), ...fetchingIds.value, ...onlineFetchingIds.value]
   return Array.from(new Set(ids))
 })
-const isBatchModeActive = computed(() => Boolean(mailboxListRef.value?.isBatchMode?.value))
+const isBatchModeActive = computed(() => Boolean(mailboxListRef.value?.isBatchMode))
 const fetchingAllDisabled = computed(
   () =>
     totalAccounts.value === 0 ||
@@ -541,6 +571,9 @@ const getUpdatedText = (account: any) => t('externalMailbox.updatedAt', {
 
 const handleRecoveredMailbox = () => {
   void loadAccounts(currentPage.value || 1)
+}
+const refreshBindings = () => {
+  if (!props.isSendEmailView) void loadAccounts(currentPage.value || 1, true)
 }
 
 const handleMailboxStatus = (event: Event) => {
@@ -694,7 +727,8 @@ const queryAccounts = async (page = 1) => {
   const requestSeq = ++accountsRequestSeq
   try {
     const res = await batchLoginAPI.getAccounts(page, 20, {
-      search: searchKeyword.value
+      search: searchKeyword.value,
+      ...(!props.isSendEmailView && groupFilter.value >= 0 ? { group_id: groupFilter.value } : {})
     })
     if (requestSeq !== accountsRequestSeq) return
 
@@ -713,7 +747,7 @@ const queryAccounts = async (page = 1) => {
 }
 
 const loadAccounts = (page = 1, fresh = false) => {
-  const key = JSON.stringify([localStorage.getItem('token'), page, searchKeyword.value])
+  const key = JSON.stringify([localStorage.getItem('token'), page, searchKeyword.value, groupFilter.value, props.isSendEmailView])
   if (!fresh && accountsRequest?.key === key) return accountsRequest.promise
   const promise = queryAccounts(page)
   accountsRequest = { key, promise }
@@ -851,9 +885,13 @@ const toggleBatchActionMode = () => {
   mailboxListRef.value?.toggleBatchMode?.()
 }
 
-const copy = (text: string) => {
-  navigator.clipboard.writeText(text)
-  showMessage(t('mail.copied'), 'success')
+const copy = async (text: string) => {
+  try {
+    await navigator.clipboard.writeText(text)
+    showMessage(t('mail.copied'), 'success')
+  } catch {
+    showMessage(t('common.copyFailed'), 'error')
+  }
 }
 
 const downloadTextFile = (content: string, filename: string) => {
@@ -1126,6 +1164,7 @@ const fetchSingleMailbox = async (accountId: number) => {
 
 // 暴露加载方法给父组件调用（不要在onMounted自动加载）
 defineExpose({
+  moveToGroup: (id: number) => mailboxListRef.value?.moveToGroup(id),
   loadAccounts,
   ensureAccountVisible,
   replaceAccounts,
@@ -1152,6 +1191,7 @@ onMounted(() => {
   window.addEventListener('click', handleWindowClick)
   window.addEventListener('external-mailbox-recovered', handleRecoveredMailbox)
   window.addEventListener('external-mailbox-updated', handleRecoveredMailbox)
+  window.addEventListener('auxiliary-binding-completed', refreshBindings)
   window.addEventListener('external-mailbox-status', handleMailboxStatus)
 })
 
@@ -1164,6 +1204,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('click', handleWindowClick)
   window.removeEventListener('external-mailbox-recovered', handleRecoveredMailbox)
   window.removeEventListener('external-mailbox-updated', handleRecoveredMailbox)
+  window.removeEventListener('auxiliary-binding-completed', refreshBindings)
   window.removeEventListener('external-mailbox-status', handleMailboxStatus)
 })
 </script>

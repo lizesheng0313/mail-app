@@ -1,9 +1,13 @@
+export type AuxiliaryReceipt = {
+  scope: string; primary_address: string; auxiliary_address: string; bound_at: number
+}
 export type NodeRun = {
   status: string; duration_ms?: number | null; started_at?: number | null; finished_at?: number | null; error?: string
 }
 export type RunLog = {
   id: number; created_at?: number | null; node_id?: string | null; step_name?: string
   level: string; status?: string | null; message: string; duration_ms?: number | null; screenshot_url?: string
+  scope?: string; child_node_id?: string
 }
 export function formatDuration(value?: number | null) {
   if (value == null || !Number.isFinite(value) || value < 0) return '—'

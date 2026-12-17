@@ -48,3 +48,17 @@ it('does not cancel a started task when the user navigates before its initial re
   finish({ code: 0, data: { task_id: 'a'.repeat(32), status: 'starting' } }); await flushPromises()
   expect(mocks.remove).not.toHaveBeenCalled()
 })
+
+it('passes optional pending and linked group ids to a single desktop task', async () => {
+  const wrapper = mount(Binding, { props: { mailboxId: 7, mailboxEmail: 'main@outlook.com' }, global: {
+    plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN } })], stubs: { GroupOptions: true }
+  } })
+  try {
+    await flushPromises()
+    const grouping = { pending: 34, bound: 51, auxiliary: 0 }
+    wrapper.findAllComponents({ name: 'GroupOptions' }).find(g => g.props('binding'))!.vm.$emit('update:grouping', grouping)
+    await wrapper.findAll('button').find(b => b.text() === '绑定辅助邮箱')!.trigger('click')
+    expect(mocks.post).toHaveBeenCalledWith('/unified-emails/external-mailboxes/7/auxiliary',
+      expect.objectContaining({ grouping }), expect.any(Object))
+  } finally { wrapper.unmount() }
+})

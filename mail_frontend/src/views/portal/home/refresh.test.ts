@@ -13,6 +13,8 @@ import smtpAccountsAPI from '@/api/smtpAccounts'
 import { showMessage } from '@/utils/message'
 import { trashAPI } from '@/api/mailTrash'
 import SpamMailPanel from '@/components/Mail/SpamMailPanel.vue'
+import GroupSections from '@/components/Mail/MailboxGroups/GroupSections.vue'
+import api from '@/services/api'
 
 vi.mock('@/utils/message', () => ({ showMessage: vi.fn() }))
 vi.mock('@/services/realtimeClient', () => ({
@@ -37,6 +39,7 @@ describe('aggregate spam and trash folders', () => {
     useUserStore().isAuthenticated = true
     useUserStore().user = { id: 1 } as any
     const accounts = [{ id: 9, email: 'owner@example.test', status: 'active' }]
+    vi.spyOn(api, 'get').mockResolvedValue({ code: 0, data: { items: [], members: {} } } as any)
     const list = vi.spyOn(batchLoginAPI, 'getAccounts').mockResolvedValue({ code: 0, data: { accounts } } as any)
     const mail = vi.spyOn(batchLoginAPI, 'getExternalEmails').mockResolvedValue({ code: 0, data: { emails: [] } } as any)
     vi.spyOn(batchLoginAPI, 'getExternalMailFetchAllStatus').mockResolvedValue({ code: 0, data: null } as any)
@@ -47,7 +50,7 @@ describe('aggregate spam and trash folders', () => {
     await router.push({ path, query: initial === 'trash' ? { folder: 'trash' } : {} })
     const wrapper = mount(HomePage, { shallow: true, props: { initialMailboxType: 'external' },
       global: { plugins: [pinia, router, i18n], stubs: {
-        ThreeColumnLayout: false, ExternalMailboxList: false, MailboxList: false, MailboxCard: false, SpamMailPanel: true
+        ThreeColumnLayout: false, ExternalMailboxList: false, MailboxList: false, MailboxCard: false, GroupSections, SpamMailPanel: true
       } }
     })
     try {

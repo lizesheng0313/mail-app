@@ -21,7 +21,7 @@
           <strong class="ml-2 tabular-nums text-primary-700">{{ formatEarnings(earningsSummary?.total_income) }}</strong>
         </div>
       </div>
-      <div class="ml-auto flex items-center gap-2" :title="t('domainsPage.earningsPromptHelp')">
+      <div data-guide="domainEarnings" class="ml-auto flex items-center gap-2" :title="t('domainsPage.earningsPromptHelp')">
         <span class="text-xs text-gray-500">{{ t('domainsPage.earningsPromptLabel') }}</span>
         <p id="domain-earnings-prompt-help" class="sr-only">{{ t('domainsPage.earningsPromptHelp') }}</p>
         <button
@@ -54,40 +54,24 @@
       @page-size-change="handlePageSizeChange"
     >
       <template #header>
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div class="order-last flex min-w-0 basis-full items-center gap-2 sm:order-none sm:basis-auto">
-            <div class="min-w-0 flex-1 sm:w-56 sm:flex-none">
-              <BaseInput
-                v-model="searchQuery"
-                :placeholder="t('domainsPage.searchPlaceholder')"
-                :aria-label="t('domainsPage.searchPlaceholder')"
-                size="sm"
-                @enter="applyFilters"
-              >
-                <template #left-icon>
-                  <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
-                </template>
-              </BaseInput>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex min-w-0 basis-full items-center gap-2 sm:max-w-[23rem] sm:flex-1">
+            <div class="min-w-0 flex-1">
+              <BaseInput v-model="searchQuery" :placeholder="t('domainsPage.searchPlaceholder')"
+                :aria-label="t('domainsPage.searchPlaceholder')" size="sm" @enter="applyFilters" />
             </div>
-            <button
-              type="button"
-              class="shrink-0 rounded-md border border-gray-300 bg-white px-3 h-10 text-sm text-gray-700 hover:bg-gray-50"
-              @click="applyFilters"
-            >
-              {{ t('domainsPage.query') }}
+            <MailAction large :icon="MagnifyingGlassIcon" :label="t('domainsPage.query')" @click="applyFilters" />
+          </div>
+          <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <button type="button" data-guide="domainGrants" @click="showGrants = true"
+              class="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">
+              {{ t('autoDns.grants') }}
+            </button>
+            <button type="button" data-guide="domainAdd" @click="openCreateModal"
+              class="h-10 rounded-lg bg-primary-600 px-4 text-sm font-medium text-white transition-colors hover:bg-primary-700">
+              {{ t('domainsPage.addDomain') }}
             </button>
           </div>
-          <button type="button" class="ml-auto shrink-0 rounded-md border border-gray-300 bg-white px-3 h-10 text-sm text-gray-700 hover:bg-gray-50"
-            @click="showGrants = true">{{ t('autoDns.grants') }}</button>
-          <button
-            type="button"
-            class="shrink-0 rounded-md bg-primary-600 px-3 h-10 text-sm text-white hover:bg-primary-700"
-            @click="openCreateModal"
-          >
-            {{ t('domainsPage.addDomain') }}
-          </button>
         </div>
       </template>
       <template #thead>
@@ -98,7 +82,7 @@
           <th class="px-4 py-2 text-left text-xs font-medium text-black uppercase tracking-wider">
             {{ t('domainsPage.description') }}
           </th>
-          <th class="px-4 py-2 text-left text-xs font-medium text-black uppercase tracking-wider">
+          <th data-guide="domainVerify" class="px-4 py-2 text-left text-xs font-medium text-black uppercase tracking-wider">
             {{ t('domainsPage.status') }}
           </th>
           <th class="px-4 py-2 text-left text-xs font-medium text-black uppercase tracking-wider">
@@ -219,8 +203,9 @@
                   !isDomainDeleted(domain) &&
                   String(domain.status || '').toLowerCase() !== 'verified'
                 "
+                data-guide="domainDetail"
                 icon="eye"
-                tooltip="详情"
+                :tooltip="t('domainsPage.detail')"
                 variant="view"
                 @click="openVerifyModal(domain)"
               />
@@ -640,6 +625,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AdminDataTable from '@/components/AdminDataTable/index.vue'
 import ActionButton from '@/components/ActionButton/index.vue'
+import MailAction from '@/components/Mail/MailAction.vue'
+import { MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import BaseInput from '@/components/BaseInput/index.vue'
 import BaseModal from '@/components/BaseModal/index.vue'
 import ConfirmDialog from '@/components/ConfirmDialog/index.vue'

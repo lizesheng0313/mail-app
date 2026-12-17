@@ -14,6 +14,11 @@ export function dispatchMailboxChange(resource: 'accounts' | 'proxy' | 'oauth', 
   }))
 }
 
+export function notifyAuxiliaryBindingCompleted() {
+  dispatchMailboxChange('accounts')
+  window.dispatchEvent(new Event('auxiliary-binding-completed'))
+}
+
 export function dispatchMailboxStatus(mailboxId: number, status: string, errorMessage: string | null = null) {
   if (!Number(mailboxId) || !['active', 'failed'].includes(status)) return
   window.dispatchEvent(new CustomEvent('external-mailbox-status', {

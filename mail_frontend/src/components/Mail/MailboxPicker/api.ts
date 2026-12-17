@@ -18,9 +18,9 @@ type Page = { items: Mailbox[]; next_before?: string | null }
 const endpoint = '/unified-emails/mailbox-selection'
 const quiet: AxiosRequestConfig & { suppressErrorMessage: boolean } = { suppressErrorMessage: true }
 
-export async function addressPage(type: Source, provider: Provider | undefined, search: string, pageSize: number, before?: string) {
+export async function addressPage(type: Source, provider: Provider | undefined, search: string, pageSize: number, before?: string, group = -1) {
   const response = await api.get<unknown, ApiResponse<Page>>(endpoint, {
-    ...quiet, params: { type, provider, search: search.trim(), page_size: pageSize, before }
+    ...quiet, params: { type, provider, search: search.trim(), page_size: pageSize, before, ...(group >= 0 ? { group_id: group } : {}) }
   })
   if (response.code !== 0 || !response.data) throw new Error(response.message)
   return response.data

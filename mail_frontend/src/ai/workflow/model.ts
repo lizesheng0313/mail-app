@@ -94,12 +94,11 @@ export function arrange(draft: Draft) {
   }
   const rows = new Map<number, number>()
   const bypassed = new Map<number, number>()
-  if (graph.direction === 'vertical') {
-    for (const edge of graph.edges) {
-      const start = rank.get(edge.source), end = rank.get(edge.target)
-      if (start === undefined || end === undefined) continue
-      for (let i = start + 1; i < end; i++) bypassed.set(i, edge.branch === 'true' ? 180 : -180)
-    }
+  for (const edge of graph.edges) {
+    const start = rank.get(edge.source), end = rank.get(edge.target)
+    if (start === undefined || end === undefined) continue
+    // Leave a clear lane for the branch that bypasses intermediate nodes.
+    for (let i = start + 1; i < end; i++) bypassed.set(i, edge.branch === 'true' ? 180 : -180)
   }
   graph.nodes.forEach((node, index) => {
     const column = rank.get(node.id) ?? index
@@ -107,6 +106,6 @@ export function arrange(draft: Draft) {
     rows.set(column, row + 1)
     node.position = graph.direction === 'vertical'
       ? { x: (node.kind === 'action' ? 0 : 54) + (bypassed.get(column) || 0) + row * 300, y: 100 + column * 148 }
-      : { x: 100 + column * 320, y: 100 + row * 190 }
+      : { x: 100 + column * 320, y: 100 + (bypassed.get(column) || 0) + row * 190 }
   })
 }

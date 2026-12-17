@@ -1,6 +1,6 @@
 <template>
   <button
-    ref="buttonRef"
+    ref="buttonRef" data-guide="refresh"
     type="button"
     class="inline-flex shrink-0 items-center rounded p-1 text-gray-500 transition-colors hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-50"
     :disabled="loading || disabled"

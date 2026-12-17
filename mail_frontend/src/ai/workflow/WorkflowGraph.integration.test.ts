@@ -13,7 +13,7 @@ afterEach(() => {
 })
 
 describe('workflow graph synchronization with Vue Flow', () => {
-  it('forks at the mailbox source and rejoins at preview without losing the review boundary', async () => {
+  it('forks at the mailbox source and rejoins before the account loop', async () => {
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
       unobserve() {}
@@ -25,6 +25,9 @@ describe('workflow graph synchronization with Vue Flow', () => {
     const draft = templateDraft(taskTemplates[0], key => key)
     const wrapper = mount(Graph, { props: { draft } })
     await flushPromises()
+    expect(wrapper.get('[data-id="start"]').text()).toContain('开始')
+    expect(wrapper.text()).not.toContain('workflowCanvas.triggers')
+    expect(wrapper.text()).not.toContain('workflowCanvas.triggerManualExecution')
     expect(wrapper.findAll('.vue-flow__node-action')).toHaveLength(draft.steps.length)
     expect(wrapper.findAll('.vue-flow__edge-path')).toHaveLength(9)
     const store = useVueFlow(wrapper.getComponent(VueFlow).props('id'))
@@ -35,8 +38,8 @@ describe('workflow graph synchronization with Vue Flow', () => {
     expect(wrapper.findAll('.vue-flow__edge-path')).toHaveLength(9)
     const flow = wrapper.getComponent(VueFlow)
     expect(flow.props('nodesConnectable')).toBe(true)
-    flow.vm.$emit('connect', { source: 'step:choice', sourceHandle: 'true', target: 'step:review' })
-    expect(wrapper.emitted('connect')).toEqual([[{ source: 'step:choice', branch: 'true', target: 'step:review' }]])
+    flow.vm.$emit('connect', { source: 'step:choice', sourceHandle: 'true', target: 'step:processAccounts' })
+    expect(wrapper.emitted('connect')).toEqual([[{ source: 'step:choice', branch: 'true', target: 'step:processAccounts' }]])
     wrapper.unmount()
   })
 

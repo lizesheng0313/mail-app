@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Viewer from './WorkflowExecutionViewer.vue'
 import Graph from './WorkflowGraph.vue'
 import LogPanel from './WorkflowRunLog.vue'
+import BottomPanel from './WorkflowRunLogPanel.vue'
 import { executionAssistantContext, workflowAssistant } from '@/services/unifiedAssistant'
 
 const mocks = vi.hoisted(() => ({ canvas: vi.fn(), stream: vi.fn(), legacy: vi.fn(), user: null as any }))
@@ -47,7 +48,7 @@ it('uses the frozen graph with no editor controls or local assistant and keeps o
   expect(executionAssistantContext.value).toBeNull()
 })
 
-it('shares node colors and logs without a separate log panel', async () => {
+it('shares node colors and filters logs in the same bottom panel', async () => {
   const wrapper = render(); await flushPromises()
   const receive = mocks.stream.mock.calls[0][3]
   receive({ type: 'run', data: { status: 'failed', started_at: 100, duration_ms: 450,
@@ -55,12 +56,12 @@ it('shares node colors and logs without a separate log panel', async () => {
     logs: [{ id: 1, message: '开始执行', level: 'INFO' }, { id: 2, node_id: 'step:read', message: '读取失败', level: 'ERROR' }] } })
   await flushPromises()
   expect(wrapper.getComponent(Graph).props('results')).toMatchObject({ 'step:read': { status: 'failed' } })
-  expect(wrapper.getComponent(Graph).props('logs')).toHaveLength(2)
+  expect(wrapper.getComponent(BottomPanel).props('logs')).toHaveLength(2)
   wrapper.getComponent(Graph).vm.$emit('select', 'node', 'step:read'); await flushPromises()
-  expect(wrapper.getComponent(Graph).props('expandedLogId')).toBe('step:read')
+  expect(wrapper.getComponent(BottomPanel).props('nodeId')).toBe('step:read')
   wrapper.getComponent(Graph).vm.$emit('logs', ''); await flushPromises()
-  expect(wrapper.getComponent(Graph).props('expandedLogId')).toBe('')
-  expect(wrapper.findComponent(LogPanel).exists()).toBe(false)
+  expect(wrapper.getComponent(BottomPanel).props('nodeId')).toBe('')
+  expect(wrapper.getComponent(BottomPanel).props('open')).toBe(true)
   expect(wrapper.find('[data-testid="canvas-bottom-logs"]').exists()).toBe(false)
   expect(mocks.legacy).not.toHaveBeenCalled()
 })

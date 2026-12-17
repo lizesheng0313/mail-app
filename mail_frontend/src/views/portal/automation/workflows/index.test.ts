@@ -13,13 +13,13 @@ import WorkflowCanvasEditor from '@/ai/workflow/WorkflowCanvasEditor.vue'
 const mocks = vi.hoisted(() => ({
   getWorkflows: vi.fn(), getWorkflow: vi.fn(), importWorkflow: vi.fn(),
   get: vi.fn(), post: vi.fn(), remove: vi.fn(), chat: vi.fn(), answer: vi.fn(), validate: vi.fn(),
-  createWorkflow: vi.fn(), executeWorkflow: vi.fn(), stream: vi.fn(), preview: vi.fn()
+  createWorkflow: vi.fn(), executeWorkflow: vi.fn(), stream: vi.fn(), preview: vi.fn(), run: vi.fn()
 }))
 vi.mock('@/api/workflow', () => ({ workflowApi: mocks }))
 vi.mock('@/services/api', () => ({ default: { get: mocks.get, post: mocks.post, delete: mocks.remove } }))
 vi.mock('@/utils/message', () => ({ showMessage: vi.fn() }))
 vi.mock('@/ai/workflow/api', () => ({
-  authoringApi: { answer: mocks.answer, preview: mocks.preview, validate: mocks.validate, catalog: async () => ({ code: 0, data: { tools: [], agent_ready: true } }) },
+  authoringApi: { run: mocks.run, answer: mocks.answer, preview: mocks.preview, validate: mocks.validate, catalog: async () => ({ code: 0, data: { tools: [], agent_ready: true } }) },
   streamChat: mocks.chat, streamRun: mocks.stream
 }))
 
@@ -40,6 +40,7 @@ async function open(path = '/user/automation/workflows') {
 }
 beforeEach(() => {
   vi.resetAllMocks()
+  mocks.stream.mockResolvedValue(undefined)
   mocks.getWorkflows.mockResolvedValue({ code: 0, data: { workflows: [] } })
   mocks.get.mockImplementation((_url, config) => Promise.resolve({ code: 0, data: {
     items: config.params.provider === 'microsoft' ? owned.map(row => ({ ...row, type: 'external' }))
@@ -129,12 +130,21 @@ it('opens the template as editable user-owned graph data without loading mailbox
   expect(router.currentRoute.value.query.template).toBeUndefined()
   expect(draft.steps.map(step => step.plugin_id)).toEqual([
     'mail:request_mailboxes', 'mail:request_mailboxes', 'builtin:condition',
-    'mail:pair_mailboxes', 'mail:generate_mailboxes', 'mail:pair_mailboxes', 'mail:bind_auxiliary'
+    'mail:pair_mailboxes', 'mail:generate_mailboxes', 'mail:pair_mailboxes', 'builtin:loop'
   ])
   expect(draft.settings.workflow_canvas.execution).toBe('graph')
+  expect(draft.settings.workflow_canvas.direction).toBe('horizontal')
+  expect(page.get('summary').text()).toContain('逐个处理微软邮箱')
+  expect(page.findAll('.subflows button').some(item => item.text().includes('打开网址'))).toBe(true)
   expect(draft.settings.workflow_canvas.edges).toHaveLength(9)
   expect(draft.steps[2].parameters).toEqual({ condition: '${auxiliary.generate}', operator: '==', value: true })
   expect(draft.steps[4].parameters.count).toBe('${plan.missing}')
+  expect(draft.steps[3].parameters.require_complete).toBeUndefined()
+  expect(draft.steps[5].parameters.require_complete).toBe(true)
+  expect(draft.settings.workflow_triggers).toBeUndefined()
+  graph.vm.$emit('select', 'node', 'start')
+  await flushPromises()
+  expect(page.find('.workflow-triggers').exists()).toBe(false)
   expect(JSON.stringify(draft)).not.toContain('mailbox_id')
   expect(mocks.get).not.toHaveBeenCalled()
   expect(mocks.post).not.toHaveBeenCalled()
@@ -143,6 +153,28 @@ it('opens the template as editable user-owned graph data without loading mailbox
   expect(page.find('[data-field="parameters:condition"]').exists()).toBe(true)
   await workflowAssistant.value!.submit('把条件反过来')
   expect(mocks.chat.mock.calls[0][0].steps[2].plugin_id).toBe('builtin:condition')
+})
+
+it('opens an actual browser node from the loop and returns to the same parent graph', async () => {
+  await open('/user/automation/workflows?template=auxiliary')
+  const graph = () => page.getComponent(WorkflowGraph)
+  const parent = JSON.parse(JSON.stringify(graph().props('draft')))
+  const openPage = page.findAll('.subflows button').find(item => item.text().includes('打开微软网页'))
+  await openPage!.trigger('click')
+  await flushPromises()
+  expect(graph().props('selectedId')).toBe('step:open')
+  expect(graph().props('draft').steps.find(step => step.step_id === 'open')).toMatchObject({
+    plugin_id: 'local_browser', action: 'open_browser'
+  })
+  expect(button('运行')).toBeUndefined()
+  graph().vm.$emit('select', 'node', 'start')
+  await flushPromises()
+  expect(page.find('.workflow-triggers').exists()).toBe(false)
+  await page.get('button[aria-label="返回画布"]').trigger('click')
+  await flushPromises()
+  expect(graph().props('draft')).toEqual(parent)
+  expect(mocks.run).not.toHaveBeenCalled()
+  expect(mocks.executeWorkflow).not.toHaveBeenCalled()
 })
 
 async function startRun() {
@@ -157,12 +189,15 @@ async function startRun() {
   mocks.getWorkflow.mockImplementation(async () => ({ code: 0, data: {
     ...mocks.createWorkflow.mock.calls[0][0], workflow_id: 'new'
   } }))
-  mocks.executeWorkflow.mockResolvedValue({ code: 0, data: { execution_id: 71, status: 'executing' } })
+  mocks.run.mockResolvedValue({ code: 0, data: { execution_id: 71, status: 'executing', created: true, workflow_id: 'new' } })
   mocks.answer.mockResolvedValue({ code: 0 })
   mocks.stream.mockImplementation(async (_id, _cursor, _signal, callback) => { receive = callback })
-  await button('执行').trigger('click')
+  expect(button('测试')).toBeUndefined()
+  expect(button('执行')).toBeUndefined()
+  await button('运行').trigger('click')
   await flushPromises()
-  expect(mocks.executeWorkflow).toHaveBeenCalledWith('new', {})
+  expect(mocks.run).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: '微软邮箱辅助绑定' }), undefined)
+  expect(mocks.executeWorkflow).not.toHaveBeenCalled()
   return async (interaction: Record<string, any> | null) => {
     receive({ type: 'run', data: { status: interaction ? 'running' : 'completed', interaction } })
     await flushPromises()
@@ -185,7 +220,7 @@ it('shows only the requested interaction, submits ordered references once and do
   await receive(choose)
   await panel().get('input[type=checkbox]').setValue(true)
   const generate = panel().findAll('button').find(item => item.text() === '生成邮箱')!
-  expect(generate.attributes('disabled')).toBeDefined()
+  expect(generate.attributes('aria-pressed')).toBe('false')
   await panel().findAll('button').find(item => item.text() === '确认')!.trigger('click')
   await receive(choose)
   expect(mocks.answer).toHaveBeenLastCalledWith(71, 'a', { mailboxes: [{ type: 'hosted', id: 12 }], generate: false })
@@ -269,6 +304,38 @@ it('leaves an interactive template without sending a stop request or keeping the
   await page.get('button[aria-label="关闭"]').trigger('click'); await flushPromises()
   expect(page.getComponent(WorkflowGraph).props('draft').steps).toEqual([])
   expect(page.findComponent(WorkflowInteraction).exists()).toBe(false)
-  expect(button('执行').attributes('disabled')).toBeUndefined()
+  expect(button('运行').attributes('disabled')).toBeUndefined()
   expect(mocks.post).not.toHaveBeenCalled(); expect(mocks.remove).not.toHaveBeenCalled()
+})
+
+
+it('keeps a new run inside the same canvas while the first runtime input is requested', async () => {
+  mocks.run.mockResolvedValue({ code: 0, data: { execution_id: 93, status: 'executing', created: true, workflow_id: 'new_real_test', updated_at: 100 } })
+  let onRun: (event: any) => void
+  mocks.stream.mockImplementation((_id, _cursor, _signal, callback) => {
+    onRun = callback
+    return new Promise(() => {})
+  })
+  await open()
+  await button('新建任务').trigger('click')
+  await flushPromises()
+  await page.findAll('button').find(item => item.text().includes('微软邮箱辅助绑定'))!.trigger('click')
+  await flushPromises()
+  expect(button('测试')).toBeUndefined()
+  expect(button('执行')).toBeUndefined()
+  await button('运行').trigger('click')
+  await flushPromises()
+  const editor = page.getComponent(WorkflowCanvasEditor)
+  expect(page.find('[aria-label="任务画布"]').exists()).toBe(true)
+  expect(page.getComponent(WorkflowGraph).props('draft').workflow_id).toBe('new_real_test')
+  expect(mocks.getWorkflows).toHaveBeenCalledTimes(1)
+  onRun!({ type: 'run', data: { status: 'running', node_details: { 'step:accounts': { status: 'running' } },
+    interaction: { kind: 'mailboxes', request_id: 'real_select', step_id: 'accounts', title: '选择微软邮箱', source: 'microsoft', mode: 'multiple' }, logs: [] } })
+  await flushPromises()
+  expect(page.find('[aria-label="任务画布"]').exists()).toBe(true)
+  expect(page.getComponent(WorkflowCanvasEditor).element).toBe(editor.element)
+  expect(page.getComponent(WorkflowInteraction).props('execution')).toBe(93)
+  editor.vm.$emit('close')
+  await flushPromises()
+  expect(mocks.getWorkflows).toHaveBeenCalledTimes(2)
 })

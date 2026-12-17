@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ io: vi.fn(), bind: vi.fn(), unbind: vi.fn(), unauthorized: vi.fn() }))
 vi.mock('socket.io-client', () => ({ io: mocks.io }))
+vi.mock('./desktopWorkflowBrowser', () => ({ bindDesktopBrowser: mocks.bind }))
+vi.mock('./desktopWorkflowFiles', () => ({ bindDesktopFiles: vi.fn() }))
 vi.mock('@/services/api', () => ({ getApiBaseURL: () => '/mail-api/v1', handleSessionUnauthorized: mocks.unauthorized }))
 import { registerRealtimeScope, setRealtimeIdentity, stopRealtime, subscribeRealtime } from './realtimeClient'
 
@@ -18,6 +20,7 @@ beforeEach(() => {
   stopRealtime()
   vi.useFakeTimers()
   mocks.io.mockReset()
+  mocks.bind.mockReset().mockReturnValue(mocks.unbind)
   sockets = []
   response = { ok: true, epoch: 'boot', reset: true, heads: head(), events: [] }
   mocks.io.mockImplementation(() => {
@@ -34,7 +37,7 @@ beforeEach(() => {
     return next
   })
 })
-afterEach(() => { cleanups.splice(0).forEach(stop => stop()); stopRealtime(); vi.useRealTimers() })
+afterEach(() => { cleanups.splice(0).forEach(stop => stop()); stopRealtime(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 async function connect() {
   setRealtimeIdentity('token', 1)
@@ -47,6 +50,39 @@ async function connect() {
 }
 
 describe('shared application realtime transport', () => {
+  it('registers the desktop when the profile arrives after the socket connects', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {})
+    setRealtimeIdentity('token', 0)
+    const first = sockets[0]
+    first.connected = true
+    first.handlers.connect()
+    await vi.dynamicImportSettled()
+    expect(mocks.bind).not.toHaveBeenCalled()
+
+    setRealtimeIdentity('token', 321)
+    expect(first.disconnect).toHaveBeenCalledOnce()
+    const current = sockets[1]
+    current.connected = true
+    current.handlers.connect()
+    await vi.dynamicImportSettled()
+    expect(mocks.bind).toHaveBeenCalledWith(current, 321, expect.any(Function))
+    const active = mocks.bind.mock.calls[0][2]
+    expect(active()).toBe(true)
+    setRealtimeIdentity('token', 321)
+    await vi.dynamicImportSettled()
+    expect(mocks.io).toHaveBeenCalledTimes(2)
+    expect(mocks.bind).toHaveBeenCalledOnce()
+    setRealtimeIdentity('', 0)
+    expect(active()).toBe(false)
+  })
+
+  it('keeps web transport unchanged when the user profile loads', async () => {
+    setRealtimeIdentity('token', 0)
+    await connect()
+    expect(mocks.io).toHaveBeenCalledOnce()
+    expect(mocks.bind).not.toHaveBeenCalled()
+  })
+
   it('keeps unrelated business events out of the transport, including on reconnect', async () => {
     const refresh = vi.fn()
     cleanups.push(subscribeRealtime(['payment_changed', 'mailbox_config_changed', 'presence_changed', 'login_changed', 'external_mail_fetch_event', 'email_reach_event'], refresh, undefined, { immediate: true }))

@@ -1,5 +1,5 @@
 <template>
-  <div ref="editorRoot" :style="{ zIndex: testingOpen || interaction ? 4000 : undefined }" class="workflow-editor fixed inset-0 z-[3000] flex flex-col bg-white" role="dialog" aria-modal="true" :aria-label="t('workflowCanvas.title')">
+  <div ref="editorRoot" :style="{ zIndex: inputOpen || interaction ? 4000 : undefined }" class="workflow-editor fixed inset-0 z-[3000] flex flex-col bg-white" role="dialog" aria-modal="true" :aria-label="t('workflowCanvas.title')">
     <header class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-gray-200 px-2 sm:px-3">
       <div class="flex min-w-0 flex-1 items-center gap-1.5">
         <span class="canvas-tip canvas-tip-below canvas-tip-start">
@@ -11,16 +11,13 @@
         <span v-if="dirty" class="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" :aria-label="t('workflowCanvas.unsaved')" />
       </div>
       <div class="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        <button type="button" class="canvas-button" :disabled="locked" @click="testingOpen = true">
-          <BeakerIcon aria-hidden="true" /><span>{{ t('workflowTest.title') }}</span>
-        </button>
-        <button v-if="running" type="button" class="canvas-button canvas-button-danger" @click="stopRun">
+        <button v-if="running && !nestedCanvases.length" type="button" class="canvas-button canvas-button-danger" @click="stopRun">
           <StopIcon aria-hidden="true" /><span>{{ t('workflowCanvas.stop') }}</span>
         </button>
-        <button v-else type="button" class="canvas-button" :disabled="locked" @click="run">
+        <button v-else-if="!nestedCanvases.length" type="button" class="canvas-button" :disabled="locked" @click="run">
           <PlayIcon aria-hidden="true" /><span>{{ t('workflowCanvas.run') }}</span>
         </button>
-        <button v-if="!draft.inventory_enabled" type="button" class="canvas-button" :aria-label="t('workflowList.export')" :disabled="locked"
+        <button v-if="!draft.inventory_enabled && !nestedCanvases.length" type="button" class="canvas-button" :aria-label="t('workflowList.export')" :disabled="locked"
                 :aria-busy="exporting" @click="exportWorkflow">
           <ArrowDownTrayIcon aria-hidden="true" /><span>{{ t('workflowCanvas.export') }}</span>
         </button>
@@ -35,7 +32,10 @@
     </header>
 
     <WorkflowInteraction v-if="!hasInteractionHost && interaction && currentExecution" :key="interaction.request_id" :prompt="interaction" :execution="currentExecution" @stop="stopRun" />
-    <WorkflowTest v-if="testingOpen" :draft="draft" @close="testingOpen = false" @result="applyPreview" />
+    <WorkflowTriggerInput v-if="inputOpen" :draft="draft" :busy="mutating" :outcome="triggerOutcome" :submission-error="errors[0]" @close="inputOpen = false; errors = []" @start="submitRun" />
+    <WorkflowSubflowRun :bindings="bindings" v-if="nestedRunStep" :workflow="nestedRunStep.parameters.workflow" :parent-id="'step:' + nestedRunStep.step_id" :tools="tools" :nodes="nodeResults" :logs="runLogs" :now="serverNow" :status="runStatus"
+      :can-stop="running" @stop="stopRun"
+      @close="nestedRunStepId = ''; nestedRunDismissed = true" />
     <LocalDirectories v-if="directoriesOpen" @close="directoriesOpen = false" />
     <WorkflowBrowser v-if="browserOpen" :channel="browserChannel" :busy="locked" :previous="onlineSteps.length"
       @close="browserOpen = false" @bind="bindBrowser" @convert="convertBrowser" />
@@ -47,7 +47,7 @@
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <main ref="canvasArea" tabindex="0" class="relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none"
         @dragover="allowStepDrop" @drop="dropStep" @keydown="onCanvasKeydown">
-        <WorkflowGraph :key="graphOf(draft).direction || 'horizontal'" ref="graphRef" :draft="draft" :tools="tools" :selected-id="selectedId" :disabled="locked" :results="graphResults" :active-edges="testEdges" :log-counts="logCounts" :now="serverNow" :logs="runLogs" :expanded-log-id="logNodeId" @logs="logNodeId = $event" @configure="inspectLogConfiguration"
+        <WorkflowGraph :key="graphOf(draft).direction || 'horizontal'" ref="graphRef" :draft="draft" :tools="tools" :selected-id="selectedId" :disabled="locked" :results="graphResults" :active-edges="previewEdges" :log-counts="logCounts" :now="serverNow" @logs="showNodeLogs" @configure="inspectLogConfiguration"
                        @select="selectObject" @move="moveNode" @connect="connectNodes" @zoom="zoom = $event" />
         <div class="canvas-toolbar absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-gray-200 bg-white p-1.5 shadow-sm"
              role="toolbar" :aria-label="t('workflowCanvas.canvasTools')">
@@ -87,6 +87,10 @@
             <button type="button" class="canvas-icon-button" :aria-label="t('workflowCanvas.arrange')" :disabled="locked" @click="autoArrange"><Squares2X2Icon /></button>
             <span class="canvas-tip-label" role="tooltip">{{ t('workflowCanvas.arrange') }}</span>
           </span>
+          <span class="canvas-tip">
+            <button type="button" class="canvas-icon-button" :aria-label="t('workflowCanvas.direction')" :disabled="locked" @click="toggleDirection"><ArrowsRightLeftIcon v-if="graphOf(draft).direction === 'vertical'" /><ArrowsUpDownIcon v-else /></button>
+            <span class="canvas-tip-label" role="tooltip">{{ t('workflowCanvas.direction') }}</span>
+          </span>
           <template v-if="canRemoveSelection">
             <span class="canvas-tool-divider" aria-hidden="true" />
             <span class="canvas-tip">
@@ -99,7 +103,7 @@
         <div v-if="errors.length && !aiOpen" role="alert" class="absolute bottom-20 left-4 z-20 max-h-32 max-w-[calc(100%-32px)] overflow-y-auto rounded-lg border border-red-100 bg-white p-3 text-xs text-red-600 shadow-sm">
           <div v-for="error in errors" :key="error">{{ error }}</div>
         </div>
-        <div v-if="runStatus" role="status" class="canvas-run-status absolute bottom-20 left-1/2 z-10 max-w-[calc(100%-32px)] -translate-x-1/2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-center text-xs text-gray-600">
+        <div v-if="runStatus && !currentExecution" role="status" class="canvas-run-status absolute bottom-20 left-1/2 z-10 max-w-[calc(100%-32px)] -translate-x-1/2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-center text-xs text-gray-600">
           <span :class="runStatus === 'failed' ? 'text-red-600' : ['completed', 'success'].includes(runStatus) ? 'text-green-600' : ''">{{ t(`workflowCanvas.status_${runStatus}`) }}</span>
           <span v-if="activeNodeTitle" class="ml-2 font-medium text-blue-700">{{ activeNodeTitle }}</span>
           <span v-if="totalDuration != null" class="ml-2 font-mono tabular-nums">{{ formatDuration(totalDuration) }}</span>
@@ -133,7 +137,7 @@
             </label>
           </div>
           <WorkflowNodeConfig v-if="selectedStep" :step="selectedStep" :tool="selectedTool" :disabled="locked" :references="references"
-                              :extractors="extractors" @extraction="changeExtraction"
+                              :extractors="extractors" @extraction="changeExtraction" @subworkflow="openSubworkflow"
                               :edits="configEdits[selectedStep.step_id] || {}" :errors="configErrors[selectedStep.step_id] || {}"
                               @begin="beginVisual" @end="endVisual" @edit="updateConfiguration" @mailboxes="changeMailboxes" />
           <label v-if="selectedStep" class="mt-4 flex items-center gap-3 text-xs text-gray-500">
@@ -148,7 +152,10 @@
                             @begin="beginVisual" @end="endVisual" />
         </section>
       </main>
-
+      <WorkflowSubflowNodes v-if="!currentExecution" :draft="draft" :tools="tools" :disabled="locked" @open="openSubworkflow" />
+      <WorkflowRunLogPanel :bindings="bindings" v-if="currentExecution" v-model:open="logsOpen" v-model:node-id="logNodeId" :logs="runLogs" :status="runStatus" :duration="totalDuration" :error="logError"
+        :configurable="!locked && logNodeId !== 'end'" @configure="inspectLogConfiguration"
+        :active-node="activeNodeTitle" :node-title="graphOf(draft).nodes.find(node => node.id === logNodeId)?.title" />
       </div>
 
         <template v-if="!unified">
@@ -240,7 +247,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowsPointingInIcon, ArrowsPointingOutIcon, ArrowDownTrayIcon, BeakerIcon, PlayIcon, StopIcon,
+  ArrowsPointingInIcon, ArrowsPointingOutIcon, ArrowDownTrayIcon, PlayIcon, StopIcon,
   ArrowLeftIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon, ChevronDownIcon,
   ArrowPathIcon, CheckIcon, MinusIcon, PlusIcon, SparklesIcon,
   Squares2X2Icon, TrashIcon, ViewfinderCircleIcon, WrenchScrewdriverIcon, XCircleIcon, XMarkIcon
@@ -262,14 +269,19 @@ import type { RunPrompt } from './interaction'
 import WorkflowNodeConfig from './WorkflowNodeConfig.vue'
 import type { Selection } from '@/components/Mail/MailboxPicker/api'
 import WorkflowTriggers from './WorkflowTriggers.vue'
-import { formatDuration, type NodeRun, type RunLog } from './execution'
+import { formatDuration, type AuxiliaryReceipt, type NodeRun, type RunLog } from './execution'
 import { authoringApi, streamChat, streamRun } from './api'
 import { arrange, clone, findInsertionPosition, graphOf, normalizeDraft, savePayload, type Draft } from './model'
 import { fieldId, fieldValue, findActionTool, parseField, setFieldValue, upstreamOutputs, type ConfigField } from './configuration'
 import { addDraftTrigger, managedTriggers, removeDraftTrigger, scheduleOf, triggersOf, updateDraftTrigger, type WorkflowTrigger } from './triggers'
 import { asLocalBrowser, containsDesktopTool, onlineBrowserSteps } from './availability'
 import WorkflowInteraction from './WorkflowInteraction.vue'
-import WorkflowTest from './WorkflowTest.vue'
+import WorkflowTriggerInput from './WorkflowTriggerInput.vue'
+import WorkflowRunLogPanel from './WorkflowRunLogPanel.vue'
+import WorkflowSubflowRun from './WorkflowSubflowRun.vue'
+import WorkflowSubflowNodes from './WorkflowSubflowNodes.vue'
+import { ArrowsRightLeftIcon, ArrowsUpDownIcon } from '@heroicons/vue/24/outline'
+import { notifyAuxiliaryBindingCompleted } from '@/services/mailboxChanges'
 import { assistantVisible, registerWorkflowAssistant } from '@/services/unifiedAssistant'
 
 const hasInteractionHost = inject('workflow-interaction-host', false)
@@ -285,6 +297,9 @@ const draggedStep = ref('')
 const manualSteps = computed<PaletteStep[]>(() => paletteSteps(tools.value, isTauri()))
 const interaction = ref<RunPrompt>()
 const previousCanvas = ref<{ draft: Draft; initial: string; undo: string[]; redo: string[]; messages: ChatMessage[] }>()
+const nestedCanvases = ref<Array<{ draft: Draft; initial: string; undo: string[]; redo: string[]; messages: ChatMessage[]; stepId: string }>>([])
+const nestedRunStepId = ref(''), nestedRunDismissed = ref(false)
+const nestedRunStep = computed(() => draft.value.steps.find(step => step.step_id === nestedRunStepId.value && step.parameters?.workflow?.steps))
 const agentReady = ref(false)
 const extractors = computed(() => manualSteps.value.filter(isMailExtractor))
 const paletteRight = ref(false)
@@ -302,10 +317,11 @@ async function detectBrowser() {
 }
 const onlineSteps = computed(() => onlineBrowserSteps(draft.value.steps))
 const usesBrowser = computed(() => containsDesktopTool(draft.value.steps, tools.value, 0, true))
-const otherBrowserDevice = computed(() => isTauri() && usesBrowser.value &&
+const otherBrowserDevice = computed(() => !nestedCanvases.value.length && isTauri() && usesBrowser.value &&
   draft.value.settings.local_browser_device !== browserDeviceId())
-const testingOpen = ref(false)
-const testEdges = ref<string[]>([])
+const inputOpen = ref(false)
+const triggerOutcome = ref<any>(null)
+const previewEdges = ref<string[]>([])
 const appearanceOpen = ref(false)
 const aiOpen = ref(false)
 const assistantDragging = ref(false)
@@ -334,7 +350,11 @@ const totalDuration = computed(() => running.value && runStartedAt.value != null
   ? Math.max(0, serverNow.value - runStartedAt.value) : runDuration.value)
 const runStatus = ref('')
 const currentExecution = ref<number | null>(null)
+const bindings = ref<AuxiliaryReceipt[]>([])
+watch(currentExecution, () => { bindings.value = [] }, { flush: 'sync' })
 const logNodeId = ref('')
+const logsOpen = ref(false)
+function showNodeLogs(id: string) { logNodeId.value = id; logsOpen.value = true }
 const graphResults = computed<Record<string, NodeRun>>(() => {
   const results = { ...nodeResults.value }
   if (currentExecution.value) {
@@ -397,12 +417,16 @@ const canInspectRun = computed(() => selectedKind.value === 'node' &&
   (!!graphResults.value[selectedId.value] || !!logCounts.value[selectedId.value]))
 const selectedTool = computed(() => findActionTool(selectedStep.value, tools.value))
 const references = computed(() => upstreamOutputs(draft.value, selectedId.value, tools.value))
-const triggerSelected = computed(() => selectedKind.value === 'node' && selectedObject.value?.kind === 'start')
 const triggerItems = computed(() => triggersOf(draft.value))
+const canAddTrigger = computed(() => !nestedCanvases.value.length && !draft.value.steps.some(step =>
+  step.plugin_id === 'mail:request_mailboxes' || findActionTool(step, tools.value)?.interactive))
+const triggerSelected = computed(() => selectedKind.value === 'node' && selectedObject.value?.kind === 'start' &&
+  (triggerItems.value.length > 0 || canAddTrigger.value))
 const canRemoveSelection = computed(() => !!selectedObject.value &&
   (selectedKind.value === 'edge' || selectedKind.value === 'node' && selectedObject.value.kind === 'action'))
 const appearanceName = computed(() => selectedObject.value?.title ?? draft.value.name)
-const appearanceTitle = computed(() => t(`workflowCanvas.${triggerSelected.value ? 'triggers' : selectedKind.value === 'node' ? 'nodeAppearance'
+const appearanceTitle = computed(() => triggerSelected.value && !triggerItems.value.length ? appearanceName.value :
+  t(`workflowCanvas.${triggerSelected.value ? 'triggers' : selectedKind.value === 'node' ? 'nodeAppearance'
   : selectedKind.value === 'edge' ? 'edgeAppearance' : selectedKind.value === 'group' ? 'groupAppearance' : 'workflowAppearance'}`))
 const requireDesktop = () => showMessage(t('workflowCanvas.desktopRequired'), 'info')
 const assistantStyle = computed(() => assistantPosition.value
@@ -558,11 +582,39 @@ const setAppearance = (key: string, value: any) => {
 const selectObject = (kind: string, id: string) => {
   endVisual(); selectedKind.value = kind; selectedId.value = id
   panelLeft.value = false
-  if (canInspectRun.value) { logNodeId.value = id; appearanceOpen.value = false }
-  else appearanceOpen.value = !!id
+  if (canInspectRun.value) {
+    showNodeLogs(id); appearanceOpen.value = false
+    if (selectedStep.value?.parameters?.workflow?.steps && currentExecution.value) nestedRunStepId.value = selectedStep.value.step_id
+  }
+  else { appearanceOpen.value = !!id && !running.value; logNodeId.value = '' }
   canvasArea.value?.focus({ preventScroll: true })
 }
 const closeAppearance = () => { endVisual(); appearanceOpen.value = false }
+function openSubworkflow(parentId?: string, nodeId?: string) {
+  const step = parentId ? draft.value.steps.find(item => item.step_id === parentId) : selectedStep.value
+  if (locked.value || !step?.parameters?.workflow?.steps || !checkConfiguration()) return
+  if (nestedCanvases.value.length >= 6) return
+  nestedCanvases.value.push({ draft: draft.value, initial: initial.value, undo: undoStack.value, redo: redoStack.value, messages: messages.value, stepId: step.step_id })
+  const child = normalizeDraft(step.parameters.workflow)
+  resetWorkspace()
+  draft.value = child; initial.value = JSON.stringify(child)
+  undoStack.value = []; redoStack.value = []; messages.value = []
+  if (nodeId) selectObject('node', nodeId)
+  void nextTick(() => graphRef.value?.readable?.())
+}
+function restoreParentCanvas(apply: boolean) {
+  const parent = nestedCanvases.value.pop()
+  if (!parent) return
+  const child = clone(draft.value)
+  resetWorkspace()
+  draft.value = parent.draft; initial.value = parent.initial; undoStack.value = parent.undo; redoStack.value = parent.redo; messages.value = parent.messages
+  if (apply) {
+    checkpoint()
+    const step = draft.value.steps.find(item => item.step_id === parent.stepId)
+    if (step) step.parameters.workflow = { name: child.name, steps: child.steps, variables: child.variables, settings: child.settings }
+  }
+  void nextTick(() => graphRef.value?.readable?.())
+}
 const inspectLogConfiguration = (id: string) => {
   selectedKind.value = 'node'; selectedId.value = id
   logNodeId.value = ''; appearanceOpen.value = true
@@ -572,7 +624,7 @@ const selectStart = () => {
   if (start) selectObject('node', start.id)
 }
 const addTrigger = (kind: string) => {
-  if (locked.value || triggerItems.value.length >= 20) return
+  if (locked.value || !canAddTrigger.value || triggerItems.value.length >= 20) return
   endVisual(); checkpoint()
   try {
     addDraftTrigger(draft.value, kind, t(`workflowCanvas.trigger_${kind}`))
@@ -656,6 +708,12 @@ const undo = () => restoreHistory(undoStack.value, redoStack.value)
 const redo = () => restoreHistory(redoStack.value, undoStack.value)
 const autoArrange = async () => {
   endVisual(); checkpoint(); arrange(draft.value); await nextTick(); graphRef.value?.readable?.()
+}
+const toggleDirection = async () => {
+  if (locked.value) return
+  endVisual(); checkpoint()
+  graphOf(draft.value).direction = graphOf(draft.value).direction === 'vertical' ? 'horizontal' : 'vertical'
+  arrange(draft.value); await nextTick(); graphRef.value?.readable?.()
 }
 const editGraph = async (operations: any[], attachToFlow = true) => {
   if (locked.value || !checkConfiguration()) return false
@@ -795,6 +853,15 @@ const reportError = (error: any) => {
 }
 const save = async (): Promise<boolean> => {
   if (locked.value || !checkConfiguration()) return false
+  if (nestedCanvases.value.length) {
+    try {
+      const response: any = await authoringApi.validate(draft.value)
+      if (response.code !== 0) return false
+      if (response.data.errors.length) { errors.value = response.data.errors; return false }
+      restoreParentCanvas(true)
+      return true
+    } catch (error) { reportError(error); return false }
+  }
   if (usesBrowser.value && !isTauri()) { requireDesktop(); return false }
   if (usesBrowser.value && !draft.value.settings.local_browser_device) draft.value.settings.local_browser_device = browserDeviceId()
   if (otherBrowserDevice.value) { browserOpen.value = true; return false }
@@ -845,7 +912,7 @@ const applyPreview = (result: any) => {
   runLogs.value = []; logCursor.value = 0; logError.value = ''
   runStartedAt.value = null; runDuration.value = null
   runStatus.value = result.status === 'invalid' ? 'failed' : result.status === 'not_triggered' ? 'skipped' : result.status
-  testEdges.value = result.traversed_edges || []
+  previewEdges.value = result.traversed_edges || []
   nodeResults.value = Object.fromEntries((result.nodes || []).map((node: any) => [node.node_id, node]))
   for (const node of graphOf(draft.value).nodes) {
     if (node.kind !== 'action') nodeResults.value[node.id] = { status: result.visited_nodes?.includes(node.id) ? 'success' : 'skipped' }
@@ -864,10 +931,19 @@ const followRun = (execution: number) => {
     }
     if (event.type === 'run') {
       const data = event.data
+      if (data.auxiliary_bindings?.length) {
+        if (!bindings.value.length) notifyAuxiliaryBindingCompleted()
+        bindings.value = data.auxiliary_bindings
+      }
       nodeResults.value = data.node_details || Object.fromEntries(Object.entries(data.nodes || {}).map(([id, status]) => [id, { status: String(status) }]))
       const combined = new Map(runLogs.value.map(log => [log.id, log]))
       for (const log of data.logs || []) combined.set(log.id, log)
       runLogs.value = [...combined.values()].sort((a, b) => a.id - b.id)
+      if (!nestedRunDismissed.value && !nestedRunStepId.value) {
+        const active = draft.value.steps.find(step => step.parameters?.workflow?.steps && Object.entries(nodeResults.value)
+          .some(([key, node]) => key.startsWith(`root/${step.step_id}/`) && node.status === 'running'))
+        if (active) nestedRunStepId.value = active.step_id
+      }
       logCursor.value = data.last_log_id ?? logCursor.value
       runStartedAt.value = data.started_at ?? null
       runDuration.value = data.duration_ms ?? null
@@ -883,30 +959,71 @@ const followRun = (execution: number) => {
     logError.value = t('workflowCanvas.logReadFailed')
   }).finally(() => { if (runController === connection) runController = null })
 }
-const run = async () => {
-  testEdges.value = []
-  if (locked.value) return
+const trackExecution = async (data: any) => {
+  previewEdges.value = []
+  runController?.abort()
+  interaction.value = undefined
+  currentExecution.value = data.execution_id || null
+  runStatus.value = data.status
+  logNodeId.value = ''
+  logsOpen.value = true
+  nestedRunStepId.value = ''; nestedRunDismissed.value = false
+  nodeResults.value = {}
+  runLogs.value = []; logCursor.value = 0; logError.value = ''; errors.value = []
+  runStartedAt.value = null; runDuration.value = null
+  if (currentExecution.value) {
+    running.value = true; followRun(currentExecution.value)
+    await nextTick(); graphRef.value?.readable?.()
+  }
+}
+const run = () => {
+  if (locked.value || nestedCanvases.value.length || inputOpen.value) return
   appearanceOpen.value = false
   if (!isTauri() && containsDesktopTool(draft.value.steps, tools.value)) { requireDesktop(); return }
+  if (usesBrowser.value && !draft.value.settings.local_browser_device) draft.value.settings.local_browser_device = browserDeviceId()
   if (otherBrowserDevice.value) { browserOpen.value = true; return }
   if (!checkConfiguration()) return
-  if ((!draft.value.workflow_id || dirty.value) && !await save()) return
-  mutating.value = true
+  if (!draft.value.name.trim()) { errors.value = [t('workflowEditor.namePlaceholder')]; return }
+  errors.value = []
+  triggerOutcome.value = null
+  if (triggerItems.value.some(item => ['email', 'schedule'].includes(item.trigger_type))) inputOpen.value = true
+  else void submitRun()
+}
+const submitRun = async (event?: Record<string, any>) => {
+  if (locked.value || nestedCanvases.value.length || (event && !inputOpen.value)) return
+  const id = draft.value.workflow_id
+  // An unchanged task uses its existing execution route, including inventory delivery.
+  const useStored = !!id && !event && (!dirty.value || draft.value.inventory_enabled)
+  if (useStored && dirty.value && !await save()) return
+  mutating.value = true; errors.value = []; triggerOutcome.value = null
   try {
-    const response: any = await workflowApi.executeWorkflow(draft.value.workflow_id, {})
-    if (response.code !== 0) return
-    runController?.abort()
-    interaction.value = undefined
-    currentExecution.value = response.data.execution_id || null
-    runStatus.value = response.data.status
-    logNodeId.value = ''
-    nodeResults.value = {}
-    runLogs.value = []; logCursor.value = 0; logError.value = ''; errors.value = []
-    runStartedAt.value = null; runDuration.value = null
-    if (currentExecution.value) {
-      running.value = true; followRun(currentExecution.value)
-      await nextTick(); graphRef.value?.fit?.()
+    const response: any = useStored
+      ? await workflowApi.executeWorkflow(id!, {})
+      : await authoringApi.run(clone(draft.value), event)
+    if (disposed) return
+    if (response.code !== 0) { errors.value = [response.message || t('workflowTriggerInput.failed')]; return }
+    const data = response.data
+    if (['invalid', 'not_triggered'].includes(data.status)) {
+      runController?.abort()
+      currentExecution.value = null
+      runLogs.value = []; nodeResults.value = {}; previewEdges.value = []; runStatus.value = ''
+      runStartedAt.value = null; runDuration.value = null; logNodeId.value = ''
+      triggerOutcome.value = data
+      if (!inputOpen.value) errors.value = data.errors || [t('workflowTriggerInput.failed')]
+      return
     }
+    if (data.created) {
+      draft.value.workflow_id = data.workflow_id
+      draft.value.updated_at = data.updated_at
+      const triggers = clone(triggersOf(draft.value))
+      if (triggers.length) {
+        draft.value.triggers = []
+        draft.value.settings.workflow_triggers = { managed: true, dirty: true, expected: {},
+          items: triggers.map((item, index) => ({ ...item, id: `draft_trigger_${index + 1}` })) }
+      } else initial.value = JSON.stringify(draft.value)
+    }
+    inputOpen.value = false
+    await trackExecution(data)
   } catch (error) { reportError(error) } finally { mutating.value = false }
 }
 const stopRun = async () => {
@@ -1002,22 +1119,25 @@ function loadTemplate(template: TaskTemplate) {
   redoStack.value = []
   messages.value = []
   historicalMessageCount.value = 0
-  void nextTick(() => graphRef.value?.fit?.())
+  void nextTick(() => graphRef.value?.readable?.())
 }
 function resetWorkspace() {
   controller?.abort()
   runController?.abort()
   currentExecution.value = null
+  inputOpen.value = false; triggerOutcome.value = null
   running.value = false
   interaction.value = undefined
   nodeResults.value = {}
   runLogs.value = []
-  testEdges.value = []
+  previewEdges.value = []
   runStatus.value = ''
+  nestedRunStepId.value = ''; nestedRunDismissed.value = false
   errors.value = []
   selectObject('', '')
 }
 const close = () => {
+  if (nestedCanvases.value.length) { restoreParentCanvas(false); return }
   if (previousCanvas.value && locked.value && !running.value) return
   const old = previousCanvas.value
   if (old) {
@@ -1049,6 +1169,8 @@ watch(() => props.workflow, value => {
   if (!busy.value) {
     if (value?.workflow_id !== draft.value.workflow_id) {
       previousCanvas.value = undefined
+      nestedCanvases.value = []; nestedRunStepId.value = ''
+      inputOpen.value = false; triggerOutcome.value = null
       interaction.value = undefined
       runController?.abort(); runController = null; currentExecution.value = null; running.value = false
       nodeResults.value = {}; runLogs.value = []; runStatus.value = ''; logError.value = ''

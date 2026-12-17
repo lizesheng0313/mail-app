@@ -1,12 +1,47 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import Log from './WorkflowRunLog.vue'
+import Panel from './WorkflowRunLogPanel.vue'
 import { elapsed, formatDuration } from './execution'
 const screenshots = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/api/workflow', () => ({ workflowApi: { getScreenshot: screenshots.get } }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: { value: 'zh-CN' } }) }))
 
 describe('execution log panel', () => {
+  it('shows verified pairs outside the raw logs and clears previous results', async () => {
+    const binding = { primary_address: 'outlook@example.test', auxiliary_address: 'recovery@example.test', bound_at: 1797483665677, scope: 'root' }
+    const wrapper = mount(Panel, { props: { open: false, status: 'completed', logs: [], bindings: [binding] } })
+    expect(wrapper.text()).toContain(binding.primary_address)
+    expect(wrapper.text()).toContain(binding.auxiliary_address)
+    expect(wrapper.get('time').text()).toBeTruthy()
+    await wrapper.setProps({ open: true })
+    expect(wrapper.get('[role="log"]').text()).not.toContain(binding.auxiliary_address)
+    await wrapper.setProps({ bindings: [] })
+    expect(wrapper.text()).not.toContain(binding.primary_address)
+    wrapper.unmount()
+  })
+
+  it('filters the bottom log by node, keeps actual output, and removes redundant success text', async () => {
+    const wrapper = mount(Panel, { props: {
+      open: true, status: 'completed', nodeId: 'step:a', nodeTitle: '处理标题',
+      logs: [
+        { id: 1, node_id: 'step:a', step_name: '处理标题', message: '执行成功', level: 'INFO', status: 'success' },
+        { id: 2, node_id: 'step:b', step_name: '输出结果', message: 'INVOICE', level: 'INFO', status: 'success' }
+      ]
+    } })
+    expect(wrapper.get('[role="log"]').text()).toContain('处理标题')
+    expect(wrapper.get('[role="log"]').text()).not.toContain('执行成功')
+    expect(wrapper.text()).not.toContain('INVOICE')
+    await wrapper.findAll('button').find(button => button.text() === 'workflowCanvas.allLogs')!.trigger('click')
+    expect(wrapper.emitted('update:nodeId')).toEqual([['']])
+    await wrapper.setProps({ nodeId: '' })
+    expect(wrapper.text()).toContain('INVOICE')
+    await wrapper.get('[aria-label="workflowCanvas.collapseLogs"]').trigger('click')
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
+    await wrapper.setProps({ open: false })
+    expect(wrapper.find('[role="log"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
   it('loads screenshots through authentication only on click, rejects unknown references, and releases previews', async () => {
     const create = vi.fn(() => 'blob:owned-preview'), revoke = vi.fn()
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }))

@@ -132,6 +132,7 @@ export function useWorkflowListPage() {
     showCreateDialog.value = false
     initialPreset.value = undefined
     selectedWorkflow.value = null
+    void fetchWorkflows()
   }
 
   const handleWorkflowUpdated = (updatedWorkflow: WorkflowItem) => {

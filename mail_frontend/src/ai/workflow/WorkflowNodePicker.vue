@@ -203,7 +203,7 @@ const query = computed(() => search.value.trim().toLowerCase())
 const terms = computed(() => query.value.split(/\s+/).filter(Boolean))
 const matches = (...values: (string | undefined)[]) => matchesNode(terms.value, ...values)
 const templates = computed(() => taskTemplates.filter(item => matches(
-  t('workflowCanvas.templates.title'), t(item.title), ...item.steps.map(step => t('workflowCanvas.templates.' + step.id)),
+  t('workflowCanvas.templates.title'), t(item.title), ...item.steps.map(step => t(step.id === 'processAccounts' ? 'workflowCanvas.bindingSteps.processAccounts' : 'workflowCanvas.templates.' + step.id)),
   ...item.aliases.map(alias => te?.(alias) ? t(alias) : alias)
 )))
 function dragTemplate(event: DragEvent, id: string) {
@@ -261,7 +261,7 @@ const groups = computed(() => {
   const extraction = extractors.find(item => matches(item.title, extractionLabel(item, t), item.action, item.name,
     stepTitle(item), groupTitle('mail'), item.action === 'extract_urls_from_email' ? t('automationWorkflows.links') : ''))
   for (const step of props.steps) {
-    if (isPlatform(step)) continue
+    if (isPlatform(step) || step.plugin_id === 'mail:bind_auxiliary') continue
     const extractor = isMailExtractor(step)
     if (extractor && step !== extraction) continue
     const mail = extractor || step.category === 'email'

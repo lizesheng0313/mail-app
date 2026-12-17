@@ -6,6 +6,8 @@
     @mouseleave="hideTooltip"
     @focusin="showTooltip"
     @focusout="hideTooltip"
+    @click.capture="hideTooltip"
+    @keydown.esc="hideTooltip"
   >
     <slot />
   </div>
@@ -13,8 +15,8 @@
   <Teleport to="body">
     <div
       v-if="visible && text"
-      role="tooltip"
-      class="pointer-events-none fixed z-[9999] whitespace-nowrap rounded bg-gray-800 px-2 py-1 text-xs text-white shadow-sm"
+      ref="tipRef" role="tooltip"
+      class="pointer-events-none fixed z-[12500] max-w-[calc(100vw-16px)] break-words rounded bg-gray-800 px-2 py-1 text-xs text-white shadow-sm"
       :style="tooltipStyle"
     >
       {{ text }}
@@ -23,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 
 type Placement = 'top' | 'bottom' | 'left' | 'right'
 
@@ -39,40 +41,24 @@ const visible = ref(false)
 const triggerRef = ref<HTMLElement | null>(null)
 const tooltipStyle = ref<Record<string, string>>({})
 
+const tipRef = ref<HTMLElement>()
 const updateTooltipPosition = () => {
-  if (!triggerRef.value) return
-
+  if (!triggerRef.value || !tipRef.value) return
   const rect = triggerRef.value.getBoundingClientRect()
+  const { offsetWidth: width, offsetHeight: height } = tipRef.value
   const gap = 8
-
-  switch (props.placement) {
-    case 'bottom':
-      tooltipStyle.value = {
-        left: `${rect.left + rect.width / 2}px`,
-        top: `${rect.bottom + gap}px`,
-        transform: 'translateX(-50%)'
-      }
-      return
-    case 'left':
-      tooltipStyle.value = {
-        left: `${rect.left - gap}px`,
-        top: `${rect.top + rect.height / 2}px`,
-        transform: 'translate(-100%, -50%)'
-      }
-      return
-    case 'right':
-      tooltipStyle.value = {
-        left: `${rect.right + gap}px`,
-        top: `${rect.top + rect.height / 2}px`,
-        transform: 'translateY(-50%)'
-      }
-      return
-    default:
-      tooltipStyle.value = {
-        left: `${rect.left + rect.width / 2}px`,
-        top: `${rect.top - gap}px`,
-        transform: 'translate(-50%, -100%)'
-      }
+  let x = rect.left + (rect.width - width) / 2
+  let y = rect.top + (rect.height - height) / 2
+  if (props.placement === 'left' || props.placement === 'right') {
+    const left = props.placement === 'left' ? rect.left >= width + gap : rect.right + width + gap > window.innerWidth
+    x = left ? rect.left - width - gap : rect.right + gap
+  } else {
+    const top = props.placement === 'top' ? rect.top >= height + gap : rect.bottom + height + gap > window.innerHeight
+    y = top ? rect.top - height - gap : rect.bottom + gap
+  }
+  tooltipStyle.value = {
+    left: Math.max(gap, Math.min(window.innerWidth - width - gap, x)) + 'px',
+    top: Math.max(gap, Math.min(window.innerHeight - height - gap, y)) + 'px'
   }
 }
 
@@ -86,4 +72,13 @@ const showTooltip = async () => {
 const hideTooltip = () => {
   visible.value = false
 }
+watch(visible, (shown, _, onCleanup) => {
+  if (!shown) return
+  window.addEventListener('scroll', hideTooltip, true)
+  window.addEventListener('resize', hideTooltip)
+  onCleanup(() => {
+    window.removeEventListener('scroll', hideTooltip, true)
+    window.removeEventListener('resize', hideTooltip)
+  })
+})
 </script>

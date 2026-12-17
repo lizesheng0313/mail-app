@@ -17,6 +17,8 @@ vi.mock('@/services/realtimeClient', () => ({
   }
 }))
 import ExternalMailboxList from './MailboxList.vue'
+import { notifyAuxiliaryBindingCompleted } from '@/services/mailboxChanges'
+import { formatTimestamp } from '@/utils/timeUtils'
 
 const response = (id: number, email: string) => ({ code: 0, data: {
   accounts: [{ id, email, status: 'active', protocol: 'pop3' }],
@@ -28,6 +30,46 @@ const open = () => mount(ExternalMailboxList, {
 afterEach(() => { platform.android = false; vi.restoreAllMocks(); mocks.getAccounts.mockReset(); mocks.unsubscribe.mockReset() })
 
 describe('external mailbox configuration delivery', () => {
+  it('refreshes the current page after verification and only exposes the linked address on the owner card', async () => {
+    const account = { id: 7, email: 'owner@outlook.com', status: 'active', protocol: 'imap' }
+    const address = 'long-recovery-address@example.test'
+    const bound_at = 1797483665677
+    const page = (linked: boolean) => ({ code: 0, data: {
+      accounts: [{ ...account, auxiliary_binding: linked ? { address, bound_at } : null }],
+      pagination: { current_page: 2, total_pages: 2, total: 21 }
+    } })
+    mocks.getAccounts.mockResolvedValueOnce(page(false)).mockResolvedValue(page(true))
+    const wrapper = open()
+    const clipboard = { writeText: vi.fn().mockResolvedValue(undefined) }
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true })
+    try {
+      await (wrapper.vm as any).loadAccounts(2)
+      expect(wrapper.text()).not.toContain('externalMailbox.auxiliaryLinked')
+      notifyAuxiliaryBindingCompleted()
+      await flushPromises()
+      expect(mocks.getAccounts).toHaveBeenLastCalledWith(2, 20, { search: '' })
+      expect(wrapper.text()).toContain('mailGroups.linked')
+      const linked = wrapper.get(`button[aria-label="externalMailbox.auxiliaryLinked ${address}"]`)
+      expect(linked.attributes('title')).toContain(formatTimestamp(bound_at))
+      expect(linked.text()).toContain(address)
+      await linked.trigger('click')
+      expect(wrapper.emitted('binding-info')).toEqual([[{ id: 7, email: account.email, address, bound_at }]])
+      const copy = wrapper.get(`button[aria-label="common.copy ${address}"]`)
+      await copy.trigger('click')
+      expect(clipboard.writeText).toHaveBeenCalledWith(address)
+      expect(wrapper.emitted('select')).toBeUndefined()
+      await wrapper.findAll('button[title="externalMailbox.moreActions"]').find(b => !b.text())!.trigger('click')
+      expect(wrapper.text()).not.toContain('automationWorkflows.auxiliary')
+      await wrapper.setProps({ isSendEmailView: true })
+      expect(wrapper.text()).not.toContain(address)
+    } finally {
+      wrapper.unmount()
+      if (original) Object.defineProperty(navigator, 'clipboard', original)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
   it('opens the preset for the chosen Microsoft row, not for unrelated accounts', async () => {
     mocks.getAccounts.mockResolvedValue({ code: 0, data: { accounts: [
       { id: 7, email: 'personal@example.test', protocol: 'imap', status: 'active' },
@@ -67,16 +109,50 @@ describe('external mailbox configuration delivery', () => {
     try {
       await (wrapper.vm as any).loadAccounts()
       await flushPromises()
-      const more = wrapper.findAll('button').filter(button => button.attributes('title') === 'externalMailbox.moreActions')
+      const more = wrapper.findAll('button').filter(button => button.attributes('title') === 'externalMailbox.moreActions' || button.attributes('aria-label') === 'externalMailbox.moreActions')
       await more.find(button => button.text() === 'externalMailbox.moreActions')!.trigger('click')
+      expect(wrapper.text()).not.toContain('我的上报')
       const history = wrapper.findAll('button').find(button => button.text() === 'home.fetchAll')!
       await history.trigger('click')
       expect(wrapper.emitted('fetch-all')).toHaveLength(1)
       await more.find(button => button.text() !== 'externalMailbox.moreActions')!.trigger('click')
+      expect(wrapper.text()).not.toContain('上报问题')
       expect(wrapper.text()).toContain('externalMailbox.copyMailbox')
       expect(wrapper.text()).toContain('externalMailbox.shareMailbox')
       expect(wrapper.text()).toContain('externalMailbox.deleteAccount')
       expect(wrapper.text()).not.toContain('externalMailbox.fetchMail')
+    } finally { wrapper.unmount() }
+  })
+
+  it('only opens a report from a visible mailbox error and hides the action after recovery', async () => {
+    mocks.getAccounts.mockResolvedValue(response(7, 'inbox@example.test'))
+    const wrapper = mount(ExternalMailboxList, { global: { stubs: {
+      MailboxTags: true, Pagination: true, ConfirmDialog: true,
+      IssueReportDialog: { props: ['account'], template: '<button data-report @click="$emit(\'close\')">{{ account.email }}</button>' }
+    } } })
+    const status = async (status: string, error_message: string) => {
+      window.dispatchEvent(new CustomEvent('external-mailbox-status', { detail: { mailboxId: 7, status, error_message } }))
+      await flushPromises()
+    }
+    const reports = () => wrapper.findAll('button').filter(button => button.text() === '上报问题')
+    try {
+      await (wrapper.vm as any).loadAccounts()
+      expect(reports()).toHaveLength(0)
+      await status('failed', '   ')
+      expect(reports()).toHaveLength(0)
+      await status('failed', '连接超时')
+      await wrapper.findAll('button[title="externalMailbox.moreActions"]').find(button => !button.text())!.trigger('click')
+      expect(wrapper.text()).toContain('externalMailbox.copyMailbox')
+      expect(reports()).toHaveLength(1)
+      expect(reports()[0].element.parentElement?.textContent).toContain('连接超时')
+      expect(wrapper.find('[data-report]').exists()).toBe(false)
+      await reports()[0].trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-report]').text()).toBe('inbox@example.test')
+      expect(wrapper.emitted('select')).toBeUndefined()
+      await wrapper.get('[data-report]').trigger('click')
+      await status('active', '连接超时')
+      expect(reports()).toHaveLength(0)
     } finally { wrapper.unmount() }
   })
 

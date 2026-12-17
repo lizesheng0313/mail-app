@@ -1,27 +1,27 @@
 <template>
   <section class="flex h-full min-h-0 flex-col gap-3">
     <div class="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white p-3 shadow-sm sm:p-4">
-      <div class="w-full min-w-0 sm:w-[28rem] sm:max-w-full">
+      <div class="min-w-0 flex-1 sm:max-w-[28rem]" data-guide="shareSearch">
         <BaseInput v-model="searchInput" type="search" size="sm" class="w-full" :placeholder="t('shareMailbox.batchSearchPlaceholder')" :aria-label="t('shareMailbox.batchSearchPlaceholder')" @enter="handleSearch" />
       </div>
-      <button type="button" class="rounded-md bg-primary-600 px-4 h-10 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50" :disabled="loadingShares" @click="handleSearch">{{ t('shareMailbox.search') }}</button>
-      <button v-if="activeSearch" type="button" class="rounded-md px-3 h-10 text-sm text-gray-600 hover:bg-gray-100" @click="clearSearch">{{ t('shareMailbox.clearSearch') }}</button>
+      <MailAction large tone="solid" :icon="MagnifyingGlassIcon" :label="t('shareMailbox.search')" :disabled="loadingShares" @click="handleSearch" />
+      <MailAction v-if="activeSearch" large tone="muted" :icon="XMarkIcon" :label="t('shareMailbox.clearSearch')" @click="clearSearch" />
       <div v-if="selectedBatchKeys.length" class="ml-auto flex flex-wrap items-center gap-3">
         <span class="whitespace-nowrap text-sm text-gray-600">{{ t('shareMailbox.selectedBatchCount', { count: selectedBatchKeys.length }) }}</span>
-        <button type="button" class="rounded-md bg-primary-600 px-3 h-10 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50" :disabled="deletingShares || loadingShares" @click="confirmBatchDeletion(selectedBatches)">{{ t('shareMailbox.batchDelete') }}</button>
+        <MailAction large tone="danger" :icon="TrashIcon" :label="t('shareMailbox.batchDelete')" :disabled="deletingShares || loadingShares" @click="confirmBatchDeletion(selectedBatches)" />
       </div>
     </div>
     <AdminDataTable class="min-h-0 flex-1" :loading="loadingShares" :pagination="{ page: sharePage, pages: Math.max(1, Math.ceil(totalBatches / pageSize)), total: totalBatches, limit: pageSize }" :show-page-size-selector="false" :column-count="8" table-class="w-full min-w-[1120px] sm:min-w-[1120px] table-fixed" :fill-empty-height="!managedBatches.length" @page-change="loadShares">
       <template #thead>
         <tr>
-          <th class="w-[4%] px-3 py-3 text-left"><input type="checkbox" class="h-4 w-4 accent-primary-600" :aria-label="t('shareMailbox.selectBatchPage')" :checked="allPageSelected" :disabled="!managedBatches.length || deletingShares || loadingShares" @change="togglePageSelection($event.target.checked)" /></th>
+          <th data-guide="shareSelect" class="w-[4%] px-3 py-3 text-left"><input type="checkbox" class="h-4 w-4 accent-primary-600" :aria-label="t('shareMailbox.selectBatchPage')" :checked="allPageSelected" :disabled="!managedBatches.length || deletingShares || loadingShares" @change="togglePageSelection($event.target.checked)" /></th>
           <th class="w-[24%] px-4 py-3 text-left text-xs font-medium text-gray-600">{{ t('shareMailbox.batchColumn') }}</th>
           <th class="w-[8%] px-4 py-3 text-left text-xs font-medium text-gray-600">{{ t('shareMailbox.typeColumn') }}</th>
           <th class="w-[7%] px-4 py-3 text-left text-xs font-medium text-gray-600">{{ t('shareMailbox.linkCountColumn') }}</th>
           <th class="w-[16%] px-4 py-3 text-left text-xs font-medium text-gray-600">{{ t('shareMailbox.createdAtColumn') }}</th>
           <th class="w-[17%] px-4 py-3 text-left text-xs font-medium text-gray-600">{{ t('shareMailbox.validityColumn') }}</th>
           <th class="w-[11%] px-4 py-3 text-left text-xs font-medium text-gray-600">{{ t('shareMailbox.statusColumn') }}</th>
-          <th class="sticky right-0 z-20 w-[13%] bg-gray-50 px-4 py-3 text-left text-xs font-medium text-gray-600">{{ t('shareMailbox.actionColumn') }}</th>
+          <th data-guide="shareActions" class="sticky right-0 z-20 w-[13%] bg-gray-50 px-4 py-3 text-left text-xs font-medium text-gray-600">{{ t('shareMailbox.actionColumn') }}</th>
         </tr>
       </template>
       <template #tbody>
@@ -41,10 +41,10 @@
             <span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium" :class="!batch.active_count ? 'bg-red-50 text-red-700' : batch.awaiting_count === batch.link_count ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'">{{ !batch.active_count ? t('shareMailbox.expired') : batch.awaiting_count === batch.link_count ? t('shareMailbox.awaitingFirstOpen') : t('shareMailbox.active') }}</span>
             <p v-if="batch.active_count && batch.active_count < batch.link_count" class="mt-1 text-xs text-gray-500">{{ t('shareMailbox.activeLinkCount', { count: batch.active_count }) }}</p>
           </td>
-          <td class="sticky right-0 z-[1] whitespace-nowrap bg-white px-4 py-3 text-sm group-hover:bg-gray-50"><div class="flex items-center gap-1">
-            <ActionButton icon="list" variant="view" :tooltip="t('shareMailbox.batchMailboxes')" @click="openMailboxPreview(batch)" />
-            <ActionButton icon="eye" variant="view" :tooltip="t('shareMailbox.viewBatchLinks')" @click="openPreview(batch)" />
-            <ActionButton icon="delete" variant="delete" :tooltip="t('shareMailbox.deleteBatch')" :disabled="deletingShares || loadingShares" @click="confirmBatchDeletion([batch])" />
+          <td class="sticky right-0 z-[1] whitespace-nowrap bg-white px-3 py-3 text-sm group-hover:bg-gray-50"><div class="flex items-center gap-1" data-guide="shareRow">
+            <MailAction :icon="QueueListIcon" tone="muted" :label="t('shareMailbox.batchMailboxes')" @click="openMailboxPreview(batch)" />
+            <MailAction :icon="EyeIcon" tone="muted" :label="t('shareMailbox.viewBatchLinks')" @click="openPreview(batch)" />
+            <MailAction :icon="TrashIcon" tone="danger" :label="t('shareMailbox.deleteBatch')" :disabled="deletingShares || loadingShares" @click="confirmBatchDeletion([batch])" />
           </div></td>
         </tr>
       </template>
@@ -88,15 +88,16 @@
                   <HoverTooltip v-if="share.share_url" :text="t('shareMailbox.openLink')">
                     <a :href="shareLink(share)" target="_blank" rel="noopener noreferrer" :aria-label="t('shareMailbox.openLink')" class="rounded p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500" @click="openShareLink($event, share)"><ArrowTopRightOnSquareIcon class="h-4 w-4" aria-hidden="true" /></a>
                   </HoverTooltip>
-                  <ActionButton icon="copy" variant="copy" :tooltip="share.miniapp_path ? t('shareMailbox.copyPath') : t('shareMailbox.copyLink')" @click="copyText(shareLink(share))" />
-                  <ActionButton icon="delete" variant="delete" :tooltip="t('shareMailbox.deleteRecord')" @click="confirmLinkDeletion(share)" />
+                  <MailAction :icon="ClipboardDocumentIcon" :label="share.miniapp_path ? t('shareMailbox.copyPath') : t('shareMailbox.copyLink')" @click="copyText(shareLink(share))" />
+                  <MailAction :icon="TrashIcon" tone="danger" :label="t('shareMailbox.deleteRecord')" @click="confirmLinkDeletion(share)" />
                 </div>
               </div>
             </div>
           </div>
           <footer class="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-gray-200 bg-gray-50/60 px-4 py-2.5 sm:px-6">
             <AdminPagination class="share-detail-pagination w-full min-w-0 sm:flex-1" :current-page="previewPage" :total-pages="previewTotalPages" :total="previewBatch.shares.length" :page-size="previewPageSize" :show-page-size-selector="false" :show-page-numbers="false" @page-change="changePreviewPage" />
-            <button type="button" :title="t('shareMailbox.copyActiveLinksHint')" class="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50" :disabled="!copyableLinks(previewBatch).length" @click="copyBatchLinks(previewBatch)"><BaseIcon name="copy" size="h-4 w-4" />{{ t('shareMailbox.copyBatchCount', { count: copyableLinks(previewBatch).length }) }}</button>
+            <MailAction :icon="ClipboardDocumentIcon" tone="solid" :label="t('shareMailbox.copyBatchCount', { count: copyableLinks(previewBatch).length })"
+              :hint="t('shareMailbox.copyActiveLinksHint')" :disabled="!copyableLinks(previewBatch).length" @click="copyBatchLinks(previewBatch)" />
           </footer>
         </DialogPanel>
       </div>
@@ -116,7 +117,8 @@ import { useI18n } from 'vue-i18n'
 import { mailboxShareAPI } from '@/api/mailboxShare'
 import AdminDataTable from '@/components/AdminDataTable/index.vue'
 import AdminPagination from '@/components/AdminPagination/index.vue'
-import ActionButton from '@/components/ActionButton/index.vue'
+import MailAction from '@/components/Mail/MailAction.vue'
+import { MagnifyingGlassIcon, XMarkIcon, TrashIcon, QueueListIcon, EyeIcon, ClipboardDocumentIcon } from '@heroicons/vue/24/outline'
 import HoverTooltip from '@/components/HoverTooltip/index.vue'
 import BaseInput from '@/components/BaseInput/index.vue'
 import BaseIcon from '@/components/BaseIcon/index.vue'

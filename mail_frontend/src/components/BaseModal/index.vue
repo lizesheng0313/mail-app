@@ -4,16 +4,17 @@
       <div
         v-if="modelValue"
         class="app-dialog-overlay fixed inset-0 flex items-center justify-center overflow-hidden px-3 py-3 sm:px-4 sm:py-6"
+        :class="{ 'pointer-events-none bg-transparent': !mask }"
         :style="{ zIndex }"
         @click.self="handleBackdropClick"
       >
         <!-- 背景遮罩 -->
-        <div class="absolute inset-0 bg-black bg-opacity-50 transition-opacity" @click="handleBackdropClick"></div>
+        <div v-if="mask" class="absolute inset-0 bg-black bg-opacity-50 transition-opacity" @click="handleBackdropClick"></div>
 
         <!-- 弹窗内容 -->
         <div
-          role="dialog" aria-modal="true" :aria-label="resolvedTitle"
-          class="app-dialog-panel relative flex w-full flex-col overflow-hidden rounded-lg bg-white shadow-xl"
+          role="dialog" :aria-modal="mask" :aria-label="resolvedTitle"
+          class="app-dialog-panel pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-lg bg-white shadow-xl"
           :class="[sizeClass, contentClass]"
         >
           <!-- 头部 -->
@@ -120,6 +121,10 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  mask: {
+    type: Boolean,
+    default: true
+  },
   closeOnClickOutside: {
     type: Boolean,
     default: true
@@ -166,7 +171,7 @@ const handleConfirm = () => {
 }
 
 const handleBackdropClick = () => {
-  if (props.closeOnClickOutside) {
+  if (props.mask && props.closeOnClickOutside) {
     handleClose()
   }
 }

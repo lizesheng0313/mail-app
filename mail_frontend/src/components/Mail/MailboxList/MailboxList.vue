@@ -9,13 +9,10 @@
         <div class="flex min-h-8 min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
           <slot name="header-actions"></slot>
 
-          <button
-            v-if="!hideDefaultBatchAction && !hideBatchMode && mailboxes.length > 0"
-            @click="toggleBatchMode"
-            class="inline-flex h-7 items-center justify-center rounded-md bg-transparent px-2 text-xs font-medium text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700"
-          >
-            {{ batchSelection.isBatchMode.value ? t('mailToolbar.exitBatch') : (batchActionText || t('mail.batchAction')) }}
-          </button>
+          <MailAction v-if="!hideDefaultBatchAction && !hideBatchMode && mailboxes.length > 0"
+            :label="batchSelection.isBatchMode.value ? t('mailToolbar.exitBatch') : (batchActionText || t('mail.batchAction'))"
+            :icon="batchSelection.isBatchMode.value ? XMarkIcon : QueueListIcon" data-guide="batch"
+            :active="batchSelection.isBatchMode.value" @click="toggleBatchMode" />
         </div>
       </div>
       <p v-if="subtitle" class="mt-1 text-xs text-gray-500">{{ subtitle }}</p>
@@ -48,7 +45,15 @@
     
     <!-- 邮箱列表 -->
     <div class="min-h-0 flex-1 overflow-y-auto scrollbar-stable space-y-2">
-      <slot
+      <GroupSections v-if="groupType" :key="groupType" ref="groupSections" :type="groupType" :rows="mailboxes"
+        :batch="batchSelection.isBatchMode.value" :selection="batchSelection.selectedIds.value" :filter="groupFilter"
+        @filter="emit('group-filter', $event)" @moved="batchSelection.cancelBatchMode()" @batch-toggle="toggleBatchMode">
+        <template #default="{ items }">
+          <slot name="content" :mailboxes="items" :selectedId="selectedId" :batchMode="batchSelection.isBatchMode.value"
+            :selectedIds="batchSelection.selectedIds.value" :toggleSelection="batchSelection.toggleSelection" :onSelect="handleSelect" />
+        </template>
+      </GroupSections>
+      <slot v-else
         name="content"
         :mailboxes="mailboxes"
         :selectedId="selectedId"
@@ -96,12 +101,16 @@
 </template>
 
 <script setup lang="ts">
+import MailAction from '../MailAction.vue'
+import { QueueListIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { computed, defineAsyncComponent, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBatchSelection } from '@/composables/useBatchSelection'
 import { showMessage } from '@/utils/message'
 
 const MultiSelectToolbar = defineAsyncComponent(() => import('@/components/MultiSelectToolbar/index.vue'))
+const GroupSections = defineAsyncComponent(() => import('../MailboxGroups/GroupSections.vue'))
+const groupSections = ref<{ openMove: (ids: number[]) => void }>()
 
 interface Mailbox {
   id: number
@@ -110,6 +119,8 @@ interface Mailbox {
 }
 
 interface Props {
+  groupType?: 'system' | 'hosted' | 'external'
+  groupFilter?: number
   title?: string
   subtitle?: string
   mailboxes: Mailbox[]
@@ -125,6 +136,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  groupFilter: -1,
   title: '',
   subtitle: '',
   selectedId: null,
@@ -143,6 +155,7 @@ const resolvedEmptyText = computed(() => props.emptyText || t('mail.noMailbox'))
 const resolvedSearchPlaceholder = computed(() => props.searchPlaceholder || t('mail.searchMailboxesPlaceholder'))
 
 const emit = defineEmits<{
+  'group-filter': [id: number]
   'select': [mailbox: Mailbox]
   'batch-delete': [ids: number[]]
   'batch-share': [ids: number[]]
@@ -253,6 +266,7 @@ const cancelBatchMode = () => {
 }
 
 defineExpose({
+  moveToGroup: (id: number) => groupSections.value?.openMove([Number(id)]),
   cancelBatchMode,
   toggleBatchMode,
   isBatchMode: batchSelection.isBatchMode,

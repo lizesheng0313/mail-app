@@ -17,11 +17,12 @@ export const batchLoginAPI = {
 
   // 获取邮箱账号列表
   getAccounts: (page = 1, pageSize = 20, requestConfig = {}) => {
-    const { search, ...restConfig } = requestConfig
+    const { search, group_id, ...restConfig } = requestConfig
     return api.get('/unified-emails/external-mailboxes', {
       params: {
         page,
         page_size: pageSize,
+        ...(group_id != null ? { group_id } : {}),
         ...(search ? { search } : {})
       },
       ...restConfig

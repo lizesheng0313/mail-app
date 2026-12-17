@@ -28,6 +28,7 @@ vi.mock('@/components/FloatingLiveChat/index.vue', () => ({ default: { template:
 vi.mock('@/components/BaseModal/index.vue', () => ({ default: { template: '<div />' } }))
 
 import UserLayout from './UserLayout.vue'
+import WorkspaceGuide from '@/components/Mail/WorkspaceGuide/index.vue'
 
 const cleanups: Array<() => void> = []
 beforeEach(() => {
@@ -60,6 +61,7 @@ const createWorkbench = async (path: string) => {
           { path: 'external-bulk-send', component: page },
           { path: 'external-outbox', component: page },
           { path: 'external-proxy-management', component: page },
+          { path: 'tools/2fa-code', component: page },
           { path: 'external-batch-verify', component: verification, meta: { keepAlive: true } },
           { path: 'email-reach/templates/25/edit', component: page },
           { path: 'finance', component: page },
@@ -88,6 +90,53 @@ const createWorkbench = async (path: string) => {
 }
 
 describe('User workspace navigation', () => {
+  it.each(['system', 'hosted', 'external'])('keeps the initially open %s mailbox section when entering 2FA', async type => {
+    const { wrapper, router } = await createWorkbench('/user/mailboxes/' + type)
+    const sidebar = wrapper.get('.sidebar-shell')
+    const mailboxLink = 'a[href="/user/mailboxes/' + type + '"]'
+    expect(sidebar.get(mailboxLink).classes()).toContain('text-primary-700')
+    await sidebar.findAll('button').find(button => button.text() === 'workspace.tools')!.trigger('click')
+    await sidebar.get('a[href="/user/tools/2fa-code"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/user/tools/2fa-code')
+    expect(sidebar.get('a[href="/user/tools/2fa-code"]').classes()).toContain('text-primary-700')
+    expect(sidebar.find(mailboxLink).exists()).toBe(true)
+    expect(sidebar.get(mailboxLink).classes()).not.toContain('text-primary-700')
+    await sidebar.findAll('button').find(button => button.text() === 'workspace.mailboxes')!.trigger('click')
+    await router.push('/user/automation/workflows')
+    await flushPromises()
+    expect(sidebar.find(mailboxLink).exists()).toBe(false)
+  })
+
+  it('starts a separate guide per mailbox or share page and skips secondary views', async () => {
+    const { wrapper, router } = await createWorkbench('/user/mailboxes/system')
+    await vi.dynamicImportSettled()
+    expect(wrapper.getComponent(WorkspaceGuide).props()).toMatchObject({ page: 'system', userId: 1 })
+    for (const path of ['/user/mailboxes/system?folder=trash', '/user/mailboxes/hosted?folder=spam',
+      '/user/mailboxes/external?issue_report=3', '/user/external-bulk-send']) {
+      await router.push(path)
+      await flushPromises()
+      expect(wrapper.findComponent(WorkspaceGuide).exists()).toBe(false)
+    }
+    for (const [path, page] of [['/', 'system'], ['/user/mailboxes/hosted', 'hosted'],
+      ['/user/domains', 'domains'], ['/user/mailboxes/external', 'external'], ['/share-links', 'share-links']]) {
+      await router.push(path)
+      await flushPromises()
+      expect(wrapper.getComponent(WorkspaceGuide).props('page')).toBe(page)
+      if (page === 'domains') {
+        expect(wrapper.get('a[data-guide="domainInbox"]').attributes('href')).toBe('/user/mailboxes/hosted')
+        expect(wrapper.find('[aria-label="workspaceGuide.replay"]').exists()).toBe(false)
+      }
+    }
+  })
+
+  it('leaves guest visits out of account guide history', async () => {
+    userStoreState.isAuthenticated = false
+    const { wrapper } = await createWorkbench('/')
+    await vi.dynamicImportSettled()
+    expect(wrapper.findComponent(WorkspaceGuide).exists()).toBe(false)
+  })
+
   it('does not request important notices without a registered account', async () => {
     userStoreState.user = { email: '', is_admin: false }
     userStoreState.isAuthenticated = false

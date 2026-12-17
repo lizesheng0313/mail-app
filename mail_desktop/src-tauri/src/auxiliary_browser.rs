@@ -13,7 +13,6 @@ use tokio::{
 };
 use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
 
-const ENTRY: &str = "https://account.live.com/proofs/Add?mkt=zh-CN&apt=2";
 const TTL: u64 = 900_000;
 type Answer = Result<Value, String>;
 type Job = (Request, oneshot::Sender<Answer>);
@@ -39,6 +38,8 @@ pub struct Request {
     text: String,
     #[serde(default)]
     name: String,
+    #[serde(default)]
+    url: String,
 }
 fn now() -> u64 {
     chrono::Utc::now().timestamp_millis() as u64
@@ -214,7 +215,6 @@ impl Driver {
                     json!({"patterns":[{"resourceType":"Document","requestStage":"Request"}]}),
                 )
                 .await?;
-            driver.call("Page.navigate", json!({"url": ENTRY})).await?;
             Ok(())
         }
         .await;
@@ -294,6 +294,13 @@ impl Driver {
         Ok(result["result"]["value"].clone())
     }
     async fn execute(&mut self, request: &Request) -> Answer {
+        if request.operation == "navigate" {
+            if !allowed(&request.url) {
+                return Err("仅支持微软安全与登录页面".into());
+            }
+            self.call("Page.navigate", json!({"url":request.url})).await?;
+            return Ok(json!({"success":true}));
+        }
         if request.operation == "focus" {
             self.call("Page.bringToFront", json!({})).await?;
             return Ok(json!({"success":true}));
@@ -316,7 +323,7 @@ impl Driver {
         }
         let args = json!([request.selector, request.index, request.text, request.name]);
         // Values are serialized arguments. The command cannot supply JavaScript.
-        let query = r#"(s,i,text,name)=>{const visible=n=>!!(n.getClientRects().length)&&getComputedStyle(n).visibility!=='hidden';let nodes=Array.from(document.querySelectorAll(s)).slice(0,100);if(name)nodes=nodes.filter(n=>new RegExp(name,'i').test((n.innerText||n.value||n.getAttribute('aria-label')||'').trim()));const n=nodes[i];return {count:nodes.length,visible:!!n&&visible(n),enabled:!!n&&!n.disabled,text:s==='body'?(document.body?.innerText||'').slice(0,100000):'',maxlength:n?.getAttribute('maxlength')??null}}"#;
+        let query = r#"(s,i,text,name)=>{const visible=n=>!!(n.getClientRects().length)&&getComputedStyle(n).visibility!=='hidden';let nodes=Array.from(document.querySelectorAll(s)).slice(0,100);if(name)nodes=nodes.filter(n=>new RegExp(name,'i').test((n.innerText||n.value||n.getAttribute('aria-label')||'').trim()));const n=nodes[i];return {count:nodes.length,visible:!!n&&visible(n),enabled:!!n&&!n.disabled,text:s==='body'?(document.body?.innerText||'').slice(0,100000):'',maxlength:n?.getAttribute('maxlength')??null,input_type:n?.type??'',autocomplete:n?.getAttribute('autocomplete')??''}}"#;
         let function = match request.operation.as_str() {
             "inspect" => query,
             "fill" => {
@@ -385,9 +392,11 @@ fn validate(request: &Request) -> Result<(), String> {
         || request.selector.len() > 512
         || request.text.len() > 512
         || request.name.len() > 200
+        || request.url.len() > 4096
+        || (request.operation == "navigate" && !allowed(&request.url))
         || !matches!(
             request.operation.as_str(),
-            "location" | "inspect" | "fill" | "click" | "focus"
+            "navigate" | "location" | "inspect" | "fill" | "click" | "focus"
         )
     {
         return Err("绑定任务无效或已过期".into());
@@ -430,11 +439,17 @@ pub fn close_auxiliary_browser(state: State<'_, Bindings>, owner: String, sessio
 #[cfg(test)]
 mod tests {
     use super::*;
+    const ENTRY: &str = "https://account.live.com/proofs/Add?mkt=zh-CN&apt=2";
     #[tokio::test]
     #[ignore = "opens this computer's default browser without submitting an account"]
     async fn native_microsoft_login_smoke() {
         let mut driver = Driver::launch().await.expect("native launch");
         let result = async {
+            driver.execute(&Request {
+                owner: "smoke".into(), session: "a".repeat(32), start: false,
+                expires_at: now() + 20000, operation: "navigate".into(), url: ENTRY.into(),
+                selector: String::new(), index: 0, text: String::new(), name: String::new(),
+            }).await?;
             for _ in 0..20 {
                 let value = driver
                     .execute(&Request {
@@ -447,6 +462,7 @@ mod tests {
                         index: 0,
                         text: String::new(),
                         name: String::new(),
+                        url: String::new(),
                     })
                     .await?;
                 if value["url"].as_str().is_some_and(allowed) {
@@ -461,6 +477,7 @@ mod tests {
                             index: 0,
                             text: String::new(),
                             name: String::new(),
+                            url: String::new(),
                         })
                         .await?;
                     if inspected["value"]["text"]
@@ -506,8 +523,14 @@ mod tests {
             index: 0,
             text: String::new(),
             name: String::new(),
+            url: String::new(),
         };
         assert!(validate(&request).is_ok());
+        request.operation = "navigate".into();
+        request.url = ENTRY.into();
+        assert!(validate(&request).is_ok());
+        request.url = "https://evil.test".into();
+        assert!(validate(&request).is_err());
         request.operation = "evaluate".into();
         assert!(validate(&request).is_err());
         request.operation = "fill".into();

@@ -1,6 +1,11 @@
 <template>
   <div class="workflow-triggers" @focusin="emit('begin')" @focusout="emit('end')">
-    <div class="mb-4 grid grid-cols-2 gap-2" role="tablist" :aria-label="t('workflowCanvas.triggerType')">
+    <button v-if="!items.length && !choosingType" type="button" :disabled="disabled"
+            class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 text-xs font-medium text-gray-600 hover:border-primary-400 hover:bg-primary-50 hover:text-primary-700 disabled:opacity-50"
+            @click="choosingType = true">
+      <PlusIcon class="h-4 w-4" />{{ t('workflowCanvas.addTrigger') }}
+    </button>
+    <div v-else class="mb-4 grid grid-cols-2 gap-2" role="tablist" :aria-label="t('workflowCanvas.triggerType')">
       <button v-for="kind in triggerTypes" :key="kind" type="button" role="tab" class="trigger-type"
               :aria-selected="activeItem?.trigger_type === kind" :disabled="disabled"
               @click="selectType(kind)">{{ t(`workflowCanvas.trigger_${kind}`) }}</button>
@@ -100,7 +105,7 @@
 import CustomSelect from '@/components/CustomSelect/index.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { TrashIcon } from '@heroicons/vue/24/outline'
+import { PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { clone } from './model'
 import { scheduleOf, triggerDefaults, triggerTypes, type WorkflowTrigger } from './triggers'
 const props = defineProps<{
@@ -113,6 +118,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const activeId = ref('')
+const choosingType = ref(false)
 const activeItem = computed(() => props.items.find(item => String(item.id) === activeId.value) || props.items[0])
 const configurations = new Map<string, Map<string, Record<string, any>>>()
 const labeled = (prefix: string, values: string[]) => computed(() =>
@@ -174,6 +180,7 @@ const changeTiming = (item: WorkflowTrigger, mode: string) => {
   change(item, { trigger_config: next })
 }
 watch(() => props.items.map(item => String(item.id)), (ids, previous = []) => {
+  choosingType.value = false
   const added = ids.find(id => !previous.includes(id))
   if (added) activeId.value = added
   else if (!ids.includes(activeId.value)) activeId.value = ids[0] || ''

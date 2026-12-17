@@ -14,14 +14,29 @@
           :aria-label="t('workflowCanvas.stop')" :title="t('workflowCanvas.stop')" @click="emit('stop')"><StopIcon class="h-4 w-4" /></button>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto p-5">
+        <div v-if="prompt.kind === 'mailboxes' && prompt.allow_generate" class="mb-4 space-y-3">
+          <CustomSelect v-model="source" :options="mailboxSources" size="sm" :disabled="busy || prompt.source !== 'all'"
+            :aria-label="t('workflowCanvas.mailboxPicker.type')" />
+          <div v-if="source !== 'external'" class="grid grid-cols-2 gap-2">
+            <button v-for="generate in [false, true]" :key="String(generate)" type="button" :disabled="busy"
+              :aria-pressed="choosingGeneration === generate" @click="chooseMode(generate)"
+              class="h-10 rounded-xl border text-sm transition-colors disabled:opacity-40"
+              :class="choosingGeneration === generate ? 'border-primary-300 bg-primary-50 text-primary-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'">
+              {{ tr(generate ? 'generate' : 'existingSource') }}
+            </button>
+          </div>
+        </div>
+        <GroupOptions v-if="prompt.kind === 'mailboxes' && prompt.binding_groups" :key="'groups-' + source"
+          :type="prompt.allow_generate ? source : 'external'" :auxiliary="prompt.allow_generate"
+          v-model:grouping="grouping" binding class="mb-2" :disabled="busy" />
         <AuxiliaryBindingSession v-if="prompt.kind === 'auxiliary_binding'" :key="prompt.task_id" :task-id="prompt.task_id"
           compact
           @visibility="bindingVisible = $event" @settled="bindingSettled = true" />
-        <MailboxPicker v-else-if="prompt.kind === 'mailboxes' && !choosingGeneration" v-model="selected" :single="prompt.mode === 'single'"
-          :initial-source="initialSource" :fixed-provider="prompt.source === 'microsoft' ? 'microsoft' : undefined"
-          :lock-source="prompt.source !== 'all'" :disabled="busy" @source="selected = []" />
+        <MailboxPicker v-else-if="prompt.kind === 'mailboxes' && !choosingGeneration" :key="prompt.allow_generate ? source : initialSource" v-model="selected" :single="prompt.mode === 'single'"
+          :initial-source="prompt.allow_generate ? source : initialSource" :fixed-provider="prompt.source === 'microsoft' ? 'microsoft' : undefined"
+          :lock-source="prompt.allow_generate || prompt.source !== 'all'" :disabled="busy" @source="selected = []" />
         <div v-else-if="prompt.kind === 'create' || choosingGeneration" class="space-y-4">
-          <div>
+          <div v-if="prompt.kind === 'create'">
             <div class="mb-1.5 text-xs text-slate-600">{{ t('workflowCanvas.mailboxPicker.type') }}</div>
             <CustomSelect v-model="source" :options="createOptions" :disabled="busy || prompt.kind === 'create' && prompt.source !== 'choose'"
               size="sm" :aria-label="t('workflowCanvas.mailboxPicker.type')" />
@@ -36,8 +51,8 @@
               <button type="button" class="ml-2 text-primary-700" @click="loadDomains">{{ t('common.retry') }}</button>
             </div>
           </div>
-          <div class="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-4 text-sm text-slate-600">
-            <span>{{ t('home.customGenerateQuantityLabel') }}</span><strong class="text-xl font-semibold tabular-nums text-slate-900">{{ prompt.kind === 'create' ? prompt.count : '—' }}</strong>
+          <div v-if="prompt.kind === 'create'" class="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-4 text-sm text-slate-600">
+            <span>{{ t('home.customGenerateQuantityLabel') }}</span><strong class="text-xl font-semibold tabular-nums text-slate-900">{{ prompt.count }}</strong>
           </div>
           <div v-if="prompt.kind === 'create' && prompt.created" class="text-sm text-emerald-700">{{ tr('created', { count: prompt.created }) }}</div>
           <div v-if="prompt.kind === 'create' && prompt.error" class="text-sm text-amber-700" role="alert">{{ prompt.error }}</div>
@@ -83,11 +98,6 @@
         <div v-if="error" role="alert" class="mt-3 text-sm text-red-600">{{ error }}</div>
       </div>
       <footer v-if="prompt.kind !== 'auxiliary_binding' || (bindingSettled && error)" class="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/40 px-5 py-4">
-        <button v-if="prompt.kind === 'mailboxes' && prompt.allow_generate" type="button"
-          :disabled="busy || !!selected.length" @click="choosingGeneration = !choosingGeneration; loadDomains()"
-          class="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 transition-colors hover:border-primary-200 hover:bg-primary-50 hover:text-primary-700 disabled:opacity-40">
-          {{ tr('generate') }}
-        </button>
         <button type="button" class="h-10 rounded-xl bg-primary-600 px-5 text-sm font-medium text-white transition-colors hover:bg-primary-700 disabled:opacity-40"
           :disabled="busy || !ready" @click="submit(choosingGeneration)">
           {{ t(prompt.kind === 'create' ? 'home.customGenerateConfirm' : prompt.kind === 'review' && prompt.binding ? 'automationWorkflows.auxiliary' : prompt.kind === 'auxiliary_binding' ? 'common.retry' : 'common.confirm') }}
@@ -108,8 +118,10 @@ import CustomSelect from '@/components/CustomSelect/index.vue'
 import { reviewAddresses, type AddressReview, type Preview } from '@/components/Mail/MicrosoftAuxiliary/candidates'
 import { canGenerateHostedMailbox } from '@/components/Mail/SystemMailbox/domainFreshness'
 import MailboxPicker from '@/components/Mail/MailboxPicker/index.vue'
+import GroupOptions from '@/components/Mail/MailboxGroups/GroupOptions.vue'
+import type { Grouping } from '@/components/Mail/MailboxGroups/groups'
 import AuxiliaryBindingSession from '@/components/Mail/MicrosoftAuxiliary/AuxiliaryBindingSession.vue'
-import type { MailboxRef } from '@/components/Mail/MailboxPicker/api'
+import type { AddressSource, MailboxRef } from '@/components/Mail/MailboxPicker/api'
 import { authoringApi } from './api'
 import type { RunPrompt } from './interaction'
 
@@ -119,6 +131,7 @@ const { t } = useI18n()
 const tr = (key: string, params = {}) => t('workflowCanvas.templates.' + key, params)
 const busy = ref(false)
 const selected = ref<MailboxRef[]>([])
+const grouping = ref<Grouping>({})
 const bindingSettled = ref(false), bindingVisible = ref(false), choosingGeneration = ref(false)
 const initialSource = computed(() => {
   const item = props.prompt
@@ -126,10 +139,11 @@ const initialSource = computed(() => {
   if (item.source === 'microsoft') return 'external'
   return item.source === 'all' ? item.allow_generate ? 'hosted' : undefined : item.source
 })
-const source = ref(props.prompt.kind === 'create' && props.prompt.source === 'system' ? 'system' : 'hosted')
+const source = ref<AddressSource>(props.prompt.kind === 'create' ? props.prompt.source === 'system' ? 'system' : 'hosted' : initialSource.value || 'hosted')
 const domainId = ref(props.prompt.kind === 'create' ? props.prompt.domain_id || 0 : 0)
 const domains = ref<{ value: number; label: string }[]>([])
 const createOptions = computed(() => ['hosted', 'system'].map(value => ({ value, label: t('developerWebhook.type_' + value) })))
+const mailboxSources = computed(() => ['hosted', 'system', 'external'].map(value => ({ value, label: t('developerWebhook.type_' + value) })))
 const securityUrl = 'https://account.microsoft.com/security'
 const result = ref<Preview>()
 const page = ref(1)
@@ -190,7 +204,19 @@ async function loadReview() {
   } catch { error.value = tr('unavailable') }
   finally { loading.value = false }
 }
-watch(source, loadDomains)
+function chooseMode(generate: boolean) {
+  if (busy.value) return
+  choosingGeneration.value = generate
+  selected.value = []
+  error.value = ''
+  void loadDomains()
+}
+watch(source, () => {
+  selected.value = []
+  delete grouping.value.auxiliary
+  if (source.value === 'external') choosingGeneration.value = false
+  void loadDomains()
+})
 onMounted(() => {
   void loadDomains()
   void loadReview()
@@ -200,7 +226,9 @@ async function submit(generate: boolean) {
   if (busy.value || !ready.value || (generate && (item.kind !== 'mailboxes' || !item.allow_generate || !!selected.value.length))) return
   busy.value = true
   error.value = ''
-  const value = item.kind === 'mailboxes' ? { mailboxes: selected.value, generate, ...(generate ? { generation: { source: source.value, ...(source.value === 'hosted' ? { domain_id: domainId.value } : {}) } } : {}) }
+  const value = item.kind === 'mailboxes' ? { mailboxes: selected.value, generate,
+    ...(item.binding_groups && Object.keys(grouping.value).length ? { grouping: grouping.value } : {}),
+    ...(generate ? { generation: { source: source.value, ...(source.value === 'hosted' ? { domain_id: domainId.value } : {}) } } : {}) }
     : item.kind === 'create' ? { source: source.value, ...(source.value === 'hosted' ? { domain_id: domainId.value } : {}) }
     : item.kind === 'auxiliary_binding' ? { task_id: item.task_id } : { confirmed: true }
   try {

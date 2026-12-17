@@ -58,10 +58,10 @@
       <div class="ml-2 flex items-center space-x-2 flex-shrink-0">
         <div 
           v-if="!batchMode" 
-          class="opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+          class="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200"
           @click.stop
         >
-          <ActionButton icon="delete" variant="delete" @click="$emit('delete')" />
+          <ActionButton icon="delete" variant="delete" :tooltip="t('mailToolbar.delete')" @click="$emit('delete')" />
         </div>
         <span
           v-if="!email.is_read"

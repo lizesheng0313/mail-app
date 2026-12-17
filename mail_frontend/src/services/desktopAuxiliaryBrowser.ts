@@ -4,7 +4,7 @@ import { directoryOwner } from './desktopWorkflowFiles'
 import { browserDeviceId } from './workflowDevice'
 
 const id = /^[a-f0-9]{32}$/
-const operations = new Set(['location', 'inspect', 'fill', 'click', 'focus'])
+const operations = new Set(['navigate', 'location', 'inspect', 'fill', 'click', 'focus'])
 export function bindDesktopAuxiliary(socket: Socket, userId: number, active: () => boolean) {
   const owner = directoryOwner(userId), device = browserDeviceId()
   const sessions = new Map<string, { pending: boolean; timer: ReturnType<typeof setTimeout> }>()
@@ -37,7 +37,7 @@ export function bindDesktopAuxiliary(socket: Socket, userId: number, active: () 
       const result = await invoke<Record<string, any>>('auxiliary_browser_step', { request: {
         owner, session: task.session_id, start: task.start === true, expires_at: task.expires_at,
         operation: task.operation, selector: task.selector || '', index: task.index || 0,
-        text: task.text || '', name: task.name || ''
+        text: task.text || '', name: task.name || '', url: task.url || ''
       } })
       if (!active() || sessions.get(task.session_id) !== entry || Date.now() >= task.expires_at) throw new Error()
       if (result?.success !== true) throw new Error()

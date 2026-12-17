@@ -362,7 +362,7 @@ watch(() => route.path, () => {
       }
     }
   }
-})
+}, { immediate: true })
 
 const toggleSidebar = () => {
   sidebarCollapsed.value = !sidebarCollapsed.value

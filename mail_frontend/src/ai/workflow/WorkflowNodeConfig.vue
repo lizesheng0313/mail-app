@@ -1,6 +1,8 @@
 <template>
   <div class="node-configuration mt-4 border-t border-gray-100 pt-4">
     <div class="mb-3 text-xs font-semibold text-gray-700">{{ t('workflowCanvas.parameters') }}</div>
+    <button v-if="step.parameters?.workflow?.steps" type="button" class="mb-3 h-9 rounded-lg border border-slate-200 px-3 text-xs text-primary-700 hover:bg-primary-50"
+      :disabled="disabled" @click="emit('subworkflow')">{{ t('workflowCanvas.subflow') }}</button>
     <div v-if="step.plugin_id?.startsWith('platform:') && tool?._meta?.path" class="mb-3 break-all rounded-md bg-slate-50 p-2 font-mono text-[11px] text-slate-600">
       {{ tool._meta.method }} {{ tool._meta.path }}
     </div>
@@ -80,12 +82,12 @@ const props = defineProps<{
   step: Record<string, any>; tool?: any; disabled?: boolean; edits: Record<string, string>; errors: Record<string, string>
   extractors?: PaletteStep[]; references?: OutputReference[]
 }>()
-const emit = defineEmits<{ edit: [field: ConfigField, raw: string]; extraction: [action: string]; mailboxes: [value: Selection]; begin: []; end: [] }>()
+const emit = defineEmits<{ edit: [field: ConfigField, raw: string]; extraction: [action: string]; mailboxes: [value: Selection]; subworkflow: []; begin: []; end: [] }>()
 const { t, te } = useI18n()
 const settingsFields = computed(() => props.tool?.interactive ? runtimeFields.filter(item => item.key !== 'retry_count') : runtimeFields)
 function referenceOptions(field: ConfigField) {
   const condition = props.step.plugin_id === 'builtin:condition' && ['condition', 'value'].includes(field.key)
-  if (!condition && !(props.tool?.interactive && ['integer', 'array', 'object'].includes(field.schema.type))) return []
+  if (!condition && field.key !== 'binding_session' && !(props.tool?.interactive && ['integer', 'array', 'object'].includes(field.schema.type))) return []
   return (props.references || []).filter(item => condition || item.type === 'any' || item.type === field.schema.type)
 }
 const modes = computed(() => ['multiple', 'single'].map(value => ({ value, label: t('workflowCanvas.mailboxPicker.' + value) })))
@@ -98,7 +100,11 @@ const extraction = computed(() => isMailExtractor(props.step))
 const extractionOptions = computed(() => (props.extractors || []).flatMap(item => item.action
   ? [{ value: item.action, label: extractionLabel(item, t) }] : []))
 const fields = computed(() => {
-  const all = parameterFields(props.step, props.tool)
+  const binding = !!props.step.parameters?.binding_session
+  const all = parameterFields(props.step, props.tool).filter(field =>
+    !(field.key === 'workflow' && props.step.parameters?.workflow?.steps) &&
+    !(['value_source', 'button_name', 'until_selector'].includes(field.key) && props.step.plugin_id === 'local_browser' && !binding) &&
+    !(binding && props.step.parameters.value_source && props.step.parameters.value_source !== 'text' && ['text', 'text_list'].includes(field.key)))
   if (!extraction.value || !props.tool?.inputSchema?.properties?.result_mode) return all
   const parameters = props.step.parameters || {}
   return all.filter(field => {

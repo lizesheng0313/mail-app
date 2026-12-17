@@ -1,6 +1,6 @@
 <template>
   <section class="node-run-log flex min-h-0 flex-col" :aria-label="t('workflowCanvas.executionLog')">
-    <div v-if="!compact" class="mb-3 flex items-center gap-3 text-xs text-gray-500">
+    <div v-if="!compact && !hideSummary" class="mb-3 flex items-center gap-3 text-xs text-gray-500">
       <span v-if="status" class="flex items-center gap-1.5" :class="status === 'failed' ? 'text-red-600' : ['success', 'completed'].includes(status) ? 'text-green-600' : ''">
         <span class="h-1.5 w-1.5 rounded-full" :class="status === 'failed' ? 'bg-red-500' : ['success', 'completed'].includes(status) ? 'bg-green-500' : status === 'running' ? 'animate-pulse bg-blue-500' : 'bg-gray-400'" />
         {{ t(`workflowCanvas.status_${status}`) }}
@@ -9,17 +9,17 @@
       <span class="ml-auto text-gray-400">{{ logs.length }}</span>
     </div>
     <div v-if="error" role="alert" class="mb-3 text-xs text-amber-600">{{ error }}</div>
-    <div ref="scrollArea" role="log" class="node-log-body overflow-auto" @scroll="onScroll">
+    <div ref="scrollArea" role="log" class="node-log-body overflow-auto" :class="{ 'bottom-rows': hideSummary }" @scroll="onScroll">
       <article v-for="log in logs" :key="log.id" :data-log-id="log.id" class="border-t border-gray-100 py-3 text-xs">
         <div class="mb-1.5 flex items-center gap-2 text-[11px] text-gray-400">
           <time class="font-mono tabular-nums">{{ time(log.created_at) }}</time>
-          <span v-if="!compact && log.step_name" class="min-w-0 truncate">{{ log.step_name }}</span>
+          <span v-if="!compact && log.step_name" class="min-w-0 truncate font-medium text-slate-700">{{ log.step_name }}</span>
           <span v-if="!compact" :class="log.status === 'failed' || log.level === 'ERROR' ? 'text-red-600' : log.status === 'success' ? 'text-green-600' : ''">
             {{ log.status ? t(`workflowCanvas.status_${log.status}`) : log.level }}
           </span>
           <span v-if="!compact && log.duration_ms != null" class="ml-auto font-mono tabular-nums">{{ formatDuration(log.duration_ms) }}</span>
         </div>
-        <div class="whitespace-pre-wrap break-words text-gray-700" :class="log.status === 'failed' || log.level === 'ERROR' ? 'text-red-600' : ''">{{ log.message }}</div>
+        <div v-if="!hideSummary || !duplicateStatus(log)" class="min-w-0 whitespace-pre-wrap break-words text-gray-700" :class="log.status === 'failed' || log.level === 'ERROR' ? 'text-red-600' : ''">{{ log.message }}</div>
         <div v-if="filename(log)" class="mt-2">
           <a v-if="previews[filename(log)]" :href="previews[filename(log)]" target="_blank" rel="noopener noreferrer">
             <img :src="previews[filename(log)]" :alt="t('workflowBrowser.nodes.capture_screenshot')" class="max-h-40 max-w-full rounded-lg border border-gray-200" />
@@ -40,10 +40,12 @@ import { useI18n } from 'vue-i18n'
 import { getWorkflowScreenshotFilename } from '@/utils/workflowScreenshots'
 import { formatDuration, type RunLog } from './execution'
 const props = defineProps<{
-  status: string; duration?: number | null; logs: RunLog[]; error?: string; compact?: boolean
+  status: string; duration?: number | null; logs: RunLog[]; error?: string; compact?: boolean; hideSummary?: boolean
 }>()
 const { t, locale } = useI18n()
 const scrollArea = ref<HTMLElement>()
+const lifecycle: Record<string, string> = { running: '开始执行', success: '执行成功', failed: '执行失败', skipped: '已跳过', interrupted: '执行中断' }
+const duplicateStatus = (log: RunLog) => log.status && lifecycle[log.status] === log.message
 const filename = (log: RunLog) => getWorkflowScreenshotFilename(log.screenshot_url)
 const previews = ref<Record<string, string>>({}), failures = ref<Record<string, boolean>>({})
 const requests = shallowReactive<Record<string, AbortController>>({})
@@ -95,4 +97,10 @@ watch(() => props.logs.length, async () => {
 
 <style scoped>
 .node-log-body { flex: 1; min-height: 0; }
+.bottom-rows article { padding: 8px 0; }
+.bottom-rows article > div:first-child { margin: 0; color: #64748b; }
+@media (min-width: 900px) {
+  .bottom-rows article { display: grid; grid-template-columns: minmax(250px, 36%) minmax(0, 1fr); align-items: baseline; gap: 4px 16px; }
+  .bottom-rows article > div:not(:first-child) { grid-column: 2; }
+}
 </style>

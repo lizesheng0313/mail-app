@@ -25,6 +25,8 @@ export const useMailboxStore = defineStore('mailbox', () => {
   const pageSize = ref(50)
   const totalPages = ref(0)
   const searchKeyword = ref('')
+  const groupFilter = ref(-1)
+  let listSequence = 0
 
   const normalizeMailbox = (mailbox: any): Mailbox => ({
     ...mailbox,
@@ -97,6 +99,7 @@ export const useMailboxStore = defineStore('mailbox', () => {
     pageSizeParam: number = 50,
     searchKeywordParam?: string
   ) => {
+    const sequence = ++listSequence
     loading.value = true
     try {
       if (searchKeywordParam !== undefined) {
@@ -104,11 +107,13 @@ export const useMailboxStore = defineStore('mailbox', () => {
       }
 
       const params: Record<string, any> = { page, page_size: pageSizeParam }
+      if (groupFilter.value >= 0) params.group_id = groupFilter.value
       if (searchKeyword.value) {
         params.search = searchKeyword.value
       }
 
       const response: any = await mailboxAPI.getMailboxes(params)
+      if (sequence !== listSequence) return { success: false }
       if (response.code === 0 && response.data) {
         const mailboxData = response.data.mailboxes || []
         const paginationData = response.data.pagination
@@ -128,7 +133,7 @@ export const useMailboxStore = defineStore('mailbox', () => {
         error: error.response?.data?.message || error.response?.data?.detail || '获取邮箱列表失败'
       }
     } finally {
-      loading.value = false
+      if (sequence === listSequence) loading.value = false
     }
   }
 
@@ -309,6 +314,7 @@ export const useMailboxStore = defineStore('mailbox', () => {
     pageSize,
     totalPages,
     searchKeyword,
+    groupFilter,
     fetchMailboxes,
     getTempMailbox,
     fetchGuestQuota,

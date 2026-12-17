@@ -11,9 +11,9 @@ export type AddressReview = Mailbox & {
 export type Preview = { items: AddressReview[]; excluded: number }
 export const quiet: AxiosRequestConfig & { suppressErrorMessage: boolean } = { suppressErrorMessage: true }
 
-export async function candidates(type: string, search: string) {
+export async function candidates(type: string, search: string, group = -1) {
   const response = await api.get<unknown, ApiResponse<{ items: Mailbox[] }>>('/unified-emails/microsoft-auxiliary/candidates', {
-    ...quiet, params: { type, search: search.trim() }
+    ...quiet, params: { type, search: search.trim(), ...(group >= 0 ? { group_id: group } : {}) }
   })
   if (response.code !== 0 || !response.data) throw new Error(response.message)
   return response.data.items

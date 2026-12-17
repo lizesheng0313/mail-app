@@ -109,7 +109,8 @@ function connect() {
   if (!enabled) return
   if (!identity.token && !scopes.size) { disconnect(); signature = ''; return }
   const auth = Object.assign({ realtime_version: 1, token: identity.token, client_platform: getClientPlatform() }, ...scopes.values())
-  const nextSignature = JSON.stringify(auth)
+  // Desktop registration needs the profile ID, which can arrive after the initial connection.
+  const nextSignature = JSON.stringify([auth, auth.client_platform === 'desktop' ? identity.userId : 0])
   if (socket && signature === nextSignature) return
   disconnect()
   signature = nextSignature

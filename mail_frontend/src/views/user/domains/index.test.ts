@@ -93,7 +93,7 @@ const mountPage = () =>
       stubs: {
         AdminDataTable: {
           template:
-            '<div><slot name="header"/><table><tbody><slot name="tbody"/></tbody></table></div>'
+            '<div><slot name="header"/><table><thead><slot name="thead"/></thead><tbody><slot name="tbody"/></tbody></table></div>'
         },
         ActionButton: {
           props: ['tooltip'],
@@ -116,7 +116,7 @@ const mountPage = () =>
   })
 
 const openDetails = async (wrapper: ReturnType<typeof mountPage>) => {
-  await wrapper.get('button[aria-label="详情"]').trigger('click')
+  await wrapper.get('button[aria-label="domainsPage.detail"]').trigger('click')
   await flushPromises()
 }
 const openAndVerify = async (wrapper: ReturnType<typeof mountPage>) => {
@@ -164,6 +164,22 @@ describe('DNS verification advice', () => {
     mocks.diagnoseDns.mockResolvedValue({ code: 0, data: diagnostic })
     mocks.getSharedEarningsSummary.mockResolvedValue({ code: 0, data: {} })
     mocks.getPreference.mockResolvedValue({ code: 0, data: { enabled: true } })
+  })
+
+  it('exposes domain guide targets on the toolbar, status column and pending details', async () => {
+    const wrapper = mountPage()
+    try {
+      await flushPromises()
+      for (const [key, label] of [['domainAdd', 'domainsPage.addDomain'], ['domainGrants', 'autoDns.grants']]) {
+        const button = wrapper.get(`button[data-guide="${key}"]`)
+        expect(button.text()).toBe(label)
+        expect(button.find('svg, .sr-only').exists()).toBe(false)
+      }
+      expect(wrapper.get('[data-guide="domainDetail"]').attributes('aria-label')).toBe('domainsPage.detail')
+      expect(wrapper.get('[data-guide="domainVerify"]').text()).toBe('domainsPage.status')
+      expect(wrapper.find('[data-guide="domainEarnings"] [role="switch"]').exists()).toBe(true)
+      expect(mocks.refreshDns).not.toHaveBeenCalled()
+    } finally { wrapper.unmount() }
   })
 
   it('saves a DNS grant separately, defaults new domains to automatic DNS and verifies the result', async () => {

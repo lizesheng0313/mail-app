@@ -1,7 +1,7 @@
 <template>
   <EmailList :title="t(folder === 'trash' ? 'mailTrash.title' : 'mailSpam.title')" :emails="emails" :selected-id="selectedId" :searchable="true" :auto-refresh="false" :allow-batch="false" :show-pagination="true" @select="emit('select',$event)" @search="search = $event; page = 1; load()">
     <template #notice><p v-if="folder === 'trash'" role="note" class="mb-3 shrink-0 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">{{ t('mailTrash.retentionNotice') }}</p></template>
-    <template #actions><button type="button" class="text-xs text-gray-500" :disabled="loading" @click="load">{{ t('mailSpam.refresh') }}</button></template>
+    <template #actions><MailAction :icon="ArrowPathIcon" tone="muted" :label="t('mailSpam.refresh')" :disabled="loading" @click="load" /></template>
     <template #content="{ emails: rows, onSelect }">
       <div v-for="email in rows" :key="email.id" class="rounded-lg p-3" :class="selectedId === email.id ? 'bg-primary-100' : 'bg-gray-50'">
         <button type="button" class="block w-full min-w-0 text-left" @click="onSelect(email)"><span class="block truncate text-sm text-gray-900" :class="{ 'font-semibold': !email.is_read }">{{ email.subject || t('emailItem.noSubject') }}</span><span class="mt-1 block truncate text-xs text-gray-500">{{ email.from_addr }}</span><span v-if="email.mailbox_email" class="mt-1 block truncate text-xs text-gray-400">{{ email.mailbox_email }}</span></button>
@@ -13,8 +13,10 @@
             </button>
           </HoverTooltip>
         </div>
-        <button v-else type="button" class="mt-2 rounded-md px-2 py-1 text-xs text-primary-700 hover:bg-primary-50" :disabled="moving === email.id" @click.stop="restore(email)">{{ t('mailSpam.notSpam') }}</button>
-        <button v-if="folder === 'spam'" type="button" class="mt-2 rounded-md px-2 py-1 text-xs text-gray-600 hover:bg-gray-100" :disabled="moving === email.id" @click.stop="moveToTrash(email)">{{ t('mailTrash.move') }}</button>
+        <div v-else class="mt-2 flex gap-1">
+          <MailAction :icon="InboxArrowDownIcon" :label="t('mailSpam.notSpam')" :disabled="moving === email.id" @click.stop="restore(email)" />
+          <MailAction :icon="TrashIcon" tone="muted" :label="t('mailTrash.move')" :disabled="moving === email.id" @click.stop="moveToTrash(email)" />
+        </div>
       </div>
 
     </template>
@@ -27,6 +29,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import MailAction from './MailAction.vue'
+import { ArrowPathIcon, InboxArrowDownIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import EmailList from './EmailList/EmailList.vue'
 import Pagination from '@/components/Pagination/index.vue'
 import HoverTooltip from '@/components/HoverTooltip/index.vue'

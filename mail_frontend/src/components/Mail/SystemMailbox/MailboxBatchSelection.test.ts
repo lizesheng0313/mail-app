@@ -75,8 +75,7 @@ describe('SystemMailbox batch selection', () => {
         stubs: {
           Teleport: true,
           MailboxTags: true,
-          Pagination: true,
-          HoverTooltip: true
+          Pagination: true
         }
       }
     })
@@ -93,17 +92,17 @@ describe('SystemMailbox batch selection', () => {
 
     expect(wrapper.text()).toContain('已选 4 个邮箱')
 
-    await wrapper.get('button[title="mailToolbar.batchShare"]').trigger('click')
+    await wrapper.get('button[aria-label="mailToolbar.batchShare"]').trigger('click')
     const sharedMailboxes = wrapper.emitted('share')?.[0]?.[0] as Array<{ id: number }>
     expect(sharedMailboxes.map((mailbox) => mailbox.id)).toEqual([1, 2, 3, 4])
 
-    await wrapper.get('button[title="mailToolbar.batchCopy"]').trigger('click')
+    await wrapper.get('button[aria-label="mailToolbar.batchCopy"]').trigger('click')
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith(
       mailboxes.map((mailbox) => mailbox.email).join('\n')
     )
 
-    await wrapper.get('button[title="mailToolbar.batchDelete"]').trigger('click')
+    await wrapper.get('button[aria-label="mailToolbar.batchDelete"]').trigger('click')
     expect(wrapper.text()).toContain('确定删除 4 个邮箱？')
 
     const confirmButton = wrapper

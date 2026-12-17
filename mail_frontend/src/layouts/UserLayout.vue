@@ -22,7 +22,7 @@
         <span class="hidden md:inline">{{ t('pageHeader.workspace') }}</span>
       </router-link>
       <PublicNavigation compact />
-      <AccountActions />
+      <AccountActions :guide-page="guidePage" @guides-reset="workspaceGuide?.replay()" />
     </template>
     <div class="flex h-full min-h-0 flex-col">
       <div
@@ -33,6 +33,7 @@
           <router-link
             v-for="item in mailboxTabs"
             :key="`${item.path}:${item.folder || ''}`"
+            :data-guide="item.path === '/user/domains' ? 'domains' : guidePage === 'domains' && !item.folder ? 'domainInbox' : undefined"
             :to="{ path: item.path, query: item.folder ? { folder: item.folder } : {} }"
             class="whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors"
             :class="
@@ -56,16 +57,18 @@
           <KeepAlive>
             <component v-if="childRoute.meta.keepAlive" :is="Component" />
           </KeepAlive>
-          <component v-if="!childRoute.meta.keepAlive" :is="Component" />
+          <component v-if="!childRoute.meta.keepAlive" ref="workspacePage" :is="Component" />
         </router-view>
       </div>
     </div>
   </SidebarLayout>
   <ImportantNotificationCenter v-if="userStore.isAuthenticated" />
+  <WorkspaceGuide v-if="guidePage && userStore.isAuthenticated && userInfo?.id" ref="workspaceGuide"
+    :key="userInfo.id + ':' + guidePage" :page="guidePage" :user-id="userInfo.id" @replay="workspacePage?.showGuideStart?.()" />
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { HomeIcon, UserIcon } from '@heroicons/vue/24/outline'
@@ -77,9 +80,12 @@ import PublicNavigation from '@/components/PublicNavigation/index.vue'
 import { createWorkspaceMenu, externalMailboxTabs } from '@/config/workspaceNavigation'
 
 const ExternalMailboxActions = defineAsyncComponent(() => import('@/components/Mail/ExternalMailboxActions.vue'))
+const WorkspaceGuide = defineAsyncComponent(() => import('@/components/Mail/WorkspaceGuide/index.vue'))
 
 const router = useRouter()
 const route = useRoute()
+const workspacePage = ref()
+const workspaceGuide = ref()
 const userStore = useUserStore()
 const { t } = useI18n()
 const userInfo = computed(() => userStore.user)
@@ -89,6 +95,13 @@ const menuSections = computed(() => createWorkspaceMenu(t, {
   emailReachVisible: userStore.isAuthenticated && Boolean(userInfo.value?.email_reach_visible)
 }))
 const activeMailboxType = computed(() => route.meta.mailboxType)
+const guidePage = computed(() => {
+  if (route.path === '/share-links') return 'share-links'
+  if (route.path === '/user/domains') return 'domains'
+  if (['spam', 'trash'].includes(route.query.folder) || route.query.issue_report) return null
+  if (route.path === '/') return 'system'
+  return ['system', 'hosted', 'external'].includes(activeMailboxType.value) ? activeMailboxType.value : null
+})
 const isExternalMailboxPage = computed(() =>
   externalMailboxTabs(t).some((item) => item.path === route.path)
 )

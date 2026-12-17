@@ -19,6 +19,8 @@
         <div class="flex items-center gap-3">
           <span class="workflow-icon">
             <NotificationIcon v-if="data.notification" :kind="data.notification" class="h-5 w-5" />
+            <WindowIcon v-else-if="data.browser" class="h-5 w-5" />
+            <ArrowPathIcon v-else-if="data.icon === 'loop'" class="h-5 w-5" />
             <template v-else>{{ icons[data.icon] || '◇' }}</template>
           </span>
           <div class="min-w-0 flex-1">
@@ -47,12 +49,11 @@
            :class="[data.runClass, { 'is-selected': selectedId === data.id }]"
            :style="{ borderColor: data.runColor || palette[data.color] || palette.slate }">
         <div class="flex items-center justify-center gap-2">
-          <span>{{ data.kind === 'start' ? 'ϟ' : '■' }}</span>
-          <span class="truncate">{{ data.kind === 'start' ? t('workflowCanvas.triggers') : data.title }}</span>
+          <span aria-hidden="true">{{ data.kind === 'start' ? (data.triggerCount ? 'ϟ' : '▶') : '■' }}</span>
+          <span class="truncate">{{ data.triggerCount ? t('workflowCanvas.triggers') : data.title }}</span>
         </div>
         <div v-for="trigger in data.triggers" :key="trigger.id" class="mt-1 truncate text-xs font-normal text-gray-500" :class="{ 'opacity-40': !trigger.is_enabled }">{{ trigger.name }}</div>
         <div v-if="data.triggerCount > 3" class="mt-1 text-xs font-normal text-gray-400">+{{ data.triggerCount - 3 }}</div>
-        <div v-if="data.kind === 'start' && !data.triggerCount" class="mt-1 text-xs font-normal text-gray-400">{{ t('workflowCanvas.triggerManualExecution') }}</div>
         <WorkflowNodeRun :node-id="data.id" :title="data.title" :status="data.status" :duration="data.duration" :error="data.error"
           :logs="data.logs" :expanded="expandedLogId === data.id"
           @toggle="toggleLogs(data.id)" />
@@ -76,6 +77,7 @@ import { computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { VueFlow, Handle, Position, MarkerType, useVueFlow, type Connection, type Node } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
+import { ArrowPathIcon, WindowIcon } from '@heroicons/vue/24/outline'
 import WorkflowNodeRun from './WorkflowNodeRun.vue'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -99,7 +101,7 @@ const emit = defineEmits<{
   logs: [id: string]
   configure: [id: string]
 }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const toggleLogs = (id: string) => emit('logs', props.expandedLogId === id ? '' : id)
 const nodeLogs = computed(() => {
   const grouped: Record<string, RunLog[]> = {}
@@ -147,7 +149,10 @@ const nodes = computed<Node[]>(() => {
     const notification = step?.plugin_id === 'mail:group_notify' && isRobot(step.parameters?.provider)
       ? step.parameters.provider : step?.plugin_id === 'builtin:http_request' && node.icon === 'webhook' ? 'webhook' : undefined
     let capability = tool?.title || step?.name || step?.action || ''
-    if (tool && isPlatform(tool) && capability === node.title) {
+    const browser = step?.plugin_id === 'local_browser'
+    if (browser && te?.('workflowBrowser.nodes.' + step?.action)) {
+      capability = t('workflowBrowser.nodes.' + step?.action)
+    } else if (tool && isPlatform(tool) && capability === node.title) {
       capability = t('workflowCanvas.apiGroups.' + platformSection(tool))
     } else if (tool && isMailExtractor(tool)) {
       capability = extractionLabel(tool, t)
@@ -171,7 +176,7 @@ const nodes = computed<Node[]>(() => {
     })
     return {
       id: node.id, type: node.kind === 'action' ? 'action' : 'terminal', position: displayPosition(node),
-      data: { ...node, outputs, capability, notification,
+      data: { ...node, outputs, capability, notification, browser,
               triggers: node.kind === 'start' ? triggersOf(props.draft).slice(0, 3) : [],
               triggerCount: node.kind === 'start' ? triggersOf(props.draft).length : 0,
               status, duration: elapsed(result, props.now), error: result?.error || '',

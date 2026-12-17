@@ -22,7 +22,7 @@ import { useI18n } from 'vue-i18n'
 import { ArrowPathIcon, CheckCircleIcon, ExclamationCircleIcon, StopIcon } from '@heroicons/vue/24/outline'
 import api from '@/services/api'
 import { quiet } from './candidates'
-import { dispatchMailboxChange } from '@/services/mailboxChanges'
+import { notifyAuxiliaryBindingCompleted } from '@/services/mailboxChanges'
 import { auxiliaryMessages } from './messages'
 const props = withDefaults(defineProps<{ taskId: string; compact?: boolean }>(), { compact: false })
 const emit = defineEmits<{ status: [status: string]; settled: [status: string]; visibility: [value: boolean] }>()
@@ -38,7 +38,12 @@ const base = '/unified-emails/microsoft-auxiliary/' + props.taskId
 function update(value: string) {
   status.value = value; emit('status', value)
   window.dispatchEvent(new CustomEvent('auxiliary-binding-status', { detail: { taskId: props.taskId, status: value } }))
-  if (!active.value) { clearTimeout(timer); if (!settled) { settled = true; emit('settled', value); if (value === 'succeeded') dispatchMailboxChange('accounts') } }
+  if (!active.value && !settled) {
+    clearTimeout(timer)
+    settled = true
+    emit('settled', value)
+    if (value === 'succeeded') notifyAuxiliaryBindingCompleted()
+  }
 }
 async function poll() {
   if (!alive || polling || settled) return

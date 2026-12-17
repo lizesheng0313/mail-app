@@ -68,10 +68,11 @@
       </div>
 
       <!-- 系统邮箱和外部邮箱（两套独立组件，用v-show切换）-->
-      <div v-else class="h-full">
+      <div v-else :key="userStore.user?.id" class="h-full">
         <div v-show="mailboxType === 'system'" class="h-full">
           <SystemMailboxList
             ref="systemMailboxListRef"
+            :group-enabled="mailboxType === 'system'" :group-filter="mailboxStore.groupFilter" @group-filter="filterSystem"
             @select="handleSelectMailbox"
             @share="handleShareMailboxes"
             @deleted="handleSystemMailboxesDeleted"
@@ -92,6 +93,7 @@
         <div v-show="mailboxType === 'hosted'" class="h-full">
           <SystemMailboxList
             ref="hostedMailboxListRef"
+            :group-enabled="mailboxType === 'hosted'" :group-filter="hostedGroup" @group-filter="filterHosted"
             mailbox-type="hosted"
             :title="t('home.hostedMailbox')"
             :search-keyword="hostedMailboxSearchKeyword"
@@ -124,6 +126,7 @@
         <div v-show="mailboxType === 'external'" class="h-full">
           <ExternalMailboxList
             ref="externalMailboxListRef"
+            :group-enabled="mailboxType === 'external'"
             :is-send-email-view="currentView === 'send-email'"
             :active-mailbox-id="currentView === 'outbox' ? selectedOutboxMailboxId : selectedExternalMailboxId"
             :selected-send-ids="selectedExternalMailboxIds"
@@ -132,6 +135,7 @@
             :history-fetch-progress="externalHistoryFetchProgress"
             :fetching-ids="externalMailboxFetchingIds"
             @select="handleSelectExternalMailbox"
+            @binding-info="openBindingInfo"
             @share="handleShareMailboxes"
             @deleted="handleExternalMailboxesDeleted"
             @fetch-all="fetchAllExternalEmails"
@@ -177,27 +181,12 @@
               :loading="refreshingSystemEmails"
               @refresh="handleImmediateRefreshSystemEmails"
             />
-            <button
-              v-if="selectedMailboxId"
-              @click="backToAllEmails"
-              class="ml-1.5 px-2 py-1 text-xs text-primary-600 hover:text-primary-700 hover:bg-primary-50 rounded transition-colors whitespace-nowrap"
-            >
-              {{ t('home.viewAll') }}
-            </button>
+            <MailAction v-if="selectedMailboxId" :icon="InboxStackIcon" :label="t('home.viewAll')" @click="backToAllEmails" />
           </template>
 
           <template #actions>
-            <button
-              @click="toggleUnreadFilter"
-              :class="[
-                'px-2 py-1 text-xs rounded transition-colors whitespace-nowrap',
-                showOnlyUnread
-                  ? 'bg-green-500 text-white hover:bg-green-600'
-                  : 'text-gray-600 hover:text-gray-700 hover:bg-gray-50'
-              ]"
-            >
-              {{ t('home.unreadOnly') }}
-            </button>
+            <MailAction :icon="EnvelopeIcon" :label="t('home.unreadOnly')" :active="showOnlyUnread"
+              :aria-pressed="showOnlyUnread" @click="toggleUnreadFilter" />
           </template>
 
           <template
@@ -259,27 +248,12 @@
               :disabled="!userStore.isAuthenticated"
               @refresh="handleImmediateRefreshHostedEmails"
             />
-            <button
-              v-if="selectedHostedMailboxId"
-              @click="backToAllHostedEmails"
-              class="px-2 py-1 text-xs text-primary-600 hover:text-primary-700 hover:bg-primary-50 rounded transition-colors"
-            >
-              {{ t('home.viewAll') }}
-            </button>
+            <MailAction v-if="selectedHostedMailboxId" :icon="InboxStackIcon" :label="t('home.viewAll')" @click="backToAllHostedEmails" />
           </template>
 
           <template #actions>
-            <button
-              @click="toggleHostedUnread"
-              :class="[
-                'px-2 py-1 text-xs rounded transition-colors whitespace-nowrap',
-                showOnlyUnreadHosted
-                  ? 'bg-green-500 text-white hover:bg-green-600'
-                  : 'text-gray-600 hover:text-gray-700 hover:bg-gray-50'
-              ]"
-            >
-              {{ t('home.unreadOnly') }}
-            </button>
+            <MailAction :icon="EnvelopeIcon" :label="t('home.unreadOnly')" :active="showOnlyUnreadHosted"
+              :aria-pressed="showOnlyUnreadHosted" @click="toggleHostedUnread" />
           </template>
 
           <template
@@ -332,13 +306,7 @@
               :disabled="fetchingExternalEmails"
               @refresh="fetchExternalMailboxEmails"
             />
-            <button
-              v-if="selectedExternalMailboxId"
-              @click="backToAllExternalEmails"
-              class="ml-1.5 px-2 py-1 text-xs text-primary-600 hover:text-primary-700 hover:bg-primary-50 rounded transition-colors whitespace-nowrap"
-            >
-              {{ t('home.viewAll') }}
-            </button>
+            <MailAction v-if="selectedExternalMailboxId" :icon="InboxStackIcon" :label="t('home.viewAll')" @click="backToAllExternalEmails" />
           </template>
 
           <template #actions></template>
@@ -385,7 +353,9 @@
 
     <!-- 右栏：详情-->
     <template #right>
-      <template v-if="currentView === 'emails'">
+      <BindingInfo v-if="bindingInfo" :record="bindingInfo" @close="closeBindingInfo"
+        @move="externalMailboxListRef?.moveToGroup($event)" />
+      <template v-else-if="currentView === 'emails'">
         <div v-show="!mailStore.selectedEmail" ref="assistantDockHost" class="h-full min-h-0" data-testid="workspace-assistant" />
         <EmailDetail
           v-if="mailStore.selectedEmail"
@@ -507,6 +477,8 @@
 </template>
 
 <script setup lang="ts">
+import MailAction from '@/components/Mail/MailAction.vue'
+import { InboxStackIcon, EnvelopeIcon } from '@heroicons/vue/24/outline'
 import { wrapMailboxInvoke } from '@/services/mailboxIssueEvidence'
 import { invokeDesktopMailboxFetch } from '@/services/mailboxCollection'
 import { computed, defineAsyncComponent, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
@@ -521,6 +493,7 @@ import MailboxHeaderAction from '@/components/Mail/MailboxList/MailboxHeaderActi
 import TempMailbox from '@/components/Mail/TempMailbox/TempMailbox.vue'
 import SystemMailboxList from '@/components/Mail/SystemMailbox/MailboxList.vue'
 import ExternalMailboxList from '@/components/Mail/ExternalMailbox/MailboxList.vue'
+import type { BindingRecord } from '@/components/Mail/MailboxGroups/groups'
 import EmailList from '@/components/Mail/EmailList/EmailList.vue'
 import EmailRefreshButton from '@/components/Mail/EmailList/EmailRefreshButton.vue'
 import EmailItem from '@/components/Mail/EmailItem.vue'
@@ -531,7 +504,6 @@ import { invokeMobile } from '@/services/mobileBridge'
 import mailboxProxyApi from '@/api/mailboxProxy'
 import smtpAccountsAPI from '@/api/smtpAccounts'
 import { mailboxAPI } from '@/api/mailbox'
-import EmailDetail from '@/components/Mail/EmailDetail/EmailDetail.vue'
 import Pagination from '@/components/Pagination/index.vue'
 import ConfirmDialog from '@/components/ConfirmDialog/index.vue'
 import { dispatchAccountState } from '@/services/accountRealtime'
@@ -567,7 +539,9 @@ import {
   GUEST_MAILBOX_DAILY_LIMIT,
   loadStoredGuestMailboxes
 } from '@/utils/guestMailboxes'
+const EmailDetail = defineAsyncComponent(() => import('@/components/Mail/EmailDetail/EmailDetail.vue'))
 const SpamMailPanel = defineAsyncComponent(() => import('@/components/Mail/SpamMailPanel.vue'))
+const BindingInfo = defineAsyncComponent(() => import('@/components/Mail/MailboxGroups/BindingInfo.vue'))
 import { folderMessages } from '@/components/Mail/folderMessages'
 import { assistantDock } from '@/services/unifiedAssistant'
 
@@ -621,6 +595,18 @@ const currentView = ref<'emails' | 'send-email' | 'outbox'>('emails')
 const assistantDockHost = ref<HTMLElement>()
 onBeforeUnmount(() => { if (assistantDock.value?.element === assistantDockHost.value) assistantDock.value = null })
 const mobileActivePane = ref<'left' | 'middle' | 'right' | 'main'>('left')
+defineExpose({ showGuideStart: () => { mobileActivePane.value = 'left' } })
+const bindingInfo = ref<BindingRecord>()
+function openBindingInfo(record: BindingRecord) {
+  bindingInfo.value = record
+  mobileActivePane.value = 'right'
+}
+function closeBindingInfo() {
+  bindingInfo.value = undefined
+  mobileActivePane.value = 'left'
+}
+watch([currentView, mailboxType, () => route.query.folder, () => userStore.user?.id, () => mailStore.selectedEmail],
+  () => { bindingInfo.value = undefined })
 const mobilePanes = computed(() => {
   const mailboxes = { key: 'left' as const, label: t('workspace.mailboxes') }
   if (currentView.value === 'send-email') {
@@ -629,7 +615,7 @@ const mobilePanes = computed(() => {
   return [
     ...(isFolderView.value ? [] : [mailboxes]),
     { key: 'middle' as const, label: currentView.value === 'outbox' ? t('userLayout.outbox') : t(folder.value === 'trash' ? 'mailTrash.title' : folder.value === 'spam' ? 'mailSpam.title' : 'mail.inbox') },
-    { key: 'right' as const, label: mailStore.selectedEmail ? t('emailDetail.title') : t('unifiedAssistant.title') + ' AI' }
+    { key: 'right' as const, label: bindingInfo.value ? t('mailGroups.details') : mailStore.selectedEmail ? t('emailDetail.title') : t('unifiedAssistant.title') + ' AI' }
   ]
 })
 watch(currentView, (view) => {
@@ -757,6 +743,22 @@ const hostedMailboxPageSize = ref(50)
 const hostedMailboxTotal = ref(0)
 const hostedMailboxTotalPages = ref(0)
 const hostedMailboxSearchKeyword = ref('')
+const hostedGroup = ref(-1)
+let hostedSequence = 0
+function filterSystem(id: number) {
+  mailboxStore.groupFilter = id
+  void mailboxStore.fetchMailboxes(1, mailboxStore.pageSize)
+}
+function filterHosted(id: number) {
+  hostedGroup.value = id
+  void loadHostedDomainSummary(1)
+}
+onBeforeUnmount(() => { mailboxStore.groupFilter = -1 })
+watch(() => userStore.user?.id, () => {
+  mailboxStore.groupFilter = -1
+  hostedGroup.value = -1
+  hostedSequence++
+})
 const selectedHostedMailboxId = ref<number | null>(null)
 const selectedHostedEmailId = ref<number | null>(null)
 const hostedEmails = ref<any[]>([])
@@ -1391,17 +1393,20 @@ const loadHostedDomainSummary = async (
   page = hostedMailboxPage.value,
   search = hostedMailboxSearchKeyword.value
 ) => {
+  const sequence = ++hostedSequence
   try {
     const [domainsResponse, mailboxesResponse] = await Promise.all([
       hostedDomainAPI.listAllDomains(),
       mailboxAPI.getMailboxes({
         mailbox_type: 'hosted',
+        ...(hostedGroup.value >= 0 ? { group_id: hostedGroup.value } : {}),
         page,
         page_size: hostedMailboxPageSize.value,
         ...(String(search || '').trim() ? { search: String(search || '').trim() } : {})
       })
     ])
 
+    if (sequence !== hostedSequence) return
     if (domainsResponse.code === 0 && domainsResponse.data) {
       hostedDomains.value = domainsResponse.data.items || []
     }
@@ -2879,6 +2884,7 @@ const handleSelectHostedMailbox = async (mailbox: any) => {
 
 // 选择外部邮箱
 const handleSelectExternalMailbox = async (account: any) => {
+  bindingInfo.value = undefined
   mailboxType.value = 'external'
   if (currentView.value === 'send-email') {
     const idx = selectedExternalMailboxIds.value.indexOf(account.id)
@@ -3822,6 +3828,7 @@ const copyVerificationCode = (code: string) => {
 
 // 选择邮件（获取详情并自动标记已读）
 const handleSelectEmail = async (email: any) => {
+  bindingInfo.value = undefined
   mobileActivePane.value = 'right'
   // 先设置选中状态（显示基本信息）
   mailStore.selectEmail(email)

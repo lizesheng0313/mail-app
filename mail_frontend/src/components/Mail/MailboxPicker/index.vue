@@ -7,6 +7,7 @@
         <CustomSelect v-if="source === 'external'" :model-value="provider" :options="options" size="sm"
           class="max-w-full flex-[1_0_176px]" :disabled="disabled" :aria-label="label('provider')" @change="provider = $event as Provider | 'all'" />
       </div>
+      <GroupOptions v-if="source !== 'all'" :key="source" :type="source" v-model:filter="group" :disabled="disabled" />
       <BaseInput v-model="search" size="sm" type="search" maxlength="200" :placeholder="tr('search')"
         :disabled="disabled" :aria-label="tr('search')" @enter="reload">
         <template #left-icon><MagnifyingGlassIcon class="h-4 w-4 text-gray-400" /></template>
@@ -68,6 +69,7 @@ import { useI18n } from 'vue-i18n'
 import { MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import BaseInput from '@/components/BaseInput/index.vue'
 import CustomSelect from '@/components/CustomSelect/index.vue'
+import GroupOptions from '../MailboxGroups/GroupOptions.vue'
 import { addressPage, limit, providers, resolveMailboxes, type AddressSource, type Mailbox, type MailboxRef, type Provider, type Source } from './api'
 
 const props = withDefaults(defineProps<{
@@ -84,6 +86,7 @@ const sources = computed(() => (props.initialSource ? ['hosted', 'system', 'exte
   .map(value => ({ value, label: value === 'all' ? tr('all') : t('developerWebhook.type_' + value) })))
 const options = computed(() => [{ value: 'all', label: label('allProviders') }, ...providers])
 const search = ref('')
+const group = ref(-1)
 const selectedSearch = ref('')
 const onlySelected = ref(false)
 const items = ref<Mailbox[]>([])
@@ -107,6 +110,7 @@ const selected = computed(() => new Map(props.modelValue.map((mail, i) => [keyOf
 const some = computed(() => rows.value.some(item => selected.value.has(keyOf(item))))
 const all = computed(() => rows.value.length > 0 && rows.value.every(item => selected.value.has(keyOf(item))))
 function changeSource(value: Source) {
+  if (value !== source.value) group.value = -1
   source.value = value
   provider.value = 'all'
   if (props.initialSource && value !== 'all') emit('source', value)
@@ -130,7 +134,7 @@ function togglePage() {
   update(props.modelValue.filter(item => !ids.has(keyOf(item))))
 }
 function query(size: number, before?: string) {
-  return addressPage(source.value, provider.value === 'all' ? undefined : provider.value, search.value, size, before)
+  return addressPage(source.value, provider.value === 'all' ? undefined : provider.value, search.value, size, before, group.value)
 }
 async function load(matching: boolean) {
   clearTimeout(timer)
@@ -177,7 +181,7 @@ watch(search, () => {
   loading.value = true
   timer = setTimeout(reload, 250)
 }, { flush: 'sync' })
-watch([source, provider, onlySelected], () => {
+watch([source, provider, onlySelected, group], () => {
   page.value = 0
   selectedSearch.value = ''
   next.value = undefined
