@@ -8,7 +8,7 @@
               <h2 class="monitoring-panel-title">用户与访问概览</h2>
             </div>
           </div>
-          <div class="monitoring-metrics">
+          <div class="monitoring-metrics monitoring-metrics-five">
             <MetricCard v-for="metric in overviewMetrics" :key="metric.label" v-bind="metric" />
           </div>
         </section>
@@ -124,7 +124,7 @@
           <div class="monitoring-panel-header">
             <h3 class="monitoring-panel-title">在线与各端使用</h3>
           </div>
-          <div class="monitoring-metrics monitoring-client-users">
+          <div class="monitoring-metrics monitoring-metrics-five">
             <MetricCard v-for="metric in audienceMetrics" :key="metric.label" v-bind="metric" />
           </div>
 
@@ -457,6 +457,12 @@ const geoModes = [
   { value: 'global', label: '全球' }
 ]
 const overviewMetrics = computed(() => [
+  {
+    label: '今日第三方邮箱首次登录数',
+    value: overview.value.today_stats?.external_mailbox_logins == null
+      ? '—'
+      : formatNumber(overview.value.today_stats.external_mailbox_logins)
+  },
   {
     label: '今日用户注册数',
     value: formatNumber(overview.value.today_stats?.new_users)

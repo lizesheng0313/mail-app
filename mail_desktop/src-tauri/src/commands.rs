@@ -1192,6 +1192,7 @@ async fn fetch_emails_inner(
         .await
         {
             Ok(r) => r,
+            Err(e) if e == mail::imap::OUTLOOK_DISCONNECTED => return Err(e),
             Err(e) => {
                 warn!("IMAP XOAUTH2 收取失败: {}", e);
                 match fetch_mailbox_via_relogin_config(

@@ -1,4 +1,5 @@
 import { batchLoginAPI } from '@/api/batchLogin'
+import { isOutlookImapDisconnected } from '@/utils/oauthRecovery'
 import { getServerUrl } from './api'
 import { subscribeDesktopMailboxChanges } from './desktopMailboxCache'
 
@@ -106,6 +107,7 @@ const shouldSkipTokenForceRefresh = (error: any) => {
 }
 
 export const shouldRetryOAuthMailboxAction = (error: any) => {
+  if (isOutlookImapDisconnected(error)) return false
   const message = getErrorMessage(error).toLowerCase()
   return OAUTH_RETRY_KEYWORDS.some((keyword) => message.includes(keyword))
 }

@@ -17,6 +17,12 @@ use std::time::Duration;
 const TCP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
 const IDLE_WAIT_INTERVAL: Duration = Duration::from_secs(25);
+pub(crate) const OUTLOOK_DISCONNECTED: &str =
+    "微软已授权，但 Outlook IMAP 未连接到邮箱。请在 Outlook 网页版确认邮箱可用并已开启 IMAP。";
+
+fn is_outlook_disconnected(response: &str) -> bool {
+    response.to_ascii_lowercase().contains("authenticated but not connected")
+}
 
 // ── 连接错误分类（决定是否回退到其他策略）──────────────────────
 
@@ -240,8 +246,11 @@ fn try_connect_and_xoauth2(
             info!("✅ IMAP XOAUTH2 {}:{} 认证成功", host, port);
             Ok((session, port))
         }
+        Err((e, _)) if is_outlook_disconnected(&e.to_string()) => {
+            Err(ConnectError::Auth(OUTLOOK_DISCONNECTED.to_string()))
+        }
         Err((e, _)) => {
-            error!("IMAP XOAUTH2 认证失败 {}:{}: {}", host, port, e);
+            error!("IMAP XOAUTH2 认证失败 {}:{}", host, port);
             Err(match &e {
                 imap::Error::No(_) | imap::Error::Bad(_) => {
                     ConnectError::Auth("OAuth2 认证失败，请重新授权".to_string())
@@ -1138,6 +1147,7 @@ fn fetch_from_candidate_mailboxes<T: Read + Write>(
                     );
                 }
             }
+            Err(e) if is_outlook_disconnected(&e) => return Err(OUTLOOK_DISCONNECTED.to_string()),
             Err(e) => {
                 warn!("{}", e);
                 last_error = Some(e);
@@ -1380,6 +1390,13 @@ fn extract_content(mail: &mailparse::ParsedMail) -> (String, String, Vec<Attachm
 #[cfg(test)]
 mod tests {
     use super::select_incremental_uids;
+
+    #[test]
+    fn outlook_disconnected_is_a_mailbox_error_not_an_invalid_login() {
+        assert!(super::is_outlook_disconnected("NO User is authenticated but NOT connected."));
+        assert!(!super::is_outlook_disconnected("NO AUTHENTICATE failed."));
+        assert_eq!(super::classify_external_mailbox_failure(super::OUTLOOK_DISCONNECTED), "mailbox");
+    }
 
     #[test]
     fn imap_cursor_only_returns_uids_after_last_uid_when_validity_matches() {

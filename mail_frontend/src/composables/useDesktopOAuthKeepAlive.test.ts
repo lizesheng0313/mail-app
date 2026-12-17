@@ -36,6 +36,18 @@ it('shares accounts with collection and checks tokens at expiry instead of every
   expect(mocks.accounts).toHaveBeenCalledTimes(1)
 })
 
+it('keeps mailbox connection failures separate from expired authorization', async () => {
+  const account = { auth_type: 'oauth2', oauth_provider: 'microsoft', status: 'failed' }
+  mocks.accounts.mockResolvedValue({ code: 0, data: { accounts: [
+    { ...account, id: 1, error_message: 'IMAP OAuth2 认证失败: 微软 OAuth 已认证，但 Outlook IMAP 没有连接到邮箱。' },
+    { ...account, id: 2, error_message: '微软已授权，但 Outlook IMAP 未连接到邮箱。' },
+    { ...account, id: 3, error_message: '微软邮箱授权已失效，请重新授权' }
+  ] } })
+  await service.start()
+  expect(mocks.status).toHaveBeenCalledExactlyOnceWith(3, 'active')
+  expect(mocks.invoke).not.toHaveBeenCalled()
+})
+
 it('backs off failed renewal without repeatedly fetching the mailbox list', async () => {
   mocks.token.mockRejectedValue(new Error('offline'))
   await service.start()

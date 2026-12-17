@@ -2,7 +2,7 @@ import { onUnmounted, ref } from 'vue'
 
 import { batchLoginAPI } from '@/api/batchLogin'
 import { getServerUrl, isTauri } from '@/services/api'
-import { isAutoRecoveryLimitError, normalizeOAuthRecoveryErrorMessage } from '@/utils/oauthRecovery'
+import { isAutoRecoveryLimitError, isOutlookImapDisconnected, normalizeOAuthRecoveryErrorMessage } from '@/utils/oauthRecovery'
 
 import { getDesktopMailboxAccounts, subscribeDesktopMailboxChanges } from '@/services/desktopMailboxCache'
 import { clearDesktopOAuthTokens, desktopOAuthRefreshAt, getDesktopOAuthAccessToken } from '@/services/desktopOAuthMailbox'
@@ -26,6 +26,7 @@ const getErrorMessage = (error: any) =>
   error?.response?.data?.message || error?.message || String(error || '')
 
 const shouldAttemptSilentRecovery = (message: string) => {
+  if (isOutlookImapDisconnected(message)) return false
   const normalized = String(message || '').toLowerCase()
   return AUTH_RECOVERY_KEYWORDS.some((keyword) => normalized.includes(keyword))
 }
@@ -98,9 +99,9 @@ export function useDesktopOAuthKeepAlive() {
           nextChecks.set(account.id, Math.max(Date.now() + 60000, desktopOAuthRefreshAt(account.id) || Date.now() + RETRY_DELAY_MS))
           if (
             account.status === 'failed' &&
-            AUTH_RECOVERY_KEYWORDS.some((keyword) =>
-              String(account.error_message || '').toLowerCase().includes(keyword)
-            )
+            (account.oauth_provider === 'microsoft'
+              ? account.error_message?.startsWith('微软邮箱授权已失效')
+              : shouldAttemptSilentRecovery(account.error_message || ''))
           ) {
             await batchLoginAPI.updateMailboxStatus(account.id, 'active')
           }
@@ -141,7 +142,8 @@ export function useDesktopOAuthKeepAlive() {
     tauriInvoke: any,
     current: () => boolean
   ) => {
-    if (!current() || !tauriInvoke || !shouldAttemptSilentRecovery(rawMessage) || !String(account.password || '').trim()) {
+    if (!current() || !tauriInvoke || isOutlookImapDisconnected(account.error_message) ||
+        !shouldAttemptSilentRecovery(rawMessage) || !String(account.password || '').trim()) {
       return false
     }
 

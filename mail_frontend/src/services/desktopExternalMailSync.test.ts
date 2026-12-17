@@ -235,6 +235,19 @@ describe('desktop external mail sync', () => {
     releases.slice(1).forEach((release) => release({ count: 0 }))
   })
 
+  it('keeps the regular schedule without rapid retries when Outlook cannot connect the inbox', async () => {
+    vi.useFakeTimers()
+    mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [
+      { id: 1, email: 'owner@outlook.com', auth_type: 'oauth2', relay_fetch_enabled: true, status: 'active' }
+    ] } })
+    mocks.fetchRelay.mockResolvedValueOnce({ code: 1, message: '微软已授权，但 Outlook IMAP 未连接到邮箱。' })
+    await desktopExternalMailSync.start(42)
+    await vi.advanceTimersByTimeAsync(59999)
+    expect(mocks.fetchRelay).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.fetchRelay).toHaveBeenCalledTimes(2)
+  })
+
   it('uses one schedule for foreground relay mail and one-minute fallback collection', async () => {
     vi.useFakeTimers()
     mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [

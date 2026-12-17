@@ -172,15 +172,15 @@
   grid-column: 1 / -1;
 }
 
-.monitoring-client-users .monitoring-metric:first-child {
+.monitoring-metrics-five .monitoring-metric:first-child {
   grid-column: 1 / -1;
 }
 
-@media (min-width: 1024px) {
-  .monitoring-client-users {
+@container monitoring (min-width: 960px) {
+  .monitoring-metrics-five {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
-  .monitoring-client-users .monitoring-metric:first-child {
+  .monitoring-metrics-five .monitoring-metric:first-child {
     grid-column: auto;
   }
 }

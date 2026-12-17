@@ -515,7 +515,7 @@ import { isTauri, getServerUrl } from '@/services/api'
 import { getDesktopMailboxAccounts, getDesktopRuntimeProxy } from '@/services/desktopMailboxCache'
 import { runDesktopOAuthMailboxAction } from '@/services/desktopOAuthMailbox'
 import { DESKTOP_DOWNLOAD_URLS } from '@/config/desktopRelease'
-import { normalizeOAuthRecoveryErrorMessage } from '@/utils/oauthRecovery'
+import { isOutlookImapDisconnected, mailboxConnectionMessage, normalizeOAuthRecoveryErrorMessage } from '@/utils/oauthRecovery'
 import { runPromisePool } from '@/utils/promisePool'
 import { canDesktopSmtpSend, normalizeSmtpEmail } from '@/utils/smtpCapability'
 import {
@@ -1271,7 +1271,7 @@ const fetchOAuthMailboxOnceById = async (
 
     return Number(fetchResult?.count || 0)
   } catch (error: any) {
-    if (!account) {
+    if (!account || isOutlookImapDisconnected(error)) {
       throw error
     }
 
@@ -3103,7 +3103,8 @@ const fetchExternalMailboxEmails = async () => {
       setExternalMailboxFetchingIds([selectedExternalMailboxId.value])
       const response = await batchLoginAPI.fetchExternalMailboxOnline(selectedExternalMailboxId.value)
       if (response.code !== 0) {
-        showMessage(response.message || t('home.fetchFailed'), 'error')
+        showMessage(mailboxConnectionMessage(response.message || t('home.fetchFailed')), 'error')
+        if (isOutlookImapDisconnected(response.message)) await externalMailboxListRef.value?.loadAccounts?.()
         return
       }
       showMessage(response.message || t('externalMailbox.fetchSuccess'), 'success')

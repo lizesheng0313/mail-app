@@ -54,6 +54,7 @@ it('does not load retired reports or render duplicate metrics', async () => {
   await flushPromises()
   expect(api.getCoffeePromotionClicks).not.toHaveBeenCalled()
   expect(api.getGuestConversionFunnel).not.toHaveBeenCalled()
+  expect(wrapper.text()).not.toContain('今日第三方邮箱首次登录数')
   for (const label of ['咖啡推广','游客邮箱转化漏斗','微信端每日成功发件','站内客户端今日请求','开放平台今日请求','每日访问分享人数','每日访问分享次数','每日分享访问来源']) expect(wrapper.text()).not.toContain(label)
   const labels = wrapper.findAllComponents(DailyTrendChart).map(chart => chart.props('label'))
   expect(labels).toContain('每日创建工作流人数')
@@ -318,6 +319,25 @@ describe('independent mailbox monitoring dimensions', () => {
     expect(apiChart.props('rows')).toEqual([])
     wrapper.unmount()
   })
+
+  it.each([[0, '0'], [12345, '12,345'], [undefined, '—']] as const)(
+    'shows first-time external mailbox logins from the overview (%s)',
+    async (count, expected) => {
+      route.meta.monitoringSection = 'overview'
+      api.getOverview.mockResolvedValue({
+        code: 0,
+        data: { today_stats: { external_mailbox_logins: count, new_users: 8, external_received_today: 16 } }
+      })
+      const wrapper = mount(Monitoring, { global: { stubs: { CustomSelect: true, DailyTrendChart: true } } })
+      await flushPromises()
+      const cards = wrapper.get('.monitoring-metrics').findAll('.monitoring-metric')
+      expect(cards).toHaveLength(5)
+      expect(cards.map(card => card.text())).toContain('今日第三方邮箱首次登录数' + expected)
+      expect(api.getOverview).toHaveBeenCalledTimes(1)
+      expect(api.getBusinessStats).not.toHaveBeenCalled()
+      wrapper.unmount()
+    }
+  )
 
   it('keeps the overview free of the App panel and duplicate mailbox metrics', async () => {
     route.meta.monitoringSection = 'overview'

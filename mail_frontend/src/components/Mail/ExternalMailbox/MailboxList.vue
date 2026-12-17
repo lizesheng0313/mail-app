@@ -141,7 +141,7 @@
           <span
             v-else-if="account.status === 'failed'"
             class="w-2 h-2 rounded-full flex-shrink-0 bg-red-500"
-            :title="`${t('externalMailbox.connectionFailed')}${account.error_message ? `: ${account.error_message}` : ''}`"
+            :title="`${t('externalMailbox.connectionFailed')}${account.error_message ? `: ${mailboxConnectionMessage(account.error_message)}` : ''}`"
           ></span>
           <span
             v-else
@@ -174,8 +174,8 @@
           :class="account.status === 'failed' ? 'text-red-500' : 'text-gray-600'"
         >
           <span v-if="hasMailboxError(account)">
-            {{ account.error_message }}
-            <button v-if="!isSendEmailView" type="button" class="mt-1.5 block text-xs font-medium text-primary-600 hover:text-primary-700" @click.stop="openIssueReport(account)">{{ reportedMailboxes[account.id] ? '已上报 · 查看进度' : '上报问题' }}</button>
+            {{ mailboxConnectionMessage(account.error_message) }}
+            <button v-if="!isSendEmailView" type="button" class="mt-1.5 block text-xs font-medium text-primary-600 hover:text-primary-700" @click.stop="openIssueReport(account)">{{ reportedMailboxes[account.id] ? '已上报 · 查看详情' : '上报问题' }}</button>
           </span>
           <span v-else>
             {{ getUpdatedText(account) }}
@@ -309,7 +309,7 @@ import { batchLoginAPI } from '@/api/batchLogin'
 import { unifiedAPI } from '@/api/unified'
 import { mailboxTagsAPI } from '@/api/mailboxTags'
 import { showMessage } from '@/utils/message'
-import { normalizeOAuthRecoveryErrorMessage } from '@/utils/oauthRecovery'
+import { isOutlookImapDisconnected, mailboxConnectionMessage, normalizeOAuthRecoveryErrorMessage } from '@/utils/oauthRecovery'
 import { formatTimestamp } from '@/utils/timeUtils'
 import { isTauri, getServerUrl } from '@/services/api'
 import { isAndroidApp } from '@/services/clientPlatform'
@@ -1080,6 +1080,11 @@ const fetchSingleMailbox = async (accountId: number) => {
         showMessage(t('externalMailbox.fetchSuccess'), 'success')
       } catch (e: any) {
         const message = typeof e === 'string' ? e : e.message || t('externalMailbox.fetchFailed')
+        if (isOutlookImapDisconnected(message)) {
+          const reason = mailboxConnectionMessage(message)
+          await batchLoginAPI.updateMailboxStatus(account.id, 'failed', reason)
+          throw new Error(reason)
+        }
         if (String(account.password || '').trim()) {
           try {
             const { invoke: nativeInvoke } = await import('@tauri-apps/api/core')

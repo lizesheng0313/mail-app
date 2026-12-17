@@ -230,6 +230,23 @@ describe('manual inbox refresh', () => {
       await flushPromises()
       await button.trigger('click')
       expect(collect).toHaveBeenCalledTimes(3)
+      page.fetchingExternalEmails = false
+      const loadAccounts = vi.fn()
+      page.externalMailboxListRef = { loadAccounts }
+      collect.mockResolvedValueOnce({ code: 1, message: 'NO User is authenticated but not connected.' } as any)
+      await page.fetchExternalMailboxEmails()
+      expect(showMessage).toHaveBeenCalledWith(expect.stringContaining('Outlook IMAP 未连接到邮箱'), 'error')
+      expect(loadAccounts).toHaveBeenCalledOnce()
+      const invoke = vi.fn()
+      const failed = { message: '微软已授权，但 Outlook IMAP 未连接到邮箱。', failure_kind: 'mailbox' }
+      const oauth = await import('@/services/desktopOAuthMailbox')
+      const { default: proxy } = await import('@/api/mailboxProxy')
+      vi.spyOn(proxy, 'getRuntimeProxy').mockResolvedValue({ code: 0, data: {} } as any)
+      vi.spyOn(oauth, 'runDesktopOAuthMailboxAction').mockRejectedValue(failed)
+      await expect(page.fetchOAuthMailboxOnceById(invoke, 8, {
+        account: { id: 8, password: 'fixture' }, allowInteractiveReauth: true
+      })).rejects.toBe(failed)
+      expect(invoke).not.toHaveBeenCalled()
     } finally { wrapper.unmount() }
   })
 

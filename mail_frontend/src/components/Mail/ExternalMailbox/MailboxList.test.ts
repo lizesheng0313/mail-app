@@ -30,6 +30,20 @@ const open = () => mount(ExternalMailboxList, {
 afterEach(() => { platform.android = false; vi.restoreAllMocks(); mocks.getAccounts.mockReset(); mocks.unsubscribe.mockReset() })
 
 describe('external mailbox configuration delivery', () => {
+  it('shows the specific IMAP error on existing failed rows and keeps reporting available', async () => {
+    mocks.getAccounts.mockResolvedValue({ code: 0, data: { accounts: [{
+      id: 7, email: 'owner@outlook.com', status: 'failed', protocol: 'imap', auth_type: 'oauth2',
+      error_message: 'IMAP OAuth2 认证失败: 微软 OAuth 已认证，但 Outlook IMAP 没有连接到邮箱。'
+    }] } })
+    const wrapper = open()
+    try {
+      await (wrapper.vm as any).loadAccounts()
+      expect(wrapper.text()).toContain('Outlook IMAP 未连接到邮箱')
+      expect(wrapper.text()).not.toContain('认证失败')
+      expect(wrapper.text()).toContain('上报问题')
+    } finally { wrapper.unmount() }
+  })
+
   it('refreshes the current page after verification and only exposes the linked address on the owner card', async () => {
     const account = { id: 7, email: 'owner@outlook.com', status: 'active', protocol: 'imap' }
     const address = 'long-recovery-address@example.test'

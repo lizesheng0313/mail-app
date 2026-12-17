@@ -141,6 +141,17 @@ describe('desktop OAuth token reuse', () => {
     expect(mocks.refresh).toHaveBeenCalledTimes(1)
     expect(action).toHaveBeenCalledTimes(2)
   })
+  it.each([
+    'NO User is authenticated but not connected.',
+    'IMAP OAuth2 认证失败: 微软 OAuth 已认证，但 Outlook IMAP 没有连接到邮箱。',
+    '微软已授权，但 Outlook IMAP 未连接到邮箱。'
+  ])('keeps the current authorization when IMAP cannot open the mailbox (%s)', async message => {
+    const failure = { message, failure_kind: 'mailbox' }
+    const action = vi.fn().mockRejectedValue(failure)
+    await expect(runDesktopOAuthMailboxAction(1, action)).rejects.toBe(failure)
+    expect(mocks.refresh).not.toHaveBeenCalled()
+    expect(action).toHaveBeenCalledTimes(1)
+  })
   it('invalidates tokens on account changes but retains them on proxy changes', async () => {
     await getDesktopOAuthAccessToken(1)
     invalidateDesktopMailboxes({ resource: 'proxy' })

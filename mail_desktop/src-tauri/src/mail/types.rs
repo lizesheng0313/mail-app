@@ -236,6 +236,7 @@ pub fn classify_external_mailbox_failure(message: &str) -> String {
     }
 
     let mailbox_markers = [
+        "outlook imap 未连接到邮箱",
         "登录成功但无法读取",
         "无法读取邮箱文件夹",
         "无法读取邮箱状态",
