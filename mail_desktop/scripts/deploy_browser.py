@@ -1,8 +1,11 @@
 """Jenkins publishes the pinned runtime files before publishing the client."""
 import hashlib
+import inspect
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import subprocess
 import tarfile
 from urllib.request import Request, urlopen
@@ -33,7 +36,43 @@ def verify(path, expected):
         raise ValueError(f'Browser component fingerprint mismatch: {path.name}')
 
 
-def download(release, version, repo):
+def public_head(name, size):
+    url = 'https://zjkdongao.cn/downloads/' + name
+    with urlopen(Request(url, method='HEAD'), timeout=30) as response:
+        if (response.status != 200 or response.url != url
+                or int(response.headers.get('Content-Length', 0)) != size):
+            raise ValueError(f'Public download unavailable: {name}')
+
+
+def reuse_existing(asset, expected):
+    """Reuse only identical, fully validated server artifacts. No server writes."""
+    server = os.environ['SERVER_USER'] + '@' + os.environ['SERVER_HOST']
+    remote = os.environ['DOWNLOAD_PATH'] + '/' + asset['name']
+    digest = asset.get('digest')
+    if not isinstance(digest, str) or not re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
+        return False
+    source = ('import hashlib,tarfile,sys\nfrom pathlib import Path\n'
+              + f'MAX_PACKAGE={MAX_PACKAGE!r}\n' + inspect.getsource(verify)
+              + "\np=Path(sys.argv[1])\n"
+              + "assert p.is_file() and not p.is_symlink() and p.stat().st_size==int(sys.argv[4])\n"
+              + "verify(p,sys.argv[2])\n"
+              + "h=hashlib.sha256()\nwith p.open('rb') as f:\n"
+              + " while data:=f.read(1048576): h.update(data)\n"
+              + "assert h.hexdigest()==sys.argv[3]\nprint('verified')\n")
+    command = shlex.join(['python3', '-', remote, expected, digest[7:], str(asset['size'])])
+    try:
+        result = subprocess.run(['ssh', *SSH_OPTIONS, server, command], input=source,
+                                text=True, capture_output=True, timeout=90, check=False)
+        if result.returncode != 0 or result.stdout.strip() != 'verified':
+            return False
+        public_head(asset['name'], asset['size'])
+    except (OSError, ValueError, TimeoutError, subprocess.TimeoutExpired):
+        return False
+    print('Reused verified component', asset['name'], flush=True)
+    return True
+
+
+def download(release, version, repo, reuse=None):
     if release['tag_name'] != 'v' + version or release.get('draft') or release.get('prerelease'):
         raise ValueError('Unexpected release')
     assets = {a['name']: a for a in release['assets']}
@@ -47,6 +86,8 @@ def download(release, version, repo):
         url = f'https://github.com/{repo}/releases/download/v{version}/{name}'
         if asset['browser_download_url'] != url or not 0 < asset['size'] <= MAX_PACKAGE:
             raise ValueError(f'Invalid release asset: {name}')
+        if reuse and reuse(asset, expected[target]):
+            continue
         path = ROOT / name
         with urlopen(url, timeout=120) as response:
             data = response.read(MAX_PACKAGE + 1)
@@ -70,15 +111,11 @@ def publish(path, sha):
         subprocess.run(['ssh', *SSH_OPTIONS, server,
                         f'echo "{sha}  {temp}" | sha256sum -c - && chmod 644 {temp} && mv -f {temp} {remote}'],
                        check=True)
-    url = 'https://zjkdongao.cn/downloads/' + path.name
-    with urlopen(Request(url, method='HEAD'), timeout=30) as response:
-        if (response.status != 200 or response.url != url
-                or int(response.headers.get('Content-Length', 0)) != path.stat().st_size):
-            raise ValueError(f'Public download unavailable: {path.name}')
-    print('Verified', path.name)
+    public_head(path.name, path.stat().st_size)
+    print('Verified', path.name, flush=True)
 
 
 if __name__ == '__main__':
     release = json.loads((ROOT / 'release.json').read_text(encoding='utf-8'))
-    for path, sha in download(release, os.environ['VERSION'], os.environ['REPO']):
+    for path, sha in download(release, os.environ['VERSION'], os.environ['REPO'], reuse=reuse_existing):
         publish(path, sha)

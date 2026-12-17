@@ -99,3 +99,54 @@ class BrowserComponentTest(unittest.TestCase):
                 assets.pop()
                 with self.assertRaises(KeyError):
                     deploy.download(release, version, 'example/mail')
+
+    def test_reuse_runs_full_archive_fingerprint_and_digest_validation(self):
+        import shlex
+        import subprocess
+        import sys
+        real_run = subprocess.run
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'driver'
+            root.mkdir()
+            (root / 'node').write_bytes(b'synthetic runtime')
+            digest = pack.fingerprint(root)
+            path = pack.package(root, Path(tmp), 'darwin-arm64', digest)
+            # package() also supports callers which only use its generated filename.
+            path = Path(tmp) / pack.package_name('darwin-arm64', digest)
+            original = path.read_bytes()
+            asset = dict(name=path.name, size=len(original), digest='sha256:' + hashlib.sha256(original).hexdigest())
+            def execute_remote(command, **kwargs):
+                args = shlex.split(command[-1])
+                return real_run([sys.executable, '-', *args[2:]], **kwargs)
+            with patch.dict(os.environ, SERVER_USER='ci', SERVER_HOST='server', DOWNLOAD_PATH=tmp), \
+                    patch.object(deploy.subprocess, 'run', side_effect=execute_remote), \
+                    patch.object(deploy, 'public_head') as public:
+                self.assertTrue(deploy.reuse_existing(asset, digest))
+                self.assertEqual(path.read_bytes(), original)
+                public.assert_called_once_with(path.name, len(original))
+                public.reset_mock()
+                self.assertFalse(deploy.reuse_existing({**asset, 'digest': 'sha256:' + '0' * 64}, digest))
+                self.assertFalse(deploy.reuse_existing(asset, '0' * 64))
+                self.assertFalse(deploy.reuse_existing({**asset, 'size': len(original)+1}, digest))
+                public.assert_not_called()
+
+    def test_validated_reuse_skips_the_network_download(self):
+        from unittest.mock import Mock
+        expected = '1' * 64
+        name = pack.package_name('darwin-arm64', expected)
+        asset = dict(name=name, size=123, digest='sha256:' + '2' * 64,
+                     browser_download_url='https://github.com/example/mail/releases/download/v9.8.7/' + name)
+        reuse = Mock(return_value=True)
+        with patch.object(deploy, 'lock', return_value={'darwin-arm64': expected}), \
+                patch.object(deploy, 'RELEASE_TARGETS', ['darwin-arm64']), \
+                patch.object(deploy, 'urlopen') as get:
+            self.assertEqual(deploy.download({'tag_name':'v9.8.7', 'assets':[asset]}, '9.8.7', 'example/mail', reuse), [])
+            reuse.assert_called_once_with(asset, expected)
+            get.assert_not_called()
+
+    @patch.dict(os.environ, SERVER_USER='ci', SERVER_HOST='server', DOWNLOAD_PATH='/downloads')
+    @patch.object(deploy.subprocess, 'run')
+    def test_unavailable_server_does_not_claim_reuse(self, run):
+        import subprocess
+        run.side_effect = subprocess.TimeoutExpired('ssh', 90)
+        self.assertFalse(deploy.reuse_existing({'name':'component.tar.gz','size':123,'digest':'sha256:'+'1'*64}, '2'*64))
