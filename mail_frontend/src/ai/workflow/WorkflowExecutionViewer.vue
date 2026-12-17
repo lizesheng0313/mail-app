@@ -11,7 +11,8 @@
     <WorkflowSubflowRun :bindings="bindings" v-if="nestedStep" :workflow="nestedStep.parameters.workflow" :parent-id="'step:' + nestedStep.step_id" :tools="tools" :nodes="nodes" :logs="logs" :now="now" :status="status" @close="nestedStepId = ''" />
     <main class="relative min-h-0 flex-1 overflow-hidden">
       <WorkflowGraph v-if="draft" ref="graph" :draft="draft" :tools="tools" :selected-id="selectedId" disabled initial-overview
-        :results="results" :log-counts="logCounts" :now="now" @logs="showNodeLogs" @select="selectNode" @zoom="zoom = $event" />
+        :projection="tree" :rounds="frameRun?.rounds" :scopes="frameRun?.scopes" @round="pickRound"
+        :results="frameRun?.current || results" :log-counts="logCounts" :now="now" @logs="showNodeLogs" @select="selectNode" @zoom="zoom = $event" />
       <div v-else class="grid h-full place-items-center px-6 text-sm text-gray-500" role="status">{{ t(loading ? 'common.loading' : 'workflowCanvas.snapshotUnavailable') }}</div>
       <div v-if="error" role="alert" class="absolute left-4 right-4 top-4 rounded-lg border border-red-100 bg-white px-3 py-2 text-xs text-red-600">
         {{ error }} <button type="button" class="ml-2 text-primary-700" @click="load">{{ t('common.retry') }}</button>
@@ -26,8 +27,8 @@
       <WorkflowRunLog v-if="!draft && !loading" class="absolute inset-x-4 top-12 bottom-4 rounded-xl border border-gray-200 bg-white p-4" :logs="logs" :status="''" :error="connectionError" compact />
       <p v-else-if="connectionError" role="alert" class="absolute left-4 top-4 text-xs text-amber-600">{{ connectionError }}</p>
     </main>
-    <WorkflowRunLogPanel :bindings="bindings" v-if="draft" v-model:open="logsOpen" v-model:node-id="selectedId" :logs="logs" :status="''" :error="connectionError"
-      :active-node="activeNodeTitle" :node-title="graphOf(draft).nodes.find(node => node.id === selectedId)?.title" />
+    <WorkflowRunLogPanel :bindings="bindings" v-if="draft" v-model:open="logsOpen" v-model:node-id="selectedId" :logs="frameRun?.forNode(selectedId) || logs" :status="''" :error="connectionError"
+      :active-node="activeNodeTitle" :node-title="tree?.nodes.get(selectedId)?.node.title" />
   </section>
 </template>
 
@@ -41,6 +42,7 @@ import { executionAssistantContext } from '@/services/unifiedAssistant'
 import { authoringApi, streamRun } from './api'
 import { graphOf, normalizeDraft, type Draft } from './model'
 import { formatDuration, type AuxiliaryReceipt, type NodeRun, type RunLog } from './execution'
+import { frameRuns, frameTree, isFrame } from './frameCanvas'
 import WorkflowGraph from './WorkflowGraph.vue'
 import WorkflowRunLog from './WorkflowRunLog.vue'
 import WorkflowRunLogPanel from './WorkflowRunLogPanel.vue'
@@ -71,6 +73,10 @@ const results = computed<Record<string, NodeRun>>(() => {
   }
   return values
 })
+const tree = computed(() => draft.value ? frameTree(draft.value) : undefined)
+const pickedRounds = ref<Record<string, string>>({})
+function pickRound(id: string, scope: string) { pickedRounds.value[id] = scope }
+const frameRun = computed(() => tree.value && frameRuns(tree.value, results.value, logs.value, pickedRounds.value))
 const logCounts = computed(() => {
   const counts: Record<string, number> = {}
   for (const log of logs.value) if (log.node_id) counts[log.node_id] = (counts[log.node_id] || 0) + 1
@@ -86,7 +92,7 @@ function selectNode(kind: string, id: string) {
   if (kind !== 'node') return
   showNodeLogs(id)
   const step = draft.value?.steps.find(step => id === 'step:' + step.step_id)
-  if (step?.parameters?.workflow?.steps) nestedStepId.value = step.step_id
+  if (!isFrame(step) && step?.parameters?.workflow?.steps) nestedStepId.value = step.step_id
 }
 async function legacyLogs(current: number) {
   const record = props.execution
@@ -107,7 +113,7 @@ async function load() {
   const connection = controller, current = ++generation
   draft.value = null; tools.value = []; logs.value = []; bindings.value = []; nodes.value = {}; selectedId.value = ''; error.value = ''; connectionError.value = ''
   logsOpen.value = true
-  nestedStepId.value = ''
+  nestedStepId.value = ''; pickedRounds.value = {}
   loading.value = true; offset.value = 0; status.value = normalizedStatus(props.execution.status)
   started.value = null; finishedDuration.value = typeof props.execution.duration === 'number' ? props.execution.duration : null
   const executionId = Number(props.execution.id)

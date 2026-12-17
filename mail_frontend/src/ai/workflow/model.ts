@@ -1,6 +1,7 @@
 export type CanvasNode = {
   id: string; kind: 'start' | 'action' | 'end'; title: string; step_id?: string
   position: { x: number; y: number }; color?: string; icon?: string; note?: string; group?: string; failure_output?: boolean
+  folded?: boolean; reverse?: boolean
 }
 export type CanvasEdge = { id: string; source: string; target: string; branch?: string; title?: string; color?: string; line?: string }
 export type Draft = {
@@ -14,15 +15,20 @@ export const palette: Record<string, string> = {
 export const graphOf = (draft: Draft) => draft.settings.workflow_canvas as {
   version: number; execution: string; revision: number; nodes: CanvasNode[]; edges: CanvasEdge[]
   direction?: 'vertical' | 'horizontal'
+  manualLayout?: boolean
   groups?: { id: string; title: string; color?: string; collapsed?: boolean }[]
 }
-export function normalizeDraft(value: Partial<Draft> = {}): Draft {
+export function normalizeDraft(value: Partial<Draft> = {}, depth = 0): Draft {
   const draft = clone({ name: '', description: '', steps: [], variables: {}, settings: {}, ...value }) as Draft
   draft.description ??= ''
   draft.steps.forEach((step, index) => {
     step.step_id = String(step.step_id || step.id || `legacy_${index + 1}`)
     if (!step.action && step.action_key) step.action = step.action_key
     step.name ??= step.action || `步骤 ${index + 1}`
+    if (depth < 6 && ['builtin:loop', 'builtin:subworkflow'].includes(step.plugin_id) &&
+      Array.isArray(step.parameters?.workflow?.steps)) {
+      step.parameters.workflow = normalizeDraft(step.parameters.workflow, depth + 1)
+    }
   })
   if (draft.settings.workflow_canvas?.version === 1) return draft
   const nodes: CanvasNode[] = [
@@ -79,6 +85,7 @@ export function findInsertionPosition(
 }
 export function arrange(draft: Draft) {
   const graph = graphOf(draft)
+  delete graph.manualLayout
   const rank = new Map<string, number>()
   const start = graph.nodes.find(node => node.kind === 'start')
   if (start) rank.set(start.id, 0)

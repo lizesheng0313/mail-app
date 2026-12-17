@@ -5,11 +5,9 @@ export const isAndroidApp = () =>
   typeof (window as any).FeiMaoMobile?.postMessage === 'function'
 
 export const isTauri = () => {
+  if (typeof window === 'undefined') return false
   const hasTauriGlobal = '__TAURI__' in window || '__TAURI_INTERNALS__' in window
-  const isTauriProtocol = window.location.protocol === 'tauri:' ||
-    window.location.hostname === 'tauri.localhost' ||
-    (window.location.hostname === 'localhost' && window.location.port === '')
-  return hasTauriGlobal || isTauriProtocol
+  return hasTauriGlobal || window.location.protocol === 'tauri:' || window.location.hostname === 'tauri.localhost'
 }
 
 export const getClientPlatform = (): ClientPlatform => isAndroidApp() ? 'android' : isTauri() ? 'desktop' : 'web'

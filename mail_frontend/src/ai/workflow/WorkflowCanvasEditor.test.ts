@@ -5,18 +5,21 @@ import Editor from './WorkflowCanvasEditor.vue'
 import WorkflowGraph from './WorkflowGraph.vue'
 import WorkflowBrowser from './WorkflowBrowser.vue'
 import WorkflowNodeConfig from './WorkflowNodeConfig.vue'
+import MailboxPicker from '@/components/Mail/MailboxPicker/index.vue'
 import WorkflowTriggers from './WorkflowTriggers.vue'
 import WorkflowTriggerInput from './WorkflowTriggerInput.vue'
 import WorkflowRunLog from './WorkflowRunLog.vue'
 import WorkflowRunLogPanel from './WorkflowRunLogPanel.vue'
 import { normalizeDraft, savePayload } from './model'
+import { blankFrame, frameTree } from './frameCanvas'
 import { workflowAssistant } from '@/services/unifiedAssistant'
 
 const mocks = vi.hoisted(() => ({
   catalog: vi.fn(), apply: vi.fn(), validate: vi.fn(), preview: vi.fn(), run: vi.fn(), versions: vi.fn(), version: vi.fn(),
   createWorkflow: vi.fn(), updateWorkflow: vi.fn(), getWorkflow: vi.fn(), executeWorkflow: vi.fn(), exportWorkflow: vi.fn(), streamChat: vi.fn(), streamRun: vi.fn(),
-  message: vi.fn(), get: vi.fn(), post: vi.fn(), desktop: vi.fn()
+  message: vi.fn(), get: vi.fn(), post: vi.fn(), desktop: vi.fn(), registerBrowser: vi.fn()
 }))
+vi.mock('@/services/realtimeClient', () => ({ ensureDesktopBrowser: mocks.registerBrowser }))
 vi.mock('./api', () => ({ authoringApi: mocks, streamChat: mocks.streamChat, streamRun: mocks.streamRun }))
 vi.mock('@/api/workflow', () => ({ workflowApi: mocks }))
 vi.mock('@/utils/message', () => ({ showMessage: mocks.message }))
@@ -42,6 +45,7 @@ const button = (wrapper: any, label: string) => wrapper.findAll('button').find((
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.desktop.mockReturnValue(false)
+  mocks.registerBrowser.mockResolvedValue('ready')
   mocks.catalog.mockResolvedValue({ code: 0, data: {
     tools: [{ name: 'extract', title: '邮件提取', plugin_id: 'email_content_extractor', action: 'extract_urls_from_email' }],
     skills: [], agent_ready: true
@@ -53,6 +57,29 @@ beforeEach(() => {
 })
 
 describe('canvas workflow migration', () => {
+  it('blocks save and run on rejected registration, then submits once when the desktop recovers', async () => {
+    mocks.desktop.mockReturnValue(true)
+    const workflow = { name: '桌面流程', steps: [{ step_id: 'open', name: '打开网址',
+      plugin_id: 'local_browser', action: 'open_browser', parameters: {} }] }
+    mocks.registerBrowser.mockResolvedValueOnce('loginRequired').mockResolvedValueOnce('offline')
+    mocks.run.mockResolvedValue({ code: 0, data: { status: 'executing', execution_id: 20 } })
+    const wrapper = shallowMount(Editor, { props: { workflow } })
+    await flushPromises()
+    await button(wrapper, 'workflowCanvas.save').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('workflowBrowser.loginRequired')
+    expect(mocks.createWorkflow).not.toHaveBeenCalled()
+    await button(wrapper, 'workflowCanvas.run').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('workflowBrowser.offline')
+    expect(mocks.run).not.toHaveBeenCalled()
+    await button(wrapper, 'workflowCanvas.run').trigger('click')
+    await flushPromises()
+    expect(mocks.run).toHaveBeenCalledOnce()
+    expect(mocks.executeWorkflow).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('adds only available steps in the manual editor without asking the assistant or running the task', async () => {
     mocks.catalog.mockResolvedValue({ code: 0, data: { agent_ready: false, tools: [
       { name: 'extract', title: '提取邮件链接', workflow_visible: true, plugin_id: 'email_content_extractor', action: 'extract_urls_from_email' },
@@ -81,6 +108,118 @@ describe('canvas workflow migration', () => {
     expect(mocks.streamChat).not.toHaveBeenCalled()
     expect(mocks.executeWorkflow).not.toHaveBeenCalled()
     wrapper.unmount()
+  })
+
+  it('builds a loop from the palette, protects main-only actions and appends an inner node on the same canvas', async () => {
+    const loop = { name: 'repeat', title: '循环', plugin_id: 'builtin:loop', action: 'loop', workflow_visible: true }
+    const log = { name: 'print', title: '日志输出', plugin_id: 'builtin:log', action: 'log', workflow_visible: true }
+    const input = { name: 'prompt', title: '输入', plugin_id: 'mail:request_mailboxes', action: 'request_mailboxes',
+      workflow_visible: true, interactive: true, _meta: { root_only: true } }
+    mocks.catalog.mockResolvedValue({ code: 0, data: { tools: [loop, log, input] } })
+    mocks.apply.mockImplementationOnce((_, [op]) => ({ code: 0, data: normalizeDraft({ steps: [
+      { step_id: 'batch', plugin_id: loop.plugin_id, action: loop.action, name: op.title, parameters: op.parameters }
+    ] }) })).mockResolvedValueOnce({ code: 0, data: normalizeDraft({ steps: [
+      { step_id: 'inside', plugin_id: log.plugin_id, action: log.action, name: log.title, parameters: {} }
+    ] }) })
+    const wrapper = shallowMount(Editor, { global: { stubs: { WorkflowNodePicker: false, WorkflowNodeCard: false } } })
+    try {
+      await flushPromises()
+      const graph = wrapper.getComponent(WorkflowGraph)
+      expect(wrapper.find('[data-tool-name="frame:group"]').exists()).toBe(false)
+      await wrapper.get('[data-category=frames] [data-tool-name=repeat]').trigger('click')
+      await flushPromises()
+      expect(mocks.apply.mock.calls[0][1][0].parameters).toMatchObject({ count: 1, workflow: { steps: [] } })
+      expect(mocks.apply.mock.calls[0][2]).toBe(true)
+      await button(wrapper, 'workflowCanvas.run').trigger('click')
+      expect(wrapper.text()).toContain('workflowCanvas.frames.empty')
+      expect(mocks.run).not.toHaveBeenCalled()
+      await wrapper.get('[data-tool-name=prompt]').trigger('click')
+      expect(wrapper.text()).toContain('workflowCanvas.frames.mainOnly')
+      expect(mocks.apply).toHaveBeenCalledOnce()
+      const inner = graph.props('draft').steps[0].parameters.workflow
+      expect(inner.steps).toHaveLength(0)
+      await wrapper.get('[data-tool-name=print]').trigger('click')
+      await flushPromises()
+      expect(mocks.apply.mock.calls[1][0]).toBe(inner)
+      expect(mocks.apply.mock.calls[1][2]).toBe(true)
+      expect(graph.props('selectedId')).toBe('step:batch/step%3Ainside')
+      expect(graph.props('draft').steps).toHaveLength(1)
+      expect(graph.props('draft').steps[0].parameters.workflow.steps[0].action).toBe('log')
+      expect(wrapper.findAllComponents(WorkflowGraph)).toHaveLength(1)
+      await wrapper.get('button[aria-label="workflowCanvas.undo"]').trigger('click')
+      expect(graph.props('draft').steps[0].parameters.workflow.steps).toEqual([])
+      await wrapper.get('button[aria-label="workflowCanvas.redo"]').trigger('click')
+      expect(graph.props('draft').steps[0].parameters.workflow.steps).toHaveLength(1)
+    } finally { wrapper.unmount() }
+  })
+
+  it('drops a palette card into the pointed frame once even when a native drag and click follow', async () => {
+    const workflow = normalizeDraft({ steps: ['first', 'second'].map(step_id => ({
+      step_id, plugin_id: 'builtin:subworkflow', action: 'subworkflow', parameters: { workflow: blankFrame(step_id) }
+    })) })
+    const entry = frameTree(workflow).nodes.get('step:second')!
+    const log = { name: 'print', title: '日志输出', plugin_id: 'builtin:log', action: 'log', workflow_visible: true }
+    mocks.catalog.mockResolvedValue({ code: 0, data: { tools: [log] } })
+    mocks.apply.mockResolvedValue({ code: 0, data: normalizeDraft({ name: 'second', steps: [
+      { step_id: 'inside', plugin_id: log.plugin_id, action: log.action, name: log.title, parameters: {} }
+    ] }) })
+    const project = () => ({ x: entry.absolute.x + 80, y: entry.absolute.y + 100 })
+    const wrapper = shallowMount(Editor, { props: { workflow }, global: { stubs: {
+      WorkflowNodePicker: false, WorkflowNodeCard: false,
+      WorkflowGraph: { name: 'WorkflowGraph', props: ['draft'], template: '<div />', methods: { project } }
+    } } })
+    const previous = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => wrapper.get('main').element })
+    try {
+      await flushPromises()
+      const card = wrapper.get('[data-tool-name=print]')
+      const pointer = (name: string, x: number) => new MouseEvent(name, { clientX: x, clientY: 120, bubbles: true, cancelable: true })
+      card.element.dispatchEvent(pointer('pointerdown', 40))
+      const transfer = { setData: vi.fn() }
+      await card.trigger('dragstart', { dataTransfer: transfer })
+      expect(transfer.setData).not.toHaveBeenCalled()
+      window.dispatchEvent(pointer('pointermove', 550))
+      window.dispatchEvent(pointer('pointerup', 550))
+      window.dispatchEvent(pointer('click', 550))
+      await flushPromises()
+      expect(mocks.apply).toHaveBeenCalledOnce()
+      expect(mocks.apply.mock.calls[0][0].name).toBe('second')
+      const steps = wrapper.getComponent({ name: 'WorkflowGraph' }).props('draft').steps
+      expect(steps[0].parameters.workflow.steps).toHaveLength(0)
+      expect(steps[1].parameters.workflow.steps).toHaveLength(1)
+    } finally {
+      if (previous) Object.defineProperty(document, 'elementFromPoint', previous)
+      else Reflect.deleteProperty(document, 'elementFromPoint')
+      wrapper.unmount()
+    }
+  })
+
+  it('adds an independent arrival node with a single owned mailbox reference and retains its wait settings', async () => {
+    const item = { name: 'wait', title: '等待邮件', category: 'email', plugin_id: 'mail:wait_email',
+      action: 'wait_email', workflow_visible: true, inputSchema: { properties: {
+        mailbox: { type: 'object' }, timeout: { type: 'integer', default: 60 }, since: { type: 'string', default: 'start' }
+      } } }
+    mocks.catalog.mockResolvedValue({ code: 0, data: { tools: [item] } })
+    mocks.apply.mockImplementationOnce((_, [op]) => ({ code: 0, data: normalizeDraft({ steps: [
+      { step_id: 'arrival', plugin_id: item.plugin_id, action: item.action, name: item.title, parameters: op.parameters }
+    ] }) }))
+    const wrapper = shallowMount(Editor, { global: { stubs: {
+      WorkflowNodePicker: false, WorkflowNodeCard: false, WorkflowNodeConfig: false
+    } } })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-tool-name=wait]').trigger('click')
+      await flushPromises()
+      const picker = wrapper.getComponent(MailboxPicker)
+      expect(picker.props('single')).toBe(true)
+      picker.vm.$emit('update:modelValue', [{ type: 'hosted', id: 9, email: 'private@example.test' }])
+      await flushPromises()
+      const draft = wrapper.getComponent(WorkflowGraph).props('draft')
+      expect(draft.steps[0].parameters).toEqual({ mailbox: { type: 'hosted', id: 9 }, timeout: 60, since: 'start' })
+      expect(JSON.stringify(draft)).not.toContain('private@example.test')
+      expect(wrapper.find('[data-field="parameters:mailbox"]').exists()).toBe(false)
+      expect(mocks.run).not.toHaveBeenCalled()
+    } finally { wrapper.unmount() }
   })
 
   it('finds the reusable mailbox node, keeps only references and undoes edits', async () => {

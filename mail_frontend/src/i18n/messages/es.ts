@@ -19,6 +19,8 @@ export default {
     introduction: "¿Qué correo quieres escribir?",
   },
   workflowBrowser: {
+    loginRequired: 'Vuelve a iniciar sesión en la aplicación de escritorio e inténtalo de nuevo.',
+    offline: 'La conexión con el navegador local aún no está lista. Inténtalo de nuevo en unos instantes.',
     downloading: 'Descargando el componente del navegador',
     ready: 'Componente del navegador listo',
     installFailed: 'No se pudo instalar el componente del navegador. Vuelve a intentarlo.',
@@ -174,6 +176,29 @@ export default {
       "unread": "No leído"
   },
   workflowCanvas: {
+    frames: {
+      mainOnly: "Este nodo solo se admite en el lienzo principal.",
+      previous: "Vuelta anterior",
+      title: "Grupos de flujo",
+      group: "Grupo",
+      loop: "Bucle",
+      add: "Añadir nodo",
+      target: "Añadir a {name}",
+      entry: "Entrada",
+      exit: "Salida",
+      roundEnd: "Fin de vuelta",
+      next: "Siguiente vuelta",
+      expand: "Expandir",
+      mode: "Tipo de bucle",
+      times: "Por cantidad",
+      list: "Por lista",
+      item: "Elemento actual",
+      index: "Índice actual",
+      stop: "Detener",
+      proceed: "Continuar",
+      limit: "Hasta 6 niveles",
+      empty: "Añade un nodo a {name}",
+    },
     extraction: {
       title: "Extraer contenido del correo", type: "Tipo de contenido", links: "Enlaces", addresses: "Direcciones de correo",
       phones: "Números de teléfono", custom: "Texto personalizado", codes: "Códigos de verificación", result_mode: "Resultados",
@@ -375,6 +400,8 @@ export default {
       "addAddress": "Abrir añadir correo",
       "address": "Introducir correo de recuperación",
       "requestCode": "Solicitar código",
+      "arrival": "Esperar correo",
+      "auxInbox": "Buzón auxiliar actual",
       "waitCode": "Esperar código por correo",
       "code": "Introducir código",
       "submitCode": "Enviar código",
@@ -1665,7 +1692,7 @@ export default {
     "deleteFailed": "Error al eliminar"
   },
   workspaceGuide: {
-    reset: "Restablecer guías",
+    reset: "Guía de inicio",
     resetDone: "Guías restablecidas",
     skip: "Omitir",
     back: "Atrás",

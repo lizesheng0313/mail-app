@@ -19,6 +19,8 @@ export default {
     introduction: "Que e-mail você quer escrever?",
   },
   workflowBrowser: {
+    loginRequired: 'Entre novamente no aplicativo para computador e tente de novo.',
+    offline: 'A conexão com o navegador local ainda não está pronta. Tente novamente em instantes.',
     downloading: 'Baixando o componente do navegador',
     ready: 'Componente do navegador pronto',
     installFailed: 'Falha ao instalar o componente do navegador. Tente novamente.',
@@ -174,6 +176,29 @@ export default {
       "unread": "Não lida"
   },
   workflowCanvas: {
+    frames: {
+      mainOnly: "Este nó só pode ser usado na tela principal.",
+      previous: "Iteração anterior",
+      title: "Grupos de fluxo",
+      group: "Grupo",
+      loop: "Loop",
+      add: "Adicionar nó",
+      target: "Adicionar a {name}",
+      entry: "Entrada",
+      exit: "Saída",
+      roundEnd: "Fim da iteração",
+      next: "Próxima iteração",
+      expand: "Expandir",
+      mode: "Modo de repetição",
+      times: "Por contagem",
+      list: "Por lista",
+      item: "Item atual",
+      index: "Índice atual",
+      stop: "Parar",
+      proceed: "Continuar",
+      limit: "Até 6 níveis",
+      empty: "Adicione um nó a {name}",
+    },
     extraction: {
       title: "Extrair conteúdo do e-mail", type: "Tipo de conteúdo", links: "Links", addresses: "Endereços de e-mail",
       phones: "Números de telefone", custom: "Texto personalizado", codes: "Códigos de verificação", result_mode: "Resultados",
@@ -375,6 +400,8 @@ export default {
       "addAddress": "Abrir adicionar email",
       "address": "Inserir email de recuperação",
       "requestCode": "Solicitar código",
+      "arrival": "Aguardar e-mail",
+      "auxInbox": "Caixa auxiliar atual",
       "waitCode": "Aguardar código por email",
       "code": "Inserir código",
       "submitCode": "Enviar código",
@@ -1665,7 +1692,7 @@ export default {
     "deleteFailed": "Falha na exclusão"
   },
   workspaceGuide: {
-    reset: "Redefinir guias",
+    reset: "Guia de introdução",
     resetDone: "Guias redefinidos",
     skip: "Pular",
     back: "Voltar",

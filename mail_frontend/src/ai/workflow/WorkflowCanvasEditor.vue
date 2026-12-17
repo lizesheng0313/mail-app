@@ -40,14 +40,15 @@
     <WorkflowBrowser v-if="browserOpen" :channel="browserChannel" :busy="locked" :previous="onlineSteps.length"
       @close="browserOpen = false" @bind="bindBrowser" @convert="convertBrowser" />
     <div ref="workspaceArea" class="relative flex min-h-0 flex-1">
-      <WorkflowNodePicker :steps="manualSteps" :locked="locked" :desktop="isTauri()" :start-collapsed="!!initialPrompt"
+      <WorkflowNodePicker ref="picker" :target-title="targetFrame?.node.title" @untarget="insertFrame = ''" :steps="manualSteps" :locked="locked" :desktop="isTauri()" :start-collapsed="!!initialPrompt"
         :browser-channel="browserChannel" :previous="onlineSteps.length" :other-device="otherBrowserDevice"
         @dock="paletteRight = $event"
-        @add="addManualStep" @drag="draggedStep = $event" @browser="browserOpen = true" @directories="directoriesOpen = true" />
+        @add="addManualStep" @place="placeStep" @drag="draggedStep = $event" @browser="browserOpen = true" @directories="directoriesOpen = true" />
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <main ref="canvasArea" tabindex="0" class="relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none"
         @dragover="allowStepDrop" @drop="dropStep" @keydown="onCanvasKeydown">
-        <WorkflowGraph :key="graphOf(draft).direction || 'horizontal'" ref="graphRef" :draft="draft" :tools="tools" :selected-id="selectedId" :disabled="locked" :results="graphResults" :active-edges="previewEdges" :log-counts="logCounts" :now="serverNow" @logs="showNodeLogs" @configure="inspectLogConfiguration"
+        <WorkflowGraph :key="graphOf(draft).direction || 'horizontal'" ref="graphRef" :draft="draft" :tools="tools" :selected-id="selectedId" :disabled="locked" :results="frameRun.current" :projection="tree" :rounds="frameRun.rounds" :scopes="frameRun.scopes"
+                       @fold="foldFrame" @insert="chooseFrame" @round="pickRound" :active-edges="previewEdges" :log-counts="logCounts" :now="serverNow" @logs="showNodeLogs" @configure="inspectLogConfiguration"
                        @select="selectObject" @move="moveNode" @connect="connectNodes" @zoom="zoom = $event" />
         <div class="canvas-toolbar absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-gray-200 bg-white p-1.5 shadow-sm"
              role="toolbar" :aria-label="t('workflowCanvas.canvasTools')">
@@ -137,14 +138,14 @@
             </label>
           </div>
           <WorkflowNodeConfig v-if="selectedStep" :step="selectedStep" :tool="selectedTool" :disabled="locked" :references="references"
-                              :extractors="extractors" @extraction="changeExtraction" @subworkflow="openSubworkflow"
-                              :edits="configEdits[selectedStep.step_id] || {}" :errors="configErrors[selectedStep.step_id] || {}"
+                              :extractors="extractors" @extraction="changeExtraction" @subworkflow="openSubworkflow" @loop-mode="changeLoopMode"
+                              :edits="configEdits[selectedId] || {}" :errors="configErrors[selectedId] || {}"
                               @begin="beginVisual" @end="endVisual" @edit="updateConfiguration" @mailboxes="changeMailboxes" />
           <label v-if="selectedStep" class="mt-4 flex items-center gap-3 text-xs text-gray-500">
             <span>{{ t('workflowCanvas.branch_failure') }}</span>
             <input type="checkbox"
-                   :checked="selectedObject?.failure_output || graphOf(draft).edges.some(edge => edge.source === selectedId && edge.branch === 'failure')"
-                   :disabled="locked || graphOf(draft).edges.some(edge => edge.source === selectedId && edge.branch === 'failure')"
+                   :checked="selectedObject?.failure_output || hasFailureEdge"
+                   :disabled="locked || hasFailureEdge"
                    @change="setAppearance('failure_output', ($event.target as HTMLInputElement).checked)" />
           </label>
           <WorkflowTriggers v-if="triggerSelected" :items="triggerItems" :disabled="locked" :edits="triggerEdits" :errors="triggerErrors"
@@ -152,10 +153,9 @@
                             @begin="beginVisual" @end="endVisual" />
         </section>
       </main>
-      <WorkflowSubflowNodes v-if="!currentExecution" :draft="draft" :tools="tools" :disabled="locked" @open="openSubworkflow" />
-      <WorkflowRunLogPanel :bindings="bindings" v-if="currentExecution" v-model:open="logsOpen" v-model:node-id="logNodeId" :logs="runLogs" :status="runStatus" :duration="totalDuration" :error="logError"
+      <WorkflowRunLogPanel :bindings="bindings" v-if="currentExecution" v-model:open="logsOpen" v-model:node-id="logNodeId" :logs="frameRun.forNode(logNodeId)" :status="runStatus" :duration="totalDuration" :error="logError"
         :configurable="!locked && logNodeId !== 'end'" @configure="inspectLogConfiguration"
-        :active-node="activeNodeTitle" :node-title="graphOf(draft).nodes.find(node => node.id === logNodeId)?.title" />
+        :active-node="activeNodeTitle" :node-title="tree.nodes.get(logNodeId)?.node.title" />
       </div>
 
         <template v-if="!unified">
@@ -259,6 +259,7 @@ import { isTauri } from '@/services/clientPlatform'
 import LocalDirectories from './LocalDirectories.vue'
 import WorkflowBrowser from './WorkflowBrowser.vue'
 import { browserDeviceId } from '@/services/workflowDevice'
+import { ensureDesktopBrowser } from '@/services/realtimeClient'
 import WorkflowGraph from './WorkflowGraph.vue'
 import WorkflowNodePicker from './WorkflowNodePicker.vue'
 import { isPlatform, paletteSteps, platformRestriction, type PaletteStep } from './platformNodes'
@@ -272,14 +273,14 @@ import WorkflowTriggers from './WorkflowTriggers.vue'
 import { formatDuration, type AuxiliaryReceipt, type NodeRun, type RunLog } from './execution'
 import { authoringApi, streamChat, streamRun } from './api'
 import { arrange, clone, findInsertionPosition, graphOf, normalizeDraft, savePayload, type Draft } from './model'
-import { fieldId, fieldValue, findActionTool, parseField, setFieldValue, upstreamOutputs, type ConfigField } from './configuration'
+import { fieldId, fieldValue, findActionTool, parseField, setFieldValue, upstreamOutputs, type OutputReference, type ConfigField } from './configuration'
 import { addDraftTrigger, managedTriggers, removeDraftTrigger, scheduleOf, triggersOf, updateDraftTrigger, type WorkflowTrigger } from './triggers'
 import { asLocalBrowser, containsDesktopTool, onlineBrowserSteps } from './availability'
 import WorkflowInteraction from './WorkflowInteraction.vue'
 import WorkflowTriggerInput from './WorkflowTriggerInput.vue'
 import WorkflowRunLogPanel from './WorkflowRunLogPanel.vue'
 import WorkflowSubflowRun from './WorkflowSubflowRun.vue'
-import WorkflowSubflowNodes from './WorkflowSubflowNodes.vue'
+import { frameTree, frameRuns, moveInFrame, makeRoom, keepLayout, freeRootPosition, scopedId, groupTool, blankFrame, appendable, isFrame, isLoop } from './frameCanvas'
 import { ArrowsRightLeftIcon, ArrowsUpDownIcon } from '@heroicons/vue/24/outline'
 import { notifyAuxiliaryBindingCompleted } from '@/services/mailboxChanges'
 import { assistantVisible, registerWorkflowAssistant } from '@/services/unifiedAssistant'
@@ -328,6 +329,12 @@ const assistantDragging = ref(false)
 const assistantPosition = ref<{ x: number; y: number } | null>(null)
 const selectedKind = ref('')
 const selectedId = ref('')
+const picker = ref<InstanceType<typeof WorkflowNodePicker>>()
+const insertFrame = ref('')
+const tree = computed(() => frameTree(draft.value))
+const targetFrame = computed(() => tree.value.nodes.get(insertFrame.value))
+const pickedRounds = ref<Record<string, string>>({})
+function pickRound(id: string, scope: string) { pickedRounds.value[id] = scope }
 const saving = ref(false)
 const exporting = ref(false)
 const busy = ref(false)
@@ -351,7 +358,7 @@ const totalDuration = computed(() => running.value && runStartedAt.value != null
 const runStatus = ref('')
 const currentExecution = ref<number | null>(null)
 const bindings = ref<AuxiliaryReceipt[]>([])
-watch(currentExecution, () => { bindings.value = [] }, { flush: 'sync' })
+watch(currentExecution, () => { bindings.value = []; pickedRounds.value = {}; insertFrame.value = '' }, { flush: 'sync' })
 const logNodeId = ref('')
 const logsOpen = ref(false)
 function showNodeLogs(id: string) { logNodeId.value = id; logsOpen.value = true }
@@ -369,6 +376,7 @@ const graphResults = computed<Record<string, NodeRun>>(() => {
   }
   return results
 })
+const frameRun = computed(() => frameRuns(tree.value, graphResults.value, runLogs.value, pickedRounds.value))
 const activeNodeTitle = computed(() => graphOf(draft.value).nodes.filter(node => nodeResults.value[node.id]?.status === 'running')
   .map(node => node.title).join(' · '))
 const logCounts = computed(() => {
@@ -407,20 +415,36 @@ let disposed = false
 let stopAssistantDrag = () => {}
 let unregisterAssistant: (() => void) | undefined
 
+const selectedEntry = computed(() => selectedKind.value === 'node' ? tree.value.nodes.get(selectedId.value) : undefined)
 const selectedObject = computed<any>(() => selectedKind.value === 'node'
-  ? graphOf(draft.value).nodes.find(node => node.id === selectedId.value)
-  : selectedKind.value === 'edge' ? graphOf(draft.value).edges.find(edge => edge.id === selectedId.value)
+  ? selectedEntry.value?.node
+  : selectedKind.value === 'edge' ? tree.value.edges.get(selectedId.value)?.edge
   : selectedKind.value === 'group' ? graphOf(draft.value).groups?.find(group => group.id === selectedId.value) : null)
-const selectedStep = computed(() => selectedKind.value === 'node' && selectedObject.value?.kind === 'action'
-  ? draft.value.steps.find(step => step.step_id === selectedObject.value.step_id) : undefined)
+const selectedStep = computed(() => selectedEntry.value?.step)
+const hasFailureEdge = computed(() => {
+  const entry = selectedEntry.value
+  return entry && graphOf(entry.draft).edges.some(e => e.source === entry.node.id && e.branch === 'failure')
+})
 const canInspectRun = computed(() => selectedKind.value === 'node' &&
-  (!!graphResults.value[selectedId.value] || !!logCounts.value[selectedId.value]))
+  (!!frameRun.value.current[selectedId.value] || !!logCounts.value[selectedId.value] ||
+    (!!currentExecution.value && !!selectedEntry.value?.scope)))
 const selectedTool = computed(() => findActionTool(selectedStep.value, tools.value))
-const references = computed(() => upstreamOutputs(draft.value, selectedId.value, tools.value))
+const references = computed(() => {
+  let entry = selectedEntry.value
+  const result: OutputReference[] = []
+  while (entry) {
+    result.push(...upstreamOutputs(entry.draft, entry.node.id, tools.value))
+    entry = tree.value.nodes.get(entry.scope)
+    if (entry && isLoop(entry.step)) result.push(
+      { value: '${item}', label: t('workflowCanvas.frames.item'), type: 'any' },
+      { value: '${index}', label: t('workflowCanvas.frames.index'), type: 'integer' })
+  }
+  return result.filter((ref, i) => result.findIndex(other => other.value === ref.value) === i)
+})
 const triggerItems = computed(() => triggersOf(draft.value))
-const canAddTrigger = computed(() => !nestedCanvases.value.length && !draft.value.steps.some(step =>
-  step.plugin_id === 'mail:request_mailboxes' || findActionTool(step, tools.value)?.interactive))
-const triggerSelected = computed(() => selectedKind.value === 'node' && selectedObject.value?.kind === 'start' &&
+const canAddTrigger = computed(() => !nestedCanvases.value.length && !Array.from(tree.value.nodes.values()).some(({ step }) => step && (
+  step.plugin_id === 'mail:request_mailboxes' || findActionTool(step, tools.value)?.interactive)))
+const triggerSelected = computed(() => selectedKind.value === 'node' && selectedObject.value?.kind === 'start' && !selectedEntry.value?.scope &&
   (triggerItems.value.length > 0 || canAddTrigger.value))
 const canRemoveSelection = computed(() => !!selectedObject.value &&
   (selectedKind.value === 'edge' || selectedKind.value === 'node' && selectedObject.value.kind === 'action'))
@@ -517,7 +541,7 @@ function changeExtraction(action: string) {
   if (oldNames.includes(selectedObject.value.title)) selectedObject.value.title = title
   switchExtraction(step, tool)
   for (const state of [configEdits.value, configErrors.value]) {
-    const fields = state[step.step_id]
+    const fields = state[selectedId.value]
     if (fields) for (const key of Object.keys(fields)) if (key.startsWith('parameters:')) delete fields[key]
   }
   errors.value = []
@@ -525,7 +549,7 @@ function changeExtraction(action: string) {
 const updateConfiguration = (field: ConfigField, raw: string) => {
   const step = selectedStep.value
   if (!step || locked.value) return
-  const id = step.step_id, key = fieldId(field)
+  const id = selectedId.value, key = fieldId(field)
   ;(configEdits.value[id] ||= {})[key] = raw
   const result = parseField(raw, field)
   if (result.error) {
@@ -560,14 +584,14 @@ const checkConfiguration = () => {
     errors.value = Object.values(triggerErrors.value[String(invalidTrigger.id)]).map(key => `${invalidTrigger.name}: ${t(key)}`)
     return false
   }
-  const invalid = draft.value.steps.find(step => Object.keys(configErrors.value[step.step_id] || {}).length)
+  const invalid = [...tree.value.nodes.values()].find(n => n.step && Object.keys(configErrors.value[n.id] || {}).length)
   if (!invalid) return true
-  const node = graphOf(draft.value).nodes.find(node => node.step_id === invalid.step_id)
-  if (node) selectObject('node', node.id)
-  errors.value = Object.entries(configErrors.value[invalid.step_id]).map(([key, error]) => {
+  const node = invalid.node
+  selectObject('node', invalid.id)
+  errors.value = Object.entries(configErrors.value[invalid.id]).map(([key, error]) => {
     const [scope, name] = key.split(':')
     const label = `workflowCanvas.field_${scope === 'step' ? 'step_' : ''}${name}`
-    return `${node?.title || invalid.name} · ${te?.(label) ? t(label) : name}: ${t(error === 'invalidJson' ? 'workflowEditor.invalidJson' : `workflowCanvas.${error}`)}`
+    return `${node.title || invalid.step?.name} · ${te?.(label) ? t(label) : name}: ${t(error === 'invalidJson' ? 'workflowEditor.invalidJson' : `workflowCanvas.${error}`)}`
   })
   return false
 }
@@ -582,12 +606,48 @@ const setAppearance = (key: string, value: any) => {
 const selectObject = (kind: string, id: string) => {
   endVisual(); selectedKind.value = kind; selectedId.value = id
   panelLeft.value = false
+  if (!kind || (insertFrame.value && id !== insertFrame.value && selectedEntry.value?.scope !== insertFrame.value)) insertFrame.value = ''
   if (canInspectRun.value) {
     showNodeLogs(id); appearanceOpen.value = false
-    if (selectedStep.value?.parameters?.workflow?.steps && currentExecution.value) nestedRunStepId.value = selectedStep.value.step_id
+    if (!isFrame(selectedStep.value) && selectedStep.value?.parameters?.workflow?.steps && currentExecution.value) nestedRunStepId.value = selectedStep.value.step_id
   }
   else { appearanceOpen.value = !!id && !running.value; logNodeId.value = '' }
   canvasArea.value?.focus({ preventScroll: true })
+}
+function foldFrame(id: string, folded: boolean) {
+  const frame = tree.value.nodes.get(id)
+  if (!frame?.child || locked.value) return
+  endVisual(); checkpoint()
+  const before = tree.value
+  frame.node.folded = folded
+  if (!folded) makeRoom(before, () => tree.value, id)
+  if (folded) {
+    if (selectedId.value.startsWith(id + '/')) selectObject('', '')
+    insertFrame.value = ''
+  }
+}
+function chooseFrame(id: string) {
+  const frame = tree.value.nodes.get(id)
+  if (locked.value || !frame?.child || !checkConfiguration()) return
+  if (frame.folded) foldFrame(id, false)
+  selectObject('node', id)
+  appearanceOpen.value = false
+  insertFrame.value = id
+  picker.value?.open?.()
+}
+function changeLoopMode(mode: string) {
+  const step = selectedStep.value
+  if (locked.value || !step || !isLoop(step) || !['count', 'items'].includes(mode)) return
+  if (step.parameters[mode] !== undefined) return
+  endVisual(); checkpoint()
+  delete step.parameters.items
+  delete step.parameters.count
+  step.parameters[mode] = mode === 'count' ? 1 : references.value.find(item => item.type === 'array')?.value ?? []
+  for (const state of [configEdits.value, configErrors.value]) {
+    const fields = state[selectedId.value]
+    if (fields) { delete fields['parameters:count']; delete fields['parameters:items'] }
+  }
+  errors.value = []
 }
 const closeAppearance = () => { endVisual(); appearanceOpen.value = false }
 function openSubworkflow(parentId?: string, nodeId?: string) {
@@ -695,8 +755,12 @@ const openAssistant = async () => {
 }
 const moveNode = (id: string, position: Point) => {
   if (locked.value) return
-  const node = graphOf(draft.value).nodes.find(item => item.id === id)
-  if (node) { checkpoint(); node.position = position }
+  const before = tree.value
+  const entry = before.nodes.get(id)
+  if (!entry) return
+  checkpoint()
+  moveInFrame(before, id, position)
+  if (entry.scope) makeRoom(before, () => tree.value, entry.scope)
 }
 const restoreHistory = (from: string[], to: string[]) => {
   endVisual()
@@ -707,7 +771,9 @@ const restoreHistory = (from: string[], to: string[]) => {
 const undo = () => restoreHistory(undoStack.value, redoStack.value)
 const redo = () => restoreHistory(redoStack.value, undoStack.value)
 const autoArrange = async () => {
-  endVisual(); checkpoint(); arrange(draft.value); await nextTick(); graphRef.value?.readable?.()
+  endVisual(); checkpoint()
+  for (const [scope, child] of tree.value.scopes) if (scope) delete graphOf(child).manualLayout
+  arrange(draft.value); await nextTick(); graphRef.value?.readable?.()
 }
 const toggleDirection = async () => {
   if (locked.value) return
@@ -715,14 +781,27 @@ const toggleDirection = async () => {
   graphOf(draft.value).direction = graphOf(draft.value).direction === 'vertical' ? 'horizontal' : 'vertical'
   arrange(draft.value); await nextTick(); graphRef.value?.readable?.()
 }
-const editGraph = async (operations: any[], attachToFlow = true) => {
+const editGraph = async (operations: any[], attachToFlow = true, scope = '') => {
   if (locked.value || !checkConfiguration()) return false
   endVisual(); mutating.value = true
   try {
     const before = JSON.stringify(draft.value)
-    const response: any = await authoringApi.apply(draft.value, operations, attachToFlow)
-    if (response.code !== 0) return false
-    checkpoint(before); draft.value = normalizeDraft(response.data); errors.value = []
+    const root = draft.value
+    const target = tree.value.scopes.get(scope)
+    if (!target) return false
+    // Adding a free-standing node ends automatic layout. Preserve visible coordinates
+    // on a copy so a rejected edit never changes the current draft or undo history.
+    const pin = !scope && tree.value.compact && !graphOf(target).manualLayout && operations.some(op => op.op === 'add_action')
+    const input = pin ? clone(target) : target
+    if (pin) keepLayout(tree.value, input)
+    const response: any = await authoringApi.apply(input, operations, attachToFlow)
+    if (response.code !== 0 || disposed || draft.value !== root) return false
+    checkpoint(before)
+    if (scope) {
+      Object.assign(target, normalizeDraft(response.data))
+      graphOf(root).execution = 'graph'
+    } else draft.value = normalizeDraft(response.data)
+    errors.value = []
     return true
   } catch (error) { reportError(error); return false } finally { mutating.value = false }
 }
@@ -768,7 +847,9 @@ const addManualStep = async (tool: string, drop?: Point) => {
     if (template) loadTemplate(template)
     return
   }
-  const choice = manualSteps.value.find(step => step.name === tool)
+  const group = tool === groupTool
+  const choice = manualSteps.value.find(step => group ? step.plugin_id === 'builtin:subworkflow' : step.name === tool)
+  if (group && choice) tool = choice.name
   if (!choice || (isPlatform(choice) && platformRestriction(choice, isTauri()))) return
   const preset = choice.notification
   if (preset) tool = preset.tool
@@ -785,9 +866,23 @@ const addManualStep = async (tool: string, drop?: Point) => {
     if (!isTauri() || !browserChannel.value) return
     if (onlineSteps.value.length || otherBrowserDevice.value) { browserOpen.value = true; return }
   }
-  const position = manualPosition(drop)
+  const before = tree.value
+  const frame = drop ? before.hit(graphRef.value?.project?.(drop) || drop) : targetFrame.value
+  const scope = frame?.id || ''
+  if (scope && item._meta?.root_only) { errors.value = [t('workflowCanvas.frames.mainOnly')]; return }
+  const target = frame?.child || draft.value
+  const creatingFrame = group || isLoop(item)
+  if (creatingFrame && frame && frame.depth + 1 >= 6) { errors.value = [t('workflowCanvas.frames.limit')]; return }
+  const point = manualPosition(drop)
+  const floatingRoot = !scope && (creatingFrame || tree.value.compact)
+  const position = floatingRoot && !drop ? freeRootPosition(tree.value, point, creatingFrame) : point
   const parameters = Object.fromEntries(Object.entries(item.inputSchema?.properties || {})
     .filter(([, field]: any) => field.default !== undefined).map(([key, field]: any) => [key, field.default]))
+  if (creatingFrame) {
+    parameters.workflow = blankFrame(t(group ? 'workflowCanvas.frames.group' : 'workflowCanvas.frames.loop'))
+    if (!group) { parameters.count = 1; delete parameters.items }
+    else delete parameters.workflow_id
+  }
   if (preset) Object.assign(parameters, notificationDefaults(preset.kind))
   if (isMailExtractor(item) && item.inputSchema?.properties?.result_mode) {
     parameters.result_mode = 'first'
@@ -796,32 +891,57 @@ const addManualStep = async (tool: string, drop?: Point) => {
   if (isPlatform(item) && item.inputSchema?.required?.includes('body') && item.inputSchema.properties.body?.type === 'object') {
     parameters.body ??= {}
   }
-  const existing = new Set(graphOf(draft.value).nodes.map(node => node.id))
+  const existing = new Set(graphOf(target).nodes.map(node => node.id))
   const label = 'workflowBrowser.nodes.' + item.action
-  const title = preset ? { title: t(notificationKey(preset.kind)) }
+  const title = creatingFrame ? { title: parameters.workflow.name }
+    : preset ? { title: t(notificationKey(preset.kind)) }
     : isMailExtractor(item) ? { title: t('workflowCanvas.extraction.title') }
     : item.plugin_id === 'mail:select_mailboxes' ? { title: t('workflowCanvas.mailboxPicker.title') }
     : local && te?.(label) ? { title: t(label) } : {}
   const output: { output_name?: string } = {}
-  if (item.interactive) {
-    const taken = new Set(draft.value.steps.map(step => step.output_name))
+  if (item.interactive || item.plugin_id === 'mail:wait_email') {
+    const taken = new Set(target.steps.map(step => step.output_name))
     let variable = item.action
     for (let i = 2; taken.has(variable); i++) variable = item.action + '_' + i
     output.output_name = variable
   }
-  if (!await editGraph([{ op: 'add_action', tool, parameters, ...title, ...output }], false)) return
-  const added = graphOf(draft.value).nodes.find(node => node.kind === 'action' && !existing.has(node.id))
+  const firstFrame = creatingFrame && !scope && !drop && !target.steps.length && !graphOf(target).edges.length
+  if (!await editGraph([{ op: 'add_action', tool, parameters, ...title, ...output }], firstFrame || (!!scope && appendable(target)), scope)) return
+  const updated = tree.value.scopes.get(scope)!
+  const added = graphOf(updated).nodes.find(node => node.kind === 'action' && !existing.has(node.id))
   if (added) {
     if (preset?.kind === 'webhook') added.icon = 'webhook'
     if (local) draft.value.settings.local_browser_device = browserDeviceId()
-    added.position = position
-    selectAddedNode(added.id, drop)
+    const addedId = scopedId(scope, added.id)
+    if (firstFrame) {
+      arrange(updated)
+    } else if (!scope) {
+      added.position = position
+    } else if (graphOf(updated).manualLayout) {
+      const pt = drop && graphRef.value?.project?.(drop)
+      added.position = pt && frame ? { x: Math.max(28, pt.x-frame.absolute.x-122), y: Math.max(56, pt.y-frame.absolute.y-42) }
+        : { x: 44, y: (frame?.size.height || 220) - 26 }
+    }
+    if (creatingFrame) { added.icon = 'loop'; added.color = 'violet' }
+    if (scope) makeRoom(before, () => tree.value, scope)
+    selectAddedNode(addedId, drop)
+    if (scope || floatingRoot) {
+      if (scope || creatingFrame) panelLeft.value = false
+      insertFrame.value = creatingFrame ? addedId : scope
+      await nextTick()
+      graphRef.value?.readable?.()
+    }
   }
 }
 const allowStepDrop = (event: DragEvent) => {
   if (!draggedStep.value || locked.value) return
   event.preventDefault()
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+}
+function placeStep(name: string, point: Point) {
+  const target = document.elementFromPoint(point.x, point.y)
+  if (!target || !canvasArea.value?.contains(target) || target.closest('.canvas-toolbar,.appearance-panel')) return
+  void addManualStep(name, point)
 }
 const dropStep = (event: DragEvent) => {
   const name = draggedStep.value
@@ -830,16 +950,21 @@ const dropStep = (event: DragEvent) => {
   event.preventDefault()
   void addManualStep(name, { x: event.clientX, y: event.clientY })
 }
-const connectNodes = (connection: { source: string; target: string; branch: string }) =>
-  editGraph([{ op: 'connect', ...connection }])
+const connectNodes = (connection: { source: string; target: string; branch: string }) => {
+  const source = tree.value.nodes.get(connection.source), target = tree.value.nodes.get(connection.target)
+  if (!source || !target || source.scope !== target.scope) return
+  return editGraph([{ op: 'connect', source: source.node.id, target: target.node.id, branch: connection.branch }], true, source.scope)
+}
 const removeSelection = async () => {
   if (!canRemoveSelection.value || locked.value) return
   const id = selectedId.value
-  const operation = selectedKind.value === 'edge'
-    ? { op: 'disconnect', edge_id: id }
-    : { op: 'remove_node', node_id: id, reconnect: false }
-  if (await editGraph([operation]) && selectedId.value === id) {
-    selectedKind.value = ''; selectedId.value = ''; appearanceOpen.value = false
+  const edge = selectedKind.value === 'edge' ? tree.value.edges.get(id) : undefined
+  const scope = edge?.scope || selectedEntry.value?.scope || ''
+  const operation = edge ? { op: 'disconnect', edge_id: edge.edge.id }
+    : { op: 'remove_node', node_id: selectedEntry.value!.node.id, reconnect: false }
+  if (await editGraph([operation], true, scope)) {
+    delete configErrors.value[id]; delete configEdits.value[id]
+    if (selectedId.value === id) selectObject('', '')
   }
 }
 const onCanvasKeydown = (event: KeyboardEvent) => {
@@ -851,8 +976,15 @@ const reportError = (error: any) => {
   const message = error?.message || error?.response?.data?.message || t('workflowCanvas.failed')
   errors.value = [String(message)]
 }
+async function browserReady() {
+  const status = await ensureDesktopBrowser()
+  if (disposed) return false
+  if (status === 'ready') return true
+  errors.value = [t(status === 'loginRequired' ? 'workflowBrowser.loginRequired' : 'workflowBrowser.offline')]
+  return false
+}
 const save = async (): Promise<boolean> => {
-  if (locked.value || !checkConfiguration()) return false
+  if (locked.value || !checkConfiguration() || !checkFrames()) return false
   if (nestedCanvases.value.length) {
     try {
       const response: any = await authoringApi.validate(draft.value)
@@ -872,6 +1004,7 @@ const save = async (): Promise<boolean> => {
     const validation: any = await authoringApi.validate(draft.value)
     if (validation.code !== 0) return false
     if (validation.data.errors.length) { errors.value = validation.data.errors; return false }
+    if (usesBrowser.value && !await browserReady()) return false
     const payload = savePayload(draft.value)
     const response: any = draft.value.workflow_id
       ? await workflowApi.updateWorkflow(draft.value.workflow_id, payload)
@@ -940,7 +1073,7 @@ const followRun = (execution: number) => {
       for (const log of data.logs || []) combined.set(log.id, log)
       runLogs.value = [...combined.values()].sort((a, b) => a.id - b.id)
       if (!nestedRunDismissed.value && !nestedRunStepId.value) {
-        const active = draft.value.steps.find(step => step.parameters?.workflow?.steps && Object.entries(nodeResults.value)
+        const active = draft.value.steps.find(step => !isFrame(step) && step.parameters?.workflow?.steps && Object.entries(nodeResults.value)
           .some(([key, node]) => key.startsWith(`root/${step.step_id}/`) && node.status === 'running'))
         if (active) nestedRunStepId.value = active.step_id
       }
@@ -976,13 +1109,20 @@ const trackExecution = async (data: any) => {
     await nextTick(); graphRef.value?.readable?.()
   }
 }
+function checkFrames() {
+  const empty = [...tree.value.nodes.values()].find(n => n.child && !n.child.steps.length)
+  if (!empty) return true
+  errors.value = [t('workflowCanvas.frames.empty', { name: empty.node.title })]
+  chooseFrame(empty.id)
+  return false
+}
 const run = () => {
   if (locked.value || nestedCanvases.value.length || inputOpen.value) return
   appearanceOpen.value = false
   if (!isTauri() && containsDesktopTool(draft.value.steps, tools.value)) { requireDesktop(); return }
   if (usesBrowser.value && !draft.value.settings.local_browser_device) draft.value.settings.local_browser_device = browserDeviceId()
   if (otherBrowserDevice.value) { browserOpen.value = true; return }
-  if (!checkConfiguration()) return
+  if (!checkConfiguration() || !checkFrames()) return
   if (!draft.value.name.trim()) { errors.value = [t('workflowEditor.namePlaceholder')]; return }
   errors.value = []
   triggerOutcome.value = null
@@ -997,6 +1137,7 @@ const submitRun = async (event?: Record<string, any>) => {
   if (useStored && dirty.value && !await save()) return
   mutating.value = true; errors.value = []; triggerOutcome.value = null
   try {
+    if (usesBrowser.value && !await browserReady()) return
     const response: any = useStored
       ? await workflowApi.executeWorkflow(id!, {})
       : await authoringApi.run(clone(draft.value), event)
@@ -1119,7 +1260,7 @@ function loadTemplate(template: TaskTemplate) {
   redoStack.value = []
   messages.value = []
   historicalMessageCount.value = 0
-  void nextTick(() => graphRef.value?.readable?.())
+  void nextTick(() => graphRef.value?.fit?.())
 }
 function resetWorkspace() {
   controller?.abort()
@@ -1189,7 +1330,7 @@ watch(selectedObject, value => {
     selectedKind.value = ''; selectedId.value = ''; appearanceOpen.value = false
   }
 })
-watch(() => graphOf(draft.value).nodes.some(node => node.id === logNodeId.value), exists => { if (logNodeId.value && !exists) logNodeId.value = '' })
+watch(() => tree.value.nodes.has(logNodeId.value), exists => { if (logNodeId.value && !exists) logNodeId.value = '' })
 watch(draft, () => {
   configEdits.value = {}; configErrors.value = {}
   triggerEdits.value = {}; triggerErrors.value = {}

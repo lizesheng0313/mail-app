@@ -19,6 +19,8 @@ export default {
     introduction: "Welche E-Mail möchtest du schreiben?",
   },
   workflowBrowser: {
+    loginRequired: 'Melde dich erneut in der Desktop-App an und versuche es noch einmal.',
+    offline: 'Die Verbindung zum lokalen Browser ist noch nicht bereit. Versuche es gleich noch einmal.',
     downloading: 'Browserkomponente wird heruntergeladen',
     ready: 'Browserkomponente ist bereit',
     installFailed: 'Installation der Browserkomponente fehlgeschlagen. Erneut versuchen.',
@@ -174,6 +176,29 @@ export default {
       "unread": "Ungelesen"
   },
   workflowCanvas: {
+    frames: {
+      mainOnly: "Dieser Knoten ist nur auf der Hauptfläche verfügbar.",
+      previous: "Vorheriger Durchlauf",
+      title: "Ablaufgruppen",
+      group: "Gruppe",
+      loop: "Schleife",
+      add: "Knoten hinzufügen",
+      target: "Zu {name} hinzufügen",
+      entry: "Eingang",
+      exit: "Ausgang",
+      roundEnd: "Durchlaufende",
+      next: "Nächster Durchlauf",
+      expand: "Aufklappen",
+      mode: "Schleifenmodus",
+      times: "Anzahl",
+      list: "Liste",
+      item: "Aktuelles Element",
+      index: "Aktueller Index",
+      stop: "Anhalten",
+      proceed: "Fortsetzen",
+      limit: "Maximal 6 Ebenen",
+      empty: "Knoten zu {name} hinzufügen",
+    },
     extraction: {
       title: "E-Mail-Inhalt extrahieren", type: "Inhaltstyp", links: "Links", addresses: "E-Mail-Adressen",
       phones: "Telefonnummern", custom: "Benutzerdefinierter Text", codes: "Bestätigungscodes", result_mode: "Ergebnis",
@@ -375,6 +400,8 @@ export default {
       "addAddress": "E-Mail hinzufügen öffnen",
       "address": "Wiederherstellungsadresse eingeben",
       "requestCode": "Code anfordern",
+      "arrival": "Auf E-Mail warten",
+      "auxInbox": "Aktuelles Ersatzpostfach",
       "waitCode": "Auf E-Mail-Code warten",
       "code": "Code eingeben",
       "submitCode": "Code absenden",
@@ -1665,7 +1692,7 @@ export default {
     "deleteFailed": "Das Löschen ist fehlgeschlagen"
   },
   workspaceGuide: {
-    reset: "Einführungen zurücksetzen",
+    reset: "Erste Schritte",
     resetDone: "Einführungen zurückgesetzt",
     skip: "Überspringen",
     back: "Zurück",

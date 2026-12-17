@@ -18,6 +18,8 @@ const zhTW = {
     introduction: "想寫什麼郵件？",
   },
   workflowBrowser: {
+    loginRequired: '目前登入未關聯本機，請登出後重新登入',
+    offline: '本機瀏覽器連線尚未就緒，請稍後重試',
     downloading: '正在下載瀏覽器元件',
     ready: '瀏覽器元件已就緒',
     installFailed: '瀏覽器元件安裝失敗，請重試',
@@ -173,6 +175,29 @@ const zhTW = {
       "unread": "未讀"
   },
   workflowCanvas: {
+    frames: {
+      mainOnly: "此節點僅可放在主畫布上",
+      previous: "上一輪",
+      title: "流程分組",
+      group: "分組框",
+      loop: "循環框",
+      add: "新增節點",
+      target: "新增至 {name}",
+      entry: "入口",
+      exit: "出口",
+      roundEnd: "本輪結束",
+      next: "下一輪",
+      expand: "展開",
+      mode: "循環方式",
+      times: "按次數",
+      list: "按清單",
+      item: "目前項目",
+      index: "目前序號",
+      stop: "停止",
+      proceed: "繼續",
+      limit: "最多巢狀 6 層",
+      empty: "請在「{name}」中新增節點",
+    },
     extraction: {
       title: "擷取郵件內容", type: "擷取類型", links: "連結", addresses: "電子郵件地址",
       phones: "電話號碼", custom: "自訂文字", codes: "驗證碼", result_mode: "傳回結果",
@@ -374,6 +399,8 @@ const zhTW = {
       "addAddress": "開啟新增信箱",
       "address": "輸入輔助信箱",
       "requestCode": "請求郵件驗證碼",
+      "arrival": "等待郵件",
+      "auxInbox": "本輪輔助信箱",
       "waitCode": "等待郵件驗證碼",
       "code": "填入驗證碼",
       "submitCode": "提交驗證碼",
@@ -1657,7 +1684,7 @@ const zhTW = {
     deleteFailed: '刪除失敗'
   },
   workspaceGuide: {
-    reset: "重設導覽",
+    reset: "新手導覽",
     resetDone: "已重設新手導覽",
     skip: "略過",
     back: "上一步",

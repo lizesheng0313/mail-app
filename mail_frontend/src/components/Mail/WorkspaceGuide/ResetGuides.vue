@@ -1,14 +1,15 @@
 <template>
   <button type="button" :disabled="busy" :aria-busy="busy" @click="reset"
     class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-black transition-colors hover:bg-gray-100 disabled:opacity-50">
-    <ArrowPathIcon class="h-4 w-4 shrink-0" :class="{ 'animate-spin': busy }" aria-hidden="true" />
+    <ArrowPathIcon v-if="busy" class="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+    <BookOpenIcon v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
     {{ t('workspaceGuide.reset') }}
   </button>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ArrowPathIcon } from '@heroicons/vue/24/outline'
+import { ArrowPathIcon, BookOpenIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import { showMessage } from '@/utils/message'
 import { resetGuides } from './progress'

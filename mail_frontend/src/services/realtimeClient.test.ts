@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ io: vi.fn(), bind: vi.fn(), unbind: vi.fn(), unauthorized: vi.fn() }))
+const mocks = vi.hoisted(() => ({ io: vi.fn(), bridge: vi.fn(), bind: vi.fn(), unbind: vi.fn(), unauthorized: vi.fn() }))
 vi.mock('socket.io-client', () => ({ io: mocks.io }))
-vi.mock('./desktopWorkflowBrowser', () => ({ bindDesktopBrowser: mocks.bind }))
+vi.mock('./desktopWorkflowBrowser', () => ({ bindDesktopBrowser: mocks.bind, hasDesktopBridge: mocks.bridge }))
 vi.mock('./desktopWorkflowFiles', () => ({ bindDesktopFiles: vi.fn() }))
 vi.mock('@/services/api', () => ({ getApiBaseURL: () => '/mail-api/v1', handleSessionUnauthorized: mocks.unauthorized }))
-import { registerRealtimeScope, setRealtimeIdentity, stopRealtime, subscribeRealtime } from './realtimeClient'
+import { ensureDesktopBrowser, registerRealtimeScope, setRealtimeIdentity, stopRealtime, subscribeRealtime } from './realtimeClient'
 
 const cleanups: Array<() => void> = []
 const settle = async () => { for (let i = 0; i < 15; i++) await Promise.resolve() }
@@ -20,6 +20,7 @@ beforeEach(() => {
   stopRealtime()
   vi.useFakeTimers()
   mocks.io.mockReset()
+  mocks.bridge.mockReset().mockResolvedValue(true)
   mocks.bind.mockReset().mockReturnValue(mocks.unbind)
   sockets = []
   response = { ok: true, epoch: 'boot', reset: true, heads: head(), events: [] }
@@ -50,6 +51,92 @@ async function connect() {
 }
 
 describe('shared application realtime transport', () => {
+  it('does not register a browser without the native bridge and can recover when it is ready', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {})
+    mocks.bridge.mockResolvedValue(false)
+    const socket = await connect()
+    expect(await ensureDesktopBrowser()).toBe('offline')
+    expect(mocks.bind).not.toHaveBeenCalled()
+    expect(socket.emitWithAck).not.toHaveBeenCalledWith('desktop_browser_register', expect.anything())
+    mocks.bridge.mockResolvedValue(true)
+    expect(await ensureDesktopBrowser()).toBe('ready')
+    expect(mocks.bind).toHaveBeenCalledOnce()
+  })
+
+  it('does not reuse a registration after a device or login changes', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {})
+    const first = await connect()
+    expect(await ensureDesktopBrowser()).toBe('ready')
+    const firstActive = mocks.bind.mock.calls[0][2]
+    localStorage.setItem('workflow_browser_device', 'b'.repeat(32))
+    expect(await ensureDesktopBrowser()).toBe('ready')
+    expect(firstActive()).toBe(false)
+    expect(first.emitWithAck).toHaveBeenLastCalledWith('desktop_browser_register', { device: 'b'.repeat(32) })
+    setRealtimeIdentity('another-login', 1)
+    expect(await ensureDesktopBrowser()).toBe('offline')
+    expect(first.disconnect).toHaveBeenCalledOnce()
+    localStorage.removeItem('workflow_browser_device')
+  })
+
+  it('waits for the registration acknowledgement and retries only registration after a timeout', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {})
+    setRealtimeIdentity('token', 17)
+    const socket = sockets[0]
+    socket.connected = true
+    let fail!: () => void
+    const registration = new Promise((_, reject) => { fail = () => reject(new Error('timeout')) })
+    socket.emitWithAck.mockResolvedValueOnce(response).mockReturnValueOnce(registration)
+    socket.handlers.connect()
+    const waiting = ensureDesktopBrowser()
+    await vi.dynamicImportSettled()
+    expect(socket.emitWithAck).toHaveBeenCalledTimes(2)
+    expect(socket.emitWithAck).toHaveBeenLastCalledWith('desktop_browser_register', { device: expect.stringMatching(/^[a-f0-9]{32}$/) })
+    fail()
+    expect(await waiting).toBe('offline')
+    socket.emitWithAck.mockResolvedValueOnce({ ok: true })
+    expect(await ensureDesktopBrowser()).toBe('ready')
+    expect(await ensureDesktopBrowser()).toBe('ready')
+    expect(socket.emitWithAck).toHaveBeenCalledTimes(3)
+    expect(mocks.bind).toHaveBeenCalledOnce()
+  })
+
+  it('reports a desktop login rejection even when the socket acknowledges successfully', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {})
+    setRealtimeIdentity('token', 17)
+    const socket = sockets[0]
+    socket.connected = true
+    socket.emitWithAck.mockResolvedValueOnce(response)
+      .mockResolvedValueOnce({ ok: false, code: 'DESKTOP_LOGIN_REQUIRED' })
+      .mockResolvedValueOnce({ ok: false, error: '需要登录桌面端' })
+    socket.handlers.connect()
+    expect(await ensureDesktopBrowser()).toBe('loginRequired')
+    expect(await ensureDesktopBrowser()).toBe('loginRequired')
+    expect(mocks.bind).toHaveBeenCalledOnce()
+  })
+
+  it('ignores a late acknowledgement from a previous connection on the same socket', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {})
+    setRealtimeIdentity('token', 17)
+    const socket = sockets[0]
+    socket.connected = true
+    let finish!: (value: any) => void
+    socket.emitWithAck.mockResolvedValueOnce(response).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    socket.handlers.connect()
+    const stale = ensureDesktopBrowser()
+    await vi.dynamicImportSettled()
+    const wasActive = mocks.bind.mock.calls[0][2]
+    socket.connected = false
+    socket.handlers.disconnect('transport close')
+    expect(await ensureDesktopBrowser()).toBe('offline')
+    socket.connected = true
+    socket.handlers.connect()
+    expect(wasActive()).toBe(false)
+    expect(await ensureDesktopBrowser()).toBe('ready')
+    finish({ ok: true })
+    expect(await stale).toBe('offline')
+    expect(mocks.bind).toHaveBeenCalledTimes(2)
+  })
+
   it('registers the desktop when the profile arrives after the socket connects', async () => {
     vi.stubGlobal('__TAURI_INTERNALS__', {})
     setRealtimeIdentity('token', 0)
@@ -79,6 +166,7 @@ describe('shared application realtime transport', () => {
   it('keeps web transport unchanged when the user profile loads', async () => {
     setRealtimeIdentity('token', 0)
     await connect()
+    expect(await ensureDesktopBrowser()).toBe('offline')
     expect(mocks.io).toHaveBeenCalledOnce()
     expect(mocks.bind).not.toHaveBeenCalled()
   })

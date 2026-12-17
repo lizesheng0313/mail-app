@@ -1,7 +1,12 @@
 <template>
   <div class="node-configuration mt-4 border-t border-gray-100 pt-4">
     <div class="mb-3 text-xs font-semibold text-gray-700">{{ t('workflowCanvas.parameters') }}</div>
-    <button v-if="step.parameters?.workflow?.steps" type="button" class="mb-3 h-9 rounded-lg border border-slate-200 px-3 text-xs text-primary-700 hover:bg-primary-50"
+    <label v-if="isLoop(step)" class="mb-3 block text-xs text-gray-600">
+      {{ t('workflowCanvas.frames.mode') }}
+      <CustomSelect :model-value="loopMode" :options="loopOptions" :disabled="disabled" size="compact" class="mt-1.5"
+        :aria-label="t('workflowCanvas.frames.mode')" @change="emit('loopMode', String($event))" />
+    </label>
+    <button v-if="step.parameters?.workflow?.steps && !isFrame(step)" type="button" class="mb-3 h-9 rounded-lg border border-slate-200 px-3 text-xs text-primary-700 hover:bg-primary-50"
       :disabled="disabled" @click="emit('subworkflow')">{{ t('workflowCanvas.subflow') }}</button>
     <div v-if="step.plugin_id?.startsWith('platform:') && tool?._meta?.path" class="mb-3 break-all rounded-md bg-slate-50 p-2 font-mono text-[11px] text-slate-600">
       {{ tool._meta.method }} {{ tool._meta.path }}
@@ -13,6 +18,17 @@
         @update:model-value="emit('mailboxes', { mode, mailboxes: $event })" />
     </div>
     <div v-else class="space-y-3">
+      <div v-if="arrival" class="space-y-2 text-xs">
+        <label class="block text-gray-600">{{ t('workflowCanvas.mailboxPicker.title') }}*</label>
+        <CustomSelect v-if="mailboxSources.length > 1" size="compact" :options="mailboxSources"
+          :model-value="arrivalRef" :disabled="disabled" :aria-label="t('workflowCanvas.mailboxPicker.title')"
+          @change="changeSource(String($event))" />
+        <MailboxPicker v-if="!arrivalRef" :key="step.step_id" :model-value="arrivalBoxes" single :disabled="disabled"
+          @update:model-value="setArrivalBox" />
+      </div>
+      <div v-if="step.plugin_id === 'mail:wait_verification_code'" class="flex justify-between text-xs text-slate-600">
+        <span>{{ t('workflowCanvas.extraction.type') }}</span><span>{{ t('workflowCanvas.extraction.codes') }}</span>
+      </div>
       <label v-if="extraction && extractionOptions.length" class="block text-xs text-gray-600">
         {{ t('workflowCanvas.extraction.type') }}
         <CustomSelect :model-value="step.action" :options="extractionOptions" size="compact" class="mt-1.5 text-gray-900"
@@ -78,16 +94,21 @@ import { extractionLabel, isMailExtractor, resultMode } from './mailExtraction'
 import { isRobot } from './notificationNodes'
 import type { PaletteStep } from './platformNodes'
 import type { OutputReference } from './configuration'
+import { isFrame, isLoop } from './frameCanvas'
 const props = defineProps<{
   step: Record<string, any>; tool?: any; disabled?: boolean; edits: Record<string, string>; errors: Record<string, string>
   extractors?: PaletteStep[]; references?: OutputReference[]
 }>()
-const emit = defineEmits<{ edit: [field: ConfigField, raw: string]; extraction: [action: string]; mailboxes: [value: Selection]; subworkflow: []; begin: []; end: [] }>()
+const emit = defineEmits<{ edit: [field: ConfigField, raw: string]; loopMode: [mode: string]; extraction: [action: string]; mailboxes: [value: Selection]; subworkflow: []; begin: []; end: [] }>()
 const { t, te } = useI18n()
+const loopMode = computed(() => props.step.parameters?.items !== undefined ? 'items' : 'count')
+const loopOptions = computed(() => [{ value: 'count', label: t('workflowCanvas.frames.times') },
+  { value: 'items', label: t('workflowCanvas.frames.list') }])
 const settingsFields = computed(() => props.tool?.interactive ? runtimeFields.filter(item => item.key !== 'retry_count') : runtimeFields)
 function referenceOptions(field: ConfigField) {
   const condition = props.step.plugin_id === 'builtin:condition' && ['condition', 'value'].includes(field.key)
-  if (!condition && field.key !== 'binding_session' && !(props.tool?.interactive && ['integer', 'array', 'object'].includes(field.schema.type))) return []
+  if (!condition && field.key !== 'binding_session' && !(isLoop(props.step) && field.key === loopMode.value) &&
+    !(props.tool?.interactive && ['integer', 'array', 'object'].includes(field.schema.type))) return []
   return (props.references || []).filter(item => condition || item.type === 'any' || item.type === field.schema.type)
 }
 const modes = computed(() => ['multiple', 'single'].map(value => ({ value, label: t('workflowCanvas.mailboxPicker.' + value) })))
@@ -96,15 +117,43 @@ const mailboxes = computed<MailboxRef[]>(() => Array.isArray(props.step.paramete
 function changeMode(value: Selection['mode']) {
   emit('mailboxes', { mode: value, mailboxes: value === 'single' ? mailboxes.value.slice(0, 1) : mailboxes.value })
 }
+const arrival = computed(() => props.step.plugin_id === 'mail:wait_email')
+const arrivalRef = computed(() => typeof props.step.parameters?.mailbox === 'string' ? props.step.parameters.mailbox : '')
+const arrivalBoxes = computed<MailboxRef[]>(() => !arrivalRef.value && props.step.parameters?.mailbox ? [props.step.parameters.mailbox] : [])
+const mailboxSources = computed(() => {
+  const items = [{ value: '', label: t('workflowCanvas.mailboxPicker.title') }]
+  for (const ref of props.references || []) {
+    if (ref.type === 'mailbox' || ref.value === '${item}') items.push({ value: ref.value, label: ref.label })
+  }
+  if (arrivalRef.value && !items.some(item => item.value === arrivalRef.value)) {
+    const value = arrivalRef.value
+    items.push({ value, label: value === '${item.auxiliary}' ? t('workflowCanvas.bindingSteps.auxInbox') : value })
+  }
+  return items
+})
+function changeSource(value: string) {
+  emit('edit', { key: 'mailbox', scope: 'parameters', schema: { type: 'object' } }, value)
+}
+function setArrivalBox(boxes: MailboxRef[]) {
+  const box = boxes[0]
+  changeSource(box ? JSON.stringify({ type: box.type, id: box.id }) : '')
+}
 const extraction = computed(() => isMailExtractor(props.step))
 const extractionOptions = computed(() => (props.extractors || []).flatMap(item => item.action
   ? [{ value: item.action, label: extractionLabel(item, t) }] : []))
 const fields = computed(() => {
   const binding = !!props.step.parameters?.binding_session
   const all = parameterFields(props.step, props.tool).filter(field =>
+    !(arrival.value && field.key === 'mailbox') &&
     !(field.key === 'workflow' && props.step.parameters?.workflow?.steps) &&
+    !(isFrame(props.step) && field.key === 'workflow_id') &&
+    !(isLoop(props.step) && ['count', 'items'].includes(field.key) && field.key !== loopMode.value) &&
     !(['value_source', 'button_name', 'until_selector'].includes(field.key) && props.step.plugin_id === 'local_browser' && !binding) &&
     !(binding && props.step.parameters.value_source && props.step.parameters.value_source !== 'text' && ['text', 'text_list'].includes(field.key)))
+  if (isLoop(props.step)) {
+    const source = all.find(field => field.key === loopMode.value)
+    if (source) source.required = true
+  }
   if (!extraction.value || !props.tool?.inputSchema?.properties?.result_mode) return all
   const parameters = props.step.parameters || {}
   return all.filter(field => {
@@ -146,6 +195,10 @@ function focusSelect(field: ConfigField) {
 }
 function fieldOptions(field: ConfigField) {
   const current = text(field)
+  if (isLoop(props.step) && field.key === 'on_error') return [
+    { value: 'stop', label: t('workflowCanvas.frames.stop') },
+    { value: 'continue', label: t('workflowCanvas.frames.proceed') }
+  ]
   if (field.key === 'directory_id') {
     const options = directories.value.map(item => ({ value: item.id, label: item.name }))
     if (current && !options.some(item => item.value === current)) {
@@ -178,6 +231,7 @@ const label = (field: ConfigField) => {
   }
   const extractionKey = 'workflowCanvas.extraction.' + field.key
   if (extraction.value && te?.(extractionKey)) return t(extractionKey)
+  if (arrival.value && field.scope === 'parameters' && field.schema.title) return field.schema.title
   if (field.container && field.schema.title) return field.schema.title
   if (field.scope === 'parameters' && field.key === 'url' && props.step.plugin_id !== 'builtin:http_request') {
     return t('workflowCanvas.field_page_url')

@@ -63,15 +63,26 @@ let observer: MutationObserver | undefined
 let fallbackTimer: ReturnType<typeof setTimeout> | undefined
 let fallbackExpired = false
 
+function hasDialog() {
+  return !!document.querySelector('[aria-modal="true"], .app-dialog-overlay [role="dialog"]')
+}
+
+function hideUntilVisible() {
+  activeTarget?.removeAttribute('data-guide-active')
+  activeTarget = undefined
+  ringStyle.value = { visibility: 'hidden' }
+  cardStyle.value = { visibility: 'hidden' }
+}
+
 function position() {
   if (disposed) return
   const target = step.value && targetFor(step.value)
+  if (!target || !panel.value || hasDialog()) return hideUntilVisible()
   if (target !== activeTarget) {
     activeTarget?.removeAttribute('data-guide-active')
     activeTarget = target
     activeTarget?.setAttribute('data-guide-active', '')
   }
-  if (!target || !panel.value) return
   const r = target.getBoundingClientRect()
   const { offsetWidth: width, offsetHeight: height } = panel.value
   const center = r.left + r.width / 2
@@ -86,10 +97,11 @@ function position() {
 function reflow() {
   cancelAnimationFrame(frame)
   frame = requestAnimationFrame(() => {
-    if (!step.value) return
+    if (disposed || !step.value) return
+    if (hasDialog()) return hideUntilVisible()
     const current = step.value
     const available = plan.filter(s => targetFor(s))
-    if (!available.length) return pause()
+    if (!available.length) return hideUntilVisible()
     steps.value = available
     index.value = available.includes(current) ? available.indexOf(current) : Math.min(index.value, available.length - 1)
     nextTick(position)
@@ -121,35 +133,27 @@ function stop() {
   cancelAnimationFrame(frame)
   window.removeEventListener('resize', reflow)
   window.removeEventListener('scroll', reflow, true)
-  document.removeEventListener('pointerdown', outside, true)
-  document.removeEventListener('keydown', escape)
 }
-function pause() {
+function dismiss() {
+  if (hasDialog()) return
+  progress.finish()
+  if (panel.value?.contains(document.activeElement)) previousFocus?.focus({ preventScroll: true })
   stop()
   steps.value = []
 }
-function dismiss() {
-  progress.finish()
-  if (panel.value?.contains(document.activeElement)) previousFocus?.focus({ preventScroll: true })
-  pause()
-}
-function outside(event: PointerEvent) {
-  if (!panel.value?.contains(event.target as Node)) pause()
-}
-function escape(event: KeyboardEvent) {
-  if (event.key === 'Escape') dismiss()
-}
 
+// Watch controls opening/closing without treating a click elsewhere as a dismissal.
+const observeOptions = { childList: true, subtree: true, attributeFilter: ['aria-modal', 'aria-current'] }
 function waitForControls() {
   if (disposed) return
   observer = new MutationObserver(start)
-  observer.observe(document.body, { childList: true, subtree: true })
+  observer.observe(document.body, observeOptions)
   document.addEventListener('visibilitychange', start)
   void start()
 }
 
 async function start() {
-  if (disposed || document.hidden || document.querySelector('[aria-modal="true"]')) return
+  if (disposed || document.hidden || hasDialog()) return
   const anchor = props.page === 'hosted' ? 'random' : plan[0]
   if (!targetFor(anchor)) return
   if (!props.manual && progress.read() === null) {
@@ -182,8 +186,10 @@ async function start() {
   nextButton.value?.focus({ preventScroll: true })
   window.addEventListener('resize', reflow)
   window.addEventListener('scroll', reflow, true)
-  document.addEventListener('pointerdown', outside, true)
-  document.addEventListener('keydown', escape)
+  observer = new MutationObserver(changes => {
+    if (changes.some(change => !panel.value?.contains(change.target))) reflow()
+  })
+  observer.observe(document.body, observeOptions)
 }
 
 onMounted(() => {

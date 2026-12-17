@@ -19,6 +19,8 @@ export default {
     introduction: "Quel mail souhaitez-vous rédiger ?",
   },
   workflowBrowser: {
+    loginRequired: 'Reconnectez-vous à l’application de bureau et réessayez.',
+    offline: 'La connexion au navigateur local n’est pas encore prête. Réessayez dans un instant.',
     downloading: 'Téléchargement du composant de navigation',
     ready: 'Composant de navigation prêt',
     installFailed: 'Échec de l’installation du composant de navigation. Réessayez.',
@@ -174,6 +176,29 @@ export default {
       "unread": "Non lu"
   },
   workflowCanvas: {
+    frames: {
+      mainOnly: "Ce nœud est réservé au canevas principal.",
+      previous: "Tour précédent",
+      title: "Groupes de flux",
+      group: "Groupe",
+      loop: "Boucle",
+      add: "Ajouter un nœud",
+      target: "Ajouter à {name}",
+      entry: "Entrée",
+      exit: "Sortie",
+      roundEnd: "Fin du tour",
+      next: "Tour suivant",
+      expand: "Développer",
+      mode: "Mode de boucle",
+      times: "Par nombre",
+      list: "Par liste",
+      item: "Élément actuel",
+      index: "Indice actuel",
+      stop: "Arrêter",
+      proceed: "Continuer",
+      limit: "6 niveaux maximum",
+      empty: "Ajoutez un nœud à {name}",
+    },
     extraction: {
       title: "Extraire le contenu du message", type: "Type de contenu", links: "Liens", addresses: "Adresses e-mail",
       phones: "Numéros de téléphone", custom: "Texte personnalisé", codes: "Codes de vérification", result_mode: "Résultats",
@@ -375,6 +400,8 @@ export default {
       "addAddress": "Ouvrir l’ajout d’adresse",
       "address": "Saisir l’adresse de secours",
       "requestCode": "Demander le code",
+      "arrival": "Attendre un e-mail",
+      "auxInbox": "Boîte de secours actuelle",
       "waitCode": "Attendre le code par email",
       "code": "Saisir le code",
       "submitCode": "Envoyer le code",
@@ -1665,7 +1692,7 @@ export default {
     "deleteFailed": "Échec de la suppression"
   },
   workspaceGuide: {
-    reset: "Réinitialiser les visites",
+    reset: "Guide de démarrage",
     resetDone: "Visites réinitialisées",
     skip: "Passer",
     back: "Retour",

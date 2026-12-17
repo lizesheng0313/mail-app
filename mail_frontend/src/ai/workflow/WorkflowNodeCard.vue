@@ -1,5 +1,5 @@
 <template>
-  <button type="button" class="palette-tile"
+  <button type="button" class="palette-tile" :data-tool-name="item.name"
     :class="blocked ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'"
     :disabled="locked || !!restriction" :aria-disabled="locked || blocked" :draggable="!locked && !narrow && !blocked"
     @click="emit('add', item)" @dragstart="startDrag" @dragend="emit('drag', '')">

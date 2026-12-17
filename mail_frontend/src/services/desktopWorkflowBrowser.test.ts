@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { bindDesktopBrowser } from './desktopWorkflowBrowser'
+import { bindDesktopBrowser, hasDesktopBridge } from './desktopWorkflowBrowser'
 
 const invoke = vi.hoisted(() => vi.fn())
 const events = vi.hoisted(() => ({ listen: vi.fn().mockResolvedValue(undefined), show: vi.fn() }))
@@ -10,6 +10,14 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke }))
 vi.mock('./desktopWorkflowFiles', () => ({ directoryOwner: (id: number) => 'owner|' + id }))
 vi.mock('./workflowDevice', () => ({ browserDeviceId: () => 'd'.repeat(32) }))
 vi.mock('./api', () => ({ default: {} }))
+
+it('checks native availability without opening a browser or installing components', async () => {
+  invoke.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  expect(await hasDesktopBridge()).toBe(false)
+  expect(await hasDesktopBridge()).toBe(true)
+  expect(invoke.mock.calls).toEqual([['is_tauri'], ['is_tauri']])
+  invoke.mockClear()
+})
 
 it('never installs at connection time and ignores component events after logout', async () => {
   const unlisten = vi.fn()

@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client'
 import { getApiBaseURL, handleSessionUnauthorized } from '@/services/api'
 import { createRealtimeRefresh } from './realtimeRefresh'
 import { getClientPlatform } from './sessionIdentity'
+import { browserDeviceId } from './workflowDevice'
 
 type Cursor = { stream: string; seq: number }
 type Packet = Cursor & { epoch: string; scope: string; event: string; payload: any }
@@ -11,6 +12,9 @@ const messageEvents = new Set(['account_state_changed', 'chat_state_changed', 'g
 let identity = { token: '', userId: 0 }
 let socket: Socket | null = null
 let unbindBrowser: (() => void) | undefined
+type BrowserStatus = 'ready' | 'offline' | 'loginRequired'
+let browserRegistration: Promise<BrowserStatus> | undefined
+let registeredDevice = ''
 let signature = ''
 let enabled = true
 let epoch: string | null = null
@@ -87,6 +91,42 @@ function scheduleSync(delay: number) {
   syncRetry = setTimeout(() => { syncRetry = undefined; void sync() }, Math.min(30000, Math.max(1000, delay)))
 }
 
+function releaseBrowser() {
+  browserRegistration = undefined
+  registeredDevice = ''
+  unbindBrowser?.()
+  unbindBrowser = undefined
+}
+
+// The canvas and initial connection share one registration. Only a failed
+// registration can be retried, never the workflow that the user submitted.
+export async function ensureDesktopBrowser(): Promise<BrowserStatus> {
+  const current = socket
+  const userId = identity.userId
+  const generation = syncGeneration
+  if (!current?.connected || !userId || getClientPlatform() !== 'desktop') return 'offline'
+  let device: string
+  try { device = browserDeviceId() } catch { return 'offline' }
+  if (registeredDevice && registeredDevice !== device) releaseBrowser()
+  registeredDevice = device
+  const active = () => socket === current && generation === syncGeneration && identity.userId === userId &&
+    current.connected && registeredDevice === device
+  if (!browserRegistration) {
+    browserRegistration = import('./desktopWorkflowBrowser').then(async (module): Promise<BrowserStatus> => {
+      if (!active() || !await module.hasDesktopBridge() || !active()) return 'offline'
+      unbindBrowser ??= module.bindDesktopBrowser(current, userId, active)
+      const reply = await current.timeout(8000).emitWithAck('desktop_browser_register', { device })
+      if (reply?.ok === true) return 'ready'
+      return reply?.code === 'DESKTOP_LOGIN_REQUIRED' || reply?.error === '需要登录桌面端' ? 'loginRequired' : 'offline'
+    }).catch(() => 'offline' as const)
+  }
+  const attempt = browserRegistration
+  const status = await attempt
+  if (!active()) return 'offline'
+  if (status !== 'ready' && browserRegistration === attempt) browserRegistration = undefined
+  return status
+}
+
 function disconnect() {
   // Acknowledgements from an old connection must not hold up the new one.
   syncGeneration++
@@ -97,8 +137,7 @@ function disconnect() {
   if (heartbeat) clearInterval(heartbeat)
   heartbeat = undefined
   if (socket) {
-    unbindBrowser?.()
-    unbindBrowser = undefined
+    releaseBrowser()
     socket.removeAllListeners()
     socket.disconnect()
   }
@@ -134,12 +173,7 @@ function connect() {
     void sync()
     if (identity.userId && getClientPlatform() === 'desktop') {
       const userId = identity.userId
-      void import('./desktopWorkflowBrowser').then(module => {
-        const active = () => socket === current && identity.userId === userId && current.connected
-        if (!active()) return
-        unbindBrowser?.()
-        unbindBrowser = module.bindDesktopBrowser(current, userId, active)
-      }).catch(() => { /* The workflow reports an unavailable desktop. */ })
+      void ensureDesktopBrowser()
       void import('./desktopWorkflowFiles').then(module => {
         if (socket === current) return module.bindDesktopFiles(current, userId,
           () => socket === current && identity.userId === userId && current.connected)
@@ -148,6 +182,7 @@ function connect() {
     for (const listener of rawListeners.get('connect') || []) listener()
   })
   current.on('disconnect', (reason: string) => {
+    releaseBrowser()
     if (reason === 'io server disconnect' && identity.token) {
       handleSessionUnauthorized({ detail: '会话已失效' }, identity.token)
     }

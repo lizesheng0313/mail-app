@@ -58,11 +58,11 @@ describe('Shared header account and notification entries', () => {
   it('puts one reset action above logout and closes the menu after success', async () => {
     const wrapper = await renderActions()
     await wrapper.setProps({ guidePage: 'external' })
-    expect(wrapper.text()).not.toContain('重置引导')
+    expect(wrapper.text()).not.toContain('新人引导')
     await wrapper.get('[aria-label="账户菜单"]').trigger('click')
     await vi.dynamicImportSettled()
-    const buttons = wrapper.findAll('button').filter(button => ['重置引导', '退出登录'].includes(button.text()))
-    expect(buttons.map(button => button.text())).toEqual(['重置引导', '退出登录'])
+    const buttons = wrapper.findAll('button').filter(button => ['新人引导', '退出登录'].includes(button.text()))
+    expect(buttons.map(button => button.text())).toEqual(['新人引导', '退出登录'])
     await buttons[0].trigger('click')
     await flushPromises()
     expect(mocks.apiPost).toHaveBeenCalledWith('/users/me/workspace-guides/reset', null,
@@ -78,7 +78,7 @@ describe('Shared header account and notification entries', () => {
     mocks.apiPost.mockRejectedValueOnce(new Error('offline'))
     await wrapper.get('[aria-label="账户菜单"]').trigger('click')
     await vi.dynamicImportSettled()
-    const reset = wrapper.findAll('button').find(button => button.text() === '重置引导')!
+    const reset = wrapper.findAll('button').find(button => button.text() === '新人引导')!
     await reset.trigger('click')
     await flushPromises()
     expect(wrapper.emitted('guides-reset')).toBeUndefined()
@@ -87,7 +87,7 @@ describe('Shared header account and notification entries', () => {
     await reset.trigger('click')
     await flushPromises()
     expect(sessionStorage.getItem('workspace-guide:81:domains')).toBeNull()
-    expect(mocks.message).toHaveBeenCalledWith('已重置新手引导', 'success')
+    expect(mocks.message).toHaveBeenCalledWith('新人引导已开启', 'success')
   })
 
   it('shows login and registration for guests', async () => {

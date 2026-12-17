@@ -19,6 +19,8 @@ export default {
     introduction: "어떤 메일을 작성할까요?",
   },
   workflowBrowser: {
+    loginRequired: '데스크톱 앱에 다시 로그인한 후 시도하세요.',
+    offline: '로컬 브라우저 연결이 준비되지 않았습니다. 잠시 후 다시 시도하세요.',
     downloading: '브라우저 구성 요소 다운로드 중',
     ready: '브라우저 구성 요소 준비 완료',
     installFailed: '브라우저 구성 요소 설치에 실패했습니다. 다시 시도하세요.',
@@ -174,6 +176,29 @@ export default {
       "unread": "읽지 않음"
   },
   workflowCanvas: {
+    frames: {
+      mainOnly: "이 노드는 기본 캔버스에서만 사용할 수 있습니다",
+      previous: "이전 반복",
+      title: "흐름 그룹",
+      group: "그룹",
+      loop: "반복",
+      add: "노드 추가",
+      target: "{name}에 추가",
+      entry: "입구",
+      exit: "출구",
+      roundEnd: "반복 종료",
+      next: "다음 반복",
+      expand: "펼치기",
+      mode: "반복 방식",
+      times: "횟수",
+      list: "목록",
+      item: "현재 항목",
+      index: "현재 번호",
+      stop: "중지",
+      proceed: "계속",
+      limit: "최대 6단계",
+      empty: "{name}에 노드를 추가하세요",
+    },
     extraction: {
       title: "메일 내용 추출", type: "추출 유형", links: "링크", addresses: "이메일 주소",
       phones: "전화번호", custom: "사용자 지정 텍스트", codes: "인증 코드", result_mode: "반환 결과",
@@ -375,6 +400,8 @@ export default {
       "addAddress": "이메일 추가 열기",
       "address": "복구 이메일 입력",
       "requestCode": "이메일 코드 요청",
+      "arrival": "메일 대기",
+      "auxInbox": "현재 보조 메일함",
       "waitCode": "이메일 코드 대기",
       "code": "인증 코드 입력",
       "submitCode": "인증 코드 제출",
@@ -1665,7 +1692,7 @@ export default {
     "deleteFailed": "삭제 실패"
   },
   workspaceGuide: {
-    reset: "안내 초기화",
+    reset: "시작 가이드",
     resetDone: "안내를 초기화했습니다",
     skip: "건너뛰기",
     back: "이전",

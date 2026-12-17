@@ -5,6 +5,7 @@
   </button>
   <div v-if="expanded && narrow" class="absolute inset-0 z-30 bg-slate-900/20" @click="toggle" />
   <aside v-if="expanded" :aria-label="t('workflowCanvas.pickNode')" @keydown.esc.stop="toggle"
+    @pointerdown="startPointer" @dragstart.capture="avoidNativeDuplicate"
     class="workflow-palette flex min-h-0 w-64 shrink-0 flex-col border-gray-200 bg-white text-[13px] text-slate-700"
     :class="narrow ? 'absolute inset-y-0 left-0 z-40 max-w-[90%] shadow-xl' : onRight ? 'order-last border-l' : 'border-r'">
     <div class="flex items-center justify-between px-3 pb-2 pt-3">
@@ -22,6 +23,11 @@
       <input v-model="search" type="search" :placeholder="t('workflowCanvas.searchNodes')" :aria-label="t('workflowCanvas.searchNodes')"
         class="h-8 w-full rounded-lg border border-gray-200 bg-gray-50 pl-8 pr-2 text-xs outline-none focus:border-primary-400 focus:bg-white" />
     </div>
+    <button v-if="targetTitle" type="button" class="mx-3 mb-3 flex items-center justify-between gap-2 rounded-lg bg-violet-50 px-2 py-2 text-left text-xs text-violet-800"
+      @click="emit('untarget')">
+      <span class="truncate">{{ t('workflowCanvas.frames.target', { name: targetTitle }) }}</span>
+      <XMarkIcon class="h-4 w-4 shrink-0" />
+    </button>
     <div ref="scrollArea" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-5">
       <section v-if="templates.length" class="mb-3" data-category="templates">
         <button type="button" class="mb-1.5 flex w-full items-center gap-2 py-1.5 text-left text-xs font-medium text-gray-700"
@@ -32,6 +38,7 @@
         </button>
         <div v-if="isOpen('templates')" class="space-y-2">
           <button v-for="item in templates" :key="item.id" type="button" :disabled="locked"
+            :data-tool-name="'template:' + item.id"
             class="flex w-full items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50/50 p-2 text-left text-xs font-medium text-slate-800 hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-50"
             :draggable="!narrow && !locked" @dragstart="dragTemplate($event, item.id)" @dragend="emit('drag', '')"
             @click="drawer = false; emit('add', 'template:' + item.id)">
@@ -43,6 +50,18 @@
             </span>
             <ChevronRightIcon class="h-3.5 w-3.5 shrink-0 text-gray-400" />
           </button>
+        </div>
+      </section>
+      <section v-if="frames.length" data-category="frames" class="mb-3">
+        <button type="button" class="mb-1.5 flex w-full items-center gap-2 py-1.5 text-left text-xs font-medium text-gray-700"
+          :aria-expanded="isOpen('frames')" @click="toggleGroup('frames')">
+          <ChevronDownIcon class="h-3.5 w-3.5 text-gray-400" :class="{ '-rotate-90': !isOpen('frames') }" />
+          {{ t('workflowCanvas.frames.title') }}
+        </button>
+        <div v-if="isOpen('frames')" class="palette-grid grid grid-cols-2 gap-2">
+          <WorkflowNodeCard v-for="item in frames" :key="item.name" :item="item" :title="item.title"
+            :icon="item.name === groupTool ? RectangleStackIcon : ArrowPathIcon" tone="bg-violet-50 text-violet-600"
+            :locked="locked" :narrow="narrow" :blocked="false" @add="activate" @drag="emit('drag', $event)" />
         </div>
       </section>
       <button v-if="showDirectories" type="button" class="palette-tile mb-3 w-full" :disabled="locked"
@@ -112,9 +131,14 @@
           </button>
         </template>
       </section>
-      <p v-if="query && !showDirectories && !templates.length && !groups.length && !apiGroups.length" class="py-5 text-center text-xs text-slate-500">{{ t('workflowCanvas.empty') }}</p>
+      <p v-if="query && !showDirectories && !frames.length && !templates.length && !groups.length && !apiGroups.length" class="py-5 text-center text-xs text-slate-500">{{ t('workflowCanvas.empty') }}</p>
     </div>
   </aside>
+  <Teleport to="body">
+    <div v-if="floating" :style="{ left: floating.x + 12 + 'px', top: floating.y + 12 + 'px' }"
+      class="pointer-events-none fixed z-[5000] max-w-48 truncate rounded-lg border border-primary-300 bg-white px-3 py-2 text-xs font-medium text-primary-800 shadow-lg"
+      aria-hidden="true">{{ floating.title }}</div>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -123,28 +147,77 @@ import { useI18n } from 'vue-i18n'
 import { showMessage } from '@/utils/message'
 import {
   CameraIcon, ComputerDesktopIcon, CursorArrowRaysIcon, DocumentTextIcon, LockClosedIcon, PencilSquareIcon,
-  ArrowsRightLeftIcon, BellIcon, ChevronDoubleLeftIcon, ChevronDownIcon, ChevronRightIcon,
+  ArrowsRightLeftIcon, ArrowPathIcon, BellIcon, ChevronDoubleLeftIcon, ChevronDownIcon, ChevronRightIcon,
   ClockIcon, EnvelopeIcon, FolderIcon, GlobeAltIcon, MagnifyingGlassIcon, RectangleStackIcon,
-  SparklesIcon, Squares2X2Icon, SquaresPlusIcon, VariableIcon, WindowIcon
+  SparklesIcon, Squares2X2Icon, SquaresPlusIcon, VariableIcon, WindowIcon, XMarkIcon
 } from '@heroicons/vue/24/outline'
 
 import WorkflowNodeCard from './WorkflowNodeCard.vue'
 import { isPlatform, matchesNode, platformRestriction, platformSection, sectionKeys, type PlatformSection, type PaletteStep as Step } from './platformNodes'
 import { taskTemplates } from './taskTemplates'
+import { groupTool, isLoop } from './frameCanvas'
 import { notificationAliases, notificationKey } from './notificationNodes'
 import { providers } from '@/components/Mail/MailboxPicker/api'
 import { extractionLabel, isMailExtractor } from './mailExtraction'
 const props = defineProps<{
   steps: Step[]; desktop: boolean; locked: boolean; startCollapsed: boolean
-  browserChannel?: string; previous: number; otherDevice: boolean
+  browserChannel?: string; previous: number; otherDevice: boolean; targetTitle?: string
 }>()
-const emit = defineEmits<{ add: [name: string]; drag: [name: string]; browser: []; directories: []; dock: [right: boolean] }>()
+const emit = defineEmits<{ add: [name: string]; drag: [name: string]; browser: []; directories: []; dock: [right: boolean]; untarget: []
+  place: [name: string, point: { x: number; y: number }] }>()
 const { t, te } = useI18n()
 const media = window.matchMedia?.('(max-width: 959px)')
 const narrow = ref(media?.matches ?? false)
 const collapsed = ref(props.startCollapsed)
 const drawer = ref(false)
 const expanded = computed(() => narrow.value ? drawer.value : !collapsed.value)
+// Use pointer coordinates inside the app. Some desktop webviews intercept native file drops.
+const floating = ref<{ x: number; y: number; title: string }>()
+let cancelPointer: (() => void) | undefined
+function avoidNativeDuplicate(event: DragEvent) {
+  if (cancelPointer) { event.preventDefault(); event.stopPropagation() }
+}
+function startPointer(event: PointerEvent) {
+  if (props.locked || narrow.value || event.button !== 0 || event.pointerType === 'touch') return
+  const button = (event.target as Element).closest<HTMLButtonElement>('button[data-tool-name]')
+  const name = button?.dataset.toolName
+  if (!button || !name || !button.draggable || button.disabled) return
+  cancelPointer?.()
+  event.preventDefault()
+  const title = button.textContent?.trim() || name
+  const move = (e: PointerEvent) => {
+    if (e.pointerId !== event.pointerId) return
+    if (!floating.value && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 5) return
+    floating.value = { x: e.clientX, y: e.clientY, title }
+  }
+  const release = (e: PointerEvent) => {
+    if (e.pointerId !== event.pointerId) return
+    const dragged = !!floating.value
+    cancelPointer?.()
+    if (!dragged || props.locked) return
+    const suppress = (click: MouseEvent) => { click.preventDefault(); click.stopImmediatePropagation() }
+    window.addEventListener('click', suppress, true)
+    setTimeout(() => window.removeEventListener('click', suppress, true), 0)
+    emit('place', name, { x: e.clientX, y: e.clientY })
+  }
+  const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') cancelPointer?.() }
+  const cancel = () => {
+    floating.value = undefined
+    cancelPointer = undefined
+    window.removeEventListener('pointermove', move, true)
+    window.removeEventListener('pointerup', release, true)
+    window.removeEventListener('pointercancel', cancel)
+    window.removeEventListener('blur', cancel)
+    window.removeEventListener('keydown', escape, true)
+  }
+  cancelPointer = cancel
+  window.addEventListener('pointermove', move, true)
+  window.addEventListener('pointerup', release, true)
+  window.addEventListener('pointercancel', cancel)
+  window.addEventListener('blur', cancel)
+  window.addEventListener('keydown', escape, true)
+}
+onBeforeUnmount(() => cancelPointer?.())
 const sideKey = 'workflow_node_panel_side'
 const right = ref(false)
 try { right.value = localStorage.getItem(sideKey) === 'right' } catch {}
@@ -180,6 +253,7 @@ const restriction = (item: Step) => platformRestriction(item, props.desktop)
 const blocked = (item: Step) => isBrowser(item) ? (!props.desktop || !props.browserChannel) : !!restriction(item)
 const groupTitle = (key: string) => t(key === 'browser' ? 'workflowBrowser.title' : 'workflowCanvas.category_' + key)
 function stepTitle(item: Step) {
+  if (item.plugin_id === 'mail:wait_email') return t('workflowCanvas.bindingSteps.arrival')
   if (item.notification) return t(notificationKey(item.notification.kind))
   if (item.plugin_id === 'mail:select_mailboxes') return t('workflowCanvas.mailboxPicker.title')
   if (isMailExtractor(item)) return t('workflowCanvas.extraction.title')
@@ -202,6 +276,14 @@ const scrollArea = ref<HTMLElement>()
 const query = computed(() => search.value.trim().toLowerCase())
 const terms = computed(() => query.value.split(/\s+/).filter(Boolean))
 const matches = (...values: (string | undefined)[]) => matchesNode(terms.value, ...values)
+const frames = computed(() => props.steps.flatMap(item => {
+  const loop = isLoop(item)
+  if (!loop && item.plugin_id !== 'builtin:subworkflow') return []
+  const title = t(loop ? 'workflowCanvas.frames.loop' : 'workflowCanvas.frames.group')
+  if (!matches(title, t('workflowCanvas.frames.title'), item.name, item.title, loop ? 'loop' : 'group')) return []
+  return [{ ...item, title, name: loop ? item.name : groupTool }]
+}))
+defineExpose({ open() { collapsed.value = false; drawer.value = true; search.value = '' } })
 const templates = computed(() => taskTemplates.filter(item => matches(
   t('workflowCanvas.templates.title'), t(item.title), ...item.steps.map(step => t(step.id === 'processAccounts' ? 'workflowCanvas.bindingSteps.processAccounts' : 'workflowCanvas.templates.' + step.id)),
   ...item.aliases.map(alias => te?.(alias) ? t(alias) : alias)
@@ -261,7 +343,7 @@ const groups = computed(() => {
   const extraction = extractors.find(item => matches(item.title, extractionLabel(item, t), item.action, item.name,
     stepTitle(item), groupTitle('mail'), item.action === 'extract_urls_from_email' ? t('automationWorkflows.links') : ''))
   for (const step of props.steps) {
-    if (isPlatform(step) || step.plugin_id === 'mail:bind_auxiliary') continue
+    if (isPlatform(step) || isLoop(step) || step.plugin_id === 'mail:bind_auxiliary') continue
     const extractor = isMailExtractor(step)
     if (extractor && step !== extraction) continue
     const mail = extractor || step.category === 'email'

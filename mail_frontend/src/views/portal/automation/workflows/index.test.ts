@@ -13,8 +13,10 @@ import WorkflowCanvasEditor from '@/ai/workflow/WorkflowCanvasEditor.vue'
 const mocks = vi.hoisted(() => ({
   getWorkflows: vi.fn(), getWorkflow: vi.fn(), importWorkflow: vi.fn(),
   get: vi.fn(), post: vi.fn(), remove: vi.fn(), chat: vi.fn(), answer: vi.fn(), validate: vi.fn(),
-  createWorkflow: vi.fn(), executeWorkflow: vi.fn(), stream: vi.fn(), preview: vi.fn(), run: vi.fn()
+  createWorkflow: vi.fn(), executeWorkflow: vi.fn(), stream: vi.fn(), preview: vi.fn(), run: vi.fn(),
+  registerBrowser: vi.fn()
 }))
+vi.mock('@/services/realtimeClient', () => ({ ensureDesktopBrowser: mocks.registerBrowser }))
 vi.mock('@/api/workflow', () => ({ workflowApi: mocks }))
 vi.mock('@/services/api', () => ({ default: { get: mocks.get, post: mocks.post, delete: mocks.remove } }))
 vi.mock('@/utils/message', () => ({ showMessage: vi.fn() }))
@@ -40,6 +42,7 @@ async function open(path = '/user/automation/workflows') {
 }
 beforeEach(() => {
   vi.resetAllMocks()
+  mocks.registerBrowser.mockResolvedValue('ready')
   mocks.stream.mockResolvedValue(undefined)
   mocks.getWorkflows.mockResolvedValue({ code: 0, data: { workflows: [] } })
   mocks.get.mockImplementation((_url, config) => Promise.resolve({ code: 0, data: {
@@ -134,8 +137,10 @@ it('opens the template as editable user-owned graph data without loading mailbox
   ])
   expect(draft.settings.workflow_canvas.execution).toBe('graph')
   expect(draft.settings.workflow_canvas.direction).toBe('horizontal')
-  expect(page.get('summary').text()).toContain('逐个处理微软邮箱')
-  expect(page.findAll('.subflows button').some(item => item.text().includes('打开网址'))).toBe(true)
+  expect(page.find('.subflows').exists()).toBe(false)
+  const projection = graph.props('projection')!
+  expect(projection.nodes.get('step:processAccounts')?.node.title).toBe('逐个处理微软邮箱')
+  expect(projection.nodes.get('step:processAccounts/step%3Aopen')?.step?.action).toBe('open_browser')
   expect(draft.settings.workflow_canvas.edges).toHaveLength(9)
   expect(draft.steps[2].parameters).toEqual({ condition: '${auxiliary.generate}', operator: '==', value: true })
   expect(draft.steps[4].parameters.count).toBe('${plan.missing}')
@@ -155,26 +160,37 @@ it('opens the template as editable user-owned graph data without loading mailbox
   expect(mocks.chat.mock.calls[0][0].steps[2].plugin_id).toBe('builtin:condition')
 })
 
-it('opens an actual browser node from the loop and returns to the same parent graph', async () => {
+it('edits a loop action on the main canvas without changing scope or opening a second editor', async () => {
   await open('/user/automation/workflows?template=auxiliary')
-  const graph = () => page.getComponent(WorkflowGraph)
-  const parent = JSON.parse(JSON.stringify(graph().props('draft')))
-  const openPage = page.findAll('.subflows button').find(item => item.text().includes('打开微软网页'))
-  await openPage!.trigger('click')
+  const graph = page.getComponent(WorkflowGraph)
+  const id = 'step:processAccounts/step%3Aopen'
+  graph.vm.$emit('select', 'node', id)
   await flushPromises()
-  expect(graph().props('selectedId')).toBe('step:open')
-  expect(graph().props('draft').steps.find(step => step.step_id === 'open')).toMatchObject({
-    plugin_id: 'local_browser', action: 'open_browser'
-  })
-  expect(button('运行')).toBeUndefined()
-  graph().vm.$emit('select', 'node', 'start')
+  expect(graph.props('selectedId')).toBe(id)
+  expect(page.get('input[aria-label="名称"]').element).toHaveProperty('value', '打开微软网页')
+  expect(button('运行')).toBeDefined()
+  expect(page.findAllComponents(WorkflowGraph)).toHaveLength(1)
+  const child = () => graph.props('draft').steps[6].parameters.workflow
+  await page.get('input[aria-label="名称"]').setValue('打开指定网页')
+  expect(child().settings.workflow_canvas.nodes.find((n: any) => n.id === 'step:open').title).toBe('打开指定网页')
+  graph.vm.$emit('select', 'node', 'step:processAccounts/start')
   await flushPromises()
   expect(page.find('.workflow-triggers').exists()).toBe(false)
-  await page.get('button[aria-label="返回画布"]').trigger('click')
-  await flushPromises()
-  expect(graph().props('draft')).toEqual(parent)
+  expect(graph.props('draft').steps).toHaveLength(7)
   expect(mocks.run).not.toHaveBeenCalled()
   expect(mocks.executeWorkflow).not.toHaveBeenCalled()
+})
+
+it('does not start an auxiliary run or ask for mailboxes before the desktop is registered', async () => {
+  mocks.registerBrowser.mockResolvedValueOnce('loginRequired')
+  await open('/user/automation/workflows?template=auxiliary')
+  await button('运行').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('当前登录未关联本机，请退出后重新登录')
+  expect(mocks.run).not.toHaveBeenCalled()
+  expect(mocks.executeWorkflow).not.toHaveBeenCalled()
+  expect(mocks.get).not.toHaveBeenCalled()
+  expect(page.findComponent(WorkflowInteraction).exists()).toBe(false)
 })
 
 async function startRun() {

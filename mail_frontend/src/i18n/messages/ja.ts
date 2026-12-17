@@ -19,6 +19,8 @@ export default {
     introduction: "どのようなメールを作成しますか？",
   },
   workflowBrowser: {
+    loginRequired: 'デスクトップアプリに再度ログインしてからお試しください。',
+    offline: 'ローカルブラウザに接続できません。しばらくしてからお試しください。',
     downloading: 'ブラウザコンポーネントをダウンロード中',
     ready: 'ブラウザコンポーネントの準備完了',
     installFailed: 'ブラウザコンポーネントのインストールに失敗しました。もう一度お試しください。',
@@ -174,6 +176,29 @@ export default {
       "unread": "未読"
   },
   workflowCanvas: {
+    frames: {
+      mainOnly: "このノードはメインキャンバスでのみ使用できます",
+      previous: "前の反復",
+      title: "フローグループ",
+      group: "グループ",
+      loop: "ループ",
+      add: "ノードを追加",
+      target: "{name} に追加",
+      entry: "入口",
+      exit: "出口",
+      roundEnd: "反復終了",
+      next: "次の反復",
+      expand: "展開",
+      mode: "ループ方式",
+      times: "回数指定",
+      list: "リスト指定",
+      item: "現在の項目",
+      index: "現在の番号",
+      stop: "停止",
+      proceed: "続行",
+      limit: "最大 6 階層",
+      empty: "{name} にノードを追加してください",
+    },
     extraction: {
       title: "メール内容を抽出", type: "抽出タイプ", links: "リンク", addresses: "メールアドレス",
       phones: "電話番号", custom: "カスタムテキスト", codes: "確認コード", result_mode: "抽出結果",
@@ -375,6 +400,8 @@ export default {
       "addAddress": "メール追加を開く",
       "address": "補助メールを入力",
       "requestCode": "確認コードを要求",
+      "arrival": "メールを待機",
+      "auxInbox": "今回の予備メールボックス",
       "waitCode": "確認メールを待機",
       "code": "確認コードを入力",
       "submitCode": "確認コードを送信",
@@ -1665,7 +1692,7 @@ export default {
     "deleteFailed": "削除に失敗しました"
   },
   workspaceGuide: {
-    reset: "ガイドをリセット",
+    reset: "はじめての方へ",
     resetDone: "ガイドをリセットしました",
     skip: "スキップ",
     back: "戻る",

@@ -18,6 +18,10 @@ type Session = {
 }
 const id = /^[0-9a-f]{32}$/
 
+export async function hasDesktopBridge() {
+  return await invoke<boolean>('is_tauri') === true
+}
+
 async function fileInput(params: Task['parameters'], signal: AbortSignal) {
   const { file, file_id } = params
   if (!/^file_[0-9a-f]{32}$/.test(file_id) || !Number.isInteger(file?.size) ||
@@ -123,7 +127,6 @@ export function bindDesktopBrowser(socket: Socket, userId: number, active: () =>
   socket.on('desktop_browser_close', stop)
   socket.on('desktop_browser_image', image)
   socket.on('disconnect', disconnect)
-  void socket.timeout(8000).emitWithAck('desktop_browser_register', { device }).catch(disconnect)
   return () => {
     unbindAuxiliary()
     void notices.then(unlisten => unlisten?.()).catch(() => {})

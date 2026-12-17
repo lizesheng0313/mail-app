@@ -18,6 +18,10 @@ export function upstreamOutputs(draft: Draft, target: string, tools: any[]): Out
       const step = draft.steps.find(item => item.step_id === node?.step_id)
       if (!step?.output_name) continue
       const outputs = findActionTool(step, tools)?._meta?.outputs || [{ path: '', label: step.output_name, type: 'any' }]
+      if (step.plugin_id === 'mail:select_mailboxes' && step.parameters?.mode === 'single') {
+        const value = '${' + step.output_name + '}'
+        if (!options.has(value)) options.set(value, { value, label: node!.title, type: 'mailbox' })
+      }
       for (const output of outputs) {
         const value = '${' + step.output_name + (output.path ? '.' + output.path : '') + '}'
         if (!options.has(value)) options.set(value, { value, type: output.type, label: node!.title + ' · ' + output.label })
