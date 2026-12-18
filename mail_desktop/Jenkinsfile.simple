@@ -48,10 +48,9 @@ pipeline {
                     python3 - <<PY
 import json
 import os
-import urllib.request
 import sys
 sys.path.insert(0, 'mail_desktop/scripts')
-from desktop_release import github
+from desktop_release import download_asset, github
 
 repo = "${REPO}"
 version = "${env.VERSION}"
@@ -81,18 +80,10 @@ for suffix, label in targets:
     name = asset["name"]
     if os.path.basename(name) != name or asset.get("size", 0) <= 0:
         raise SystemExit(f"无效的 {label}")
-    url = asset["browser_download_url"]
     path = os.path.join(output_dir, name)
-    print(f"下载 {label}: {name}")
-    urllib.request.urlretrieve(url, path)
-    if os.path.getsize(path) != asset["size"]:
-        raise SystemExit(f"{label} 下载不完整")
-    if asset.get("digest"):
-        import hashlib
-        with open(path, "rb") as source:
-            if "sha256:" + hashlib.sha256(source.read()).hexdigest() != asset["digest"]:
-                raise SystemExit(f"{label} 哈希不符")
-    print(f"✅ {label}")
+    print(f"下载 {label}: {name}", flush=True)
+    download_asset(asset, path)
+    print(f"✅ {label}", flush=True)
 PY
 
                     echo "📦 下载的文件："

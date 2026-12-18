@@ -1,7 +1,11 @@
 """Coordinate a single immutable Jenkins build with the desktop workflow."""
 import json
+import hashlib
+from http.client import HTTPException
 import os
+from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -10,6 +14,70 @@ from urllib.request import Request, urlopen
 
 REPO = 'lizesheng0313/mail-app'
 API = 'https://api.github.com/repos/' + REPO + '/'
+ASSET_CACHE = Path.home() / '.cache/mail-release-assets'
+
+
+def verified_asset(asset, path):
+    try:
+        if not path.is_file() or path.is_symlink() or path.stat().st_size != asset['size']:
+            return False
+        digest = hashlib.sha256()
+        with path.open('rb') as source:
+            while data := source.read(1024 * 1024):
+                digest.update(data)
+        return 'sha256:' + digest.hexdigest() == asset['digest']
+    except OSError:
+        return False
+
+
+def download_asset(asset, path):
+    """Download a complete, verified asset through GitHub's official asset API."""
+    path = Path(path)
+    url = asset['url']
+    if (not re.fullmatch(re.escape(API) + r'releases/assets/[1-9][0-9]*', url)
+            or path.name != asset['name'] or not 0 < asset['size']
+            or not re.fullmatch(r'sha256:[a-f0-9]{64}', asset.get('digest', ''))):
+        raise ValueError('Invalid release asset')
+    temporary = path.with_name(path.name + '.part')
+    cached = ASSET_CACHE / asset['digest'][7:]
+    if verified_asset(asset, cached):
+        try:
+            shutil.copyfile(cached, temporary)
+            if not verified_asset(asset, temporary):
+                raise ValueError('Cached release asset changed while copying')
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        print('Reused verified release asset', path.name, flush=True)
+        return
+    headers = {'User-Agent': 'mail-desktop-jenkins', 'Accept': 'application/octet-stream'}
+    for attempt in range(3):
+        try:
+            size = 0
+            digest = hashlib.sha256()
+            with urlopen(Request(url, headers=headers), timeout=30) as response, temporary.open('wb') as output:
+                while data := response.read(64 * 1024):
+                    size += len(data)
+                    if size > asset['size']:
+                        raise ValueError('Release asset exceeds expected size')
+                    output.write(data)
+                    digest.update(data)
+            if size != asset['size'] or 'sha256:' + digest.hexdigest() != asset['digest']:
+                raise ValueError('Release asset size or SHA-256 mismatch')
+            temporary.replace(path)
+            return
+        except HTTPError as error:
+            if error.code not in (408, 429) and error.code < 500:
+                raise
+            if attempt == 2:
+                raise
+        except (OSError, HTTPException):
+            if attempt == 2:
+                raise
+        finally:
+            temporary.unlink(missing_ok=True)
+        print(f'Retrying release asset {path.name} ({attempt + 2}/3)', flush=True)
+        time.sleep(2 ** attempt)
 
 
 def github(path):
