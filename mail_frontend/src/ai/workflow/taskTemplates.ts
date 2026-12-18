@@ -23,7 +23,7 @@ const bindingWorkflow = {
   steps: [
     { step_id: 'eligible', name: 'workflowCanvas.bindingSteps.eligible', plugin_id: 'builtin:condition', action: 'condition', parameters: { condition: '${item.status}', operator: '==', value: 'pending' } },
     { step_id: 'prepare', name: 'workflowCanvas.bindingSteps.prepare', plugin_id: 'mail:prepare_auxiliary_binding', action: 'prepare_auxiliary_binding', output_name: 'binding', parameters: { pair: '${item}' } },
-    browser('open', 'open_browser', { url: 'https://account.live.com/proofs/Add?mkt=zh-CN&apt=2' }),
+    browser('open', 'open_browser', { url: 'https://account.live.com/proofs/Add?mkt=zh-CN&apt=2', display: 'embedded' }),
     browser('account', 'input_text', { selector: 'input[name="loginfmt"], #usernameEntry, input[autocomplete="username"]', value_source: 'primary_email' }),
     browser('submitAccount', 'click_element', { selector: submit }),
     browser('password', 'input_text', { selector: 'input[name="passwd"], input[autocomplete="current-password"], input[type="password"]:not([autocomplete="new-password"])', value_source: 'password' }),

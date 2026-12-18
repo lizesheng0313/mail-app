@@ -2185,6 +2185,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "block2",
  "chrono",
  "dirs 5.0.1",
  "flate2",
@@ -2195,6 +2196,9 @@ dependencies = [
  "mailparse",
  "mime",
  "native-tls",
+ "objc2",
+ "objc2-foundation",
+ "objc2-web-kit",
  "open",
  "reqwest 0.12.28",
  "serde",
@@ -2216,6 +2220,8 @@ dependencies = [
  "tokio-tungstenite",
  "url",
  "walkdir",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

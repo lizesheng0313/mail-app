@@ -77,6 +77,17 @@ tokio-tungstenite = { version = "0.28", default-features = false, features = ["c
 base64 = "0.22"
 mime = "0.3"
 
+# 应用内绑定窗口：读取本机 WebView 的固定页面操作结果
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSString", "NSData", "NSError", "NSJSONSerialization"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "WKWebView", "block2"] }
+block2 = "0.6"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.38"
+windows = "0.61"
+
 [profile.release]
 opt-level = "z"
 lto = true

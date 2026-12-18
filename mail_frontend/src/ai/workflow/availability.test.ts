@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { asLocalBrowser, containsDesktopTool, desktopOnly, onlineBrowserSteps } from './availability'
 import { normalizeDraft } from './model'
 
-it.each(['embedded', 'external'])('drops obsolete browser display %s in old drafts and nested steps', display => {
+it.each(['embedded', 'external'])('keeps browser display %s in old drafts and nested steps', display => {
   const open = { plugin_id: 'local_browser', action_key: 'open_browser', parameters: { url: 'https://example.org/', display } }
   const steps = [
     open,
@@ -12,10 +12,10 @@ it.each(['embedded', 'external'])('drops obsolete browser display %s in old draf
   ]
   const canvas = { version: 1, nodes: [], edges: [{ id: 'edge1', source: 'start', target: 'end' }] }
   const result = normalizeDraft({ steps, settings: { workflow_canvas: canvas } })
-  expect(result.steps[0].parameters).toEqual({ url: open.parameters.url })
-  expect(result.steps[1].parameters.workflow.steps[0].parameters).toEqual({ url: open.parameters.url })
+  expect(result.steps[0].parameters).toEqual({ url: open.parameters.url, display })
+  expect(result.steps[1].parameters.workflow.steps[0].parameters).toEqual({ url: open.parameters.url, display })
   expect(result.steps[2].parameters.display).toBe(display)
-  expect(result.steps[3].parameters.display).toBe('custom')
+  expect(result.steps[3].parameters).toEqual({})
   expect(result.settings.workflow_canvas).toEqual(canvas)
   expect(open.parameters.display).toBe(display)
 })
