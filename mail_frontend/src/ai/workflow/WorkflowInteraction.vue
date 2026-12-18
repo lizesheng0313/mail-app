@@ -5,36 +5,57 @@
       <header class="flex shrink-0 items-center gap-3 border-b border-slate-100 px-5 py-4">
         <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-700">
           <ShieldCheckIcon v-if="prompt.kind === 'review' || prompt.kind === 'auxiliary_binding'" class="h-[18px] w-[18px]" />
-          <PlusIcon v-else-if="prompt.kind === 'create'" class="h-[18px] w-[18px]" />
+          <PlusIcon v-else-if="prompt.kind === 'create' || prompt.kind === 'temporary_purchase'" class="h-[18px] w-[18px]" />
           <EnvelopeIcon v-else class="h-[18px] w-[18px]" />
         </span>
-        <h2 class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{{ prompt.title }}</h2>
+        <h2 class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{{ prompt.kind === 'temporary_purchase' ? t('developerWebhook.type_system') : prompt.title }}</h2>
         <span v-if="prompt.kind === 'auxiliary_binding'" class="rounded-md bg-slate-50 px-2 py-1 text-[11px] tabular-nums text-slate-500">{{ prompt.index }} / {{ prompt.total }}</span>
-        <button type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
+        <button v-if="prompt.kind !== 'temporary_purchase'" type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
           :aria-label="t('workflowCanvas.stop')" :title="t('workflowCanvas.stop')" @click="emit('stop')"><StopIcon class="h-4 w-4" /></button>
       </header>
-      <div class="min-h-0 flex-1 overflow-y-auto p-5">
-        <div v-if="prompt.kind === 'mailboxes' && prompt.allow_generate" class="mb-4 space-y-3">
+      <div class="min-h-0 flex-1 overflow-y-auto p-5" :class="{ 'flex flex-col': bindingGroups }">
+        <div v-if="prompt.kind === 'mailboxes' && prompt.allow_generate" class="shrink-0 space-y-3" :class="{ 'mb-3': !choosingGeneration || source === 'hosted' }">
           <CustomSelect v-model="source" :options="mailboxSources" size="sm" :disabled="busy || prompt.source !== 'all'"
             :aria-label="t('workflowCanvas.mailboxPicker.type')" />
-          <div v-if="source !== 'external'" class="grid grid-cols-2 gap-2">
+          <div v-if="source !== 'external'" class="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
             <button v-for="generate in [false, true]" :key="String(generate)" type="button" :disabled="busy"
               :aria-pressed="choosingGeneration === generate" @click="chooseMode(generate)"
-              class="h-10 rounded-xl border text-sm transition-colors disabled:opacity-40"
-              :class="choosingGeneration === generate ? 'border-primary-300 bg-primary-50 text-primary-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'">
+              class="min-h-8 rounded-md text-sm transition-colors disabled:opacity-40"
+              :class="choosingGeneration === generate ? 'bg-white font-medium text-primary-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'">
               {{ tr(generate ? 'generate' : 'existingSource') }}
             </button>
           </div>
         </div>
-        <GroupOptions v-if="prompt.kind === 'mailboxes' && prompt.binding_groups" :key="'groups-' + source"
-          :type="prompt.allow_generate ? source : 'external'" :auxiliary="prompt.allow_generate"
-          v-model:grouping="grouping" binding class="mb-2" :disabled="busy" />
         <AuxiliaryBindingSession v-if="prompt.kind === 'auxiliary_binding'" :key="prompt.task_id" :task-id="prompt.task_id"
           compact
           @visibility="bindingVisible = $event" @settled="bindingSettled = true" />
         <MailboxPicker v-else-if="prompt.kind === 'mailboxes' && !choosingGeneration" :key="prompt.allow_generate ? source : initialSource" v-model="selected" :single="prompt.mode === 'single'"
           :initial-source="prompt.allow_generate ? source : initialSource" :fixed-provider="prompt.source === 'microsoft' ? 'microsoft' : undefined"
-          :lock-source="prompt.allow_generate || prompt.source !== 'all'" :disabled="busy" @source="selected = []" />
+          :lock-source="prompt.allow_generate || prompt.source !== 'all'" :binding-groups="bindingGroups" :disabled="busy" @source="selected = []" />
+        <div v-else-if="prompt.kind === 'temporary_purchase'" class="space-y-4 text-sm tabular-nums text-slate-600">
+          <div role="status">
+            <p class="font-medium text-amber-700">{{ t('workflowCanvas.quotaExhausted', { count: prompt.limit }) }}</p>
+            <p v-if="prompt.created" class="mt-1 text-xs">{{ tr('created', { count: prompt.created }) }}</p>
+          </div>
+          <div class="space-y-2 rounded-xl bg-slate-50 px-4 py-3">
+            <div class="flex items-center justify-between gap-2">
+              <span>{{ t('workflowCanvas.remainingToGenerate') }}</span><strong class="text-slate-900">{{ prompt.count }}</strong>
+            </div>
+            <div class="text-xs">{{ t('home.customGenerateUnitPriceValue', { price: prompt.unit_price }) }}</div>
+            <div class="flex items-center justify-between gap-2 border-t border-slate-200 pt-2">
+              <span>{{ t('workflowCanvas.purchaseTotal') }}</span>
+              <strong class="text-base text-slate-900">{{ prompt.total }} {{ t('home.coinUnit') }}</strong>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span>{{ t('home.coinBalanceLabel') }}</span><span>{{ prompt.balance }} {{ t('home.coinUnit') }}</span>
+          </div>
+          <div v-if="prompt.insufficient" class="flex items-center justify-between gap-3 text-xs">
+            <span role="alert" class="text-red-600">{{ t('home.customGenerateInsufficientTitle') }}</span>
+            <RouterLink to="/user/finance#recharge" class="font-medium text-primary-700 hover:underline">{{ t('home.goRecharge') }}</RouterLink>
+          </div>
+          <p v-else-if="prompt.error" role="alert" class="text-xs text-red-600">{{ prompt.error }}</p>
+        </div>
         <div v-else-if="prompt.kind === 'create' || choosingGeneration" class="space-y-4">
           <div v-if="prompt.kind === 'create'">
             <div class="mb-1.5 text-xs text-slate-600">{{ t('workflowCanvas.mailboxPicker.type') }}</div>
@@ -50,6 +71,10 @@
               {{ tr('noDomain') }}
               <button type="button" class="ml-2 text-primary-700" @click="loadDomains">{{ t('common.retry') }}</button>
             </div>
+          </div>
+          <div v-if="source === 'system' && freeQuota" class="flex items-center justify-between gap-2 text-xs text-slate-600">
+            <span>{{ t('workflowCanvas.freeToday') }}</span>
+            <span class="tabular-nums"><strong class="text-slate-900">{{ freeQuota.remaining }}</strong> / {{ freeQuota.limit }}</span>
           </div>
           <div v-if="prompt.kind === 'create'" class="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-4 text-sm text-slate-600">
             <span>{{ t('home.customGenerateQuantityLabel') }}</span><strong class="text-xl font-semibold tabular-nums text-slate-900">{{ prompt.count }}</strong>
@@ -98,9 +123,15 @@
         <div v-if="error" role="alert" class="mt-3 text-sm text-red-600">{{ error }}</div>
       </div>
       <footer v-if="prompt.kind !== 'auxiliary_binding' || (bindingSettled && error)" class="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/40 px-5 py-4">
+        <GroupOptions v-if="prompt.kind === 'mailboxes' && bindingGroups && (choosingGeneration || selected.length)"
+          :type="source" :auxiliary="prompt.allow_generate" :shared="bindingGroups"
+          v-model:grouping="grouping" binding class="min-w-0 flex-[1_1_224px]" :disabled="busy" />
+        <button v-if="prompt.kind === 'temporary_purchase'" type="button" class="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-700 hover:bg-slate-50"
+          :disabled="busy" @click="emit('stop')">{{ t('workflowCanvas.stop') }}</button>
         <button type="button" class="h-10 rounded-xl bg-primary-600 px-5 text-sm font-medium text-white transition-colors hover:bg-primary-700 disabled:opacity-40"
           :disabled="busy || !ready" @click="submit(choosingGeneration)">
-          {{ t(prompt.kind === 'create' ? 'home.customGenerateConfirm' : prompt.kind === 'review' && prompt.binding ? 'automationWorkflows.auxiliary' : prompt.kind === 'auxiliary_binding' ? 'common.retry' : 'common.confirm') }}
+          <template v-if="prompt.kind === 'temporary_purchase'">{{ t(prompt.insufficient ? 'workflowCanvas.refreshBalance' : 'workflowCanvas.payAndContinue') }}</template>
+          <template v-else>{{ t(prompt.kind === 'create' ? 'home.customGenerateConfirm' : prompt.kind === 'review' && prompt.binding ? 'automationWorkflows.auxiliary' : prompt.kind === 'auxiliary_binding' ? 'common.retry' : 'common.confirm') }}</template>
         </button>
       </footer>
     </section>
@@ -110,6 +141,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
+import { userAPI } from '@/api/user'
 import { ArrowTopRightOnSquareIcon, ArrowTurnDownRightIcon, EnvelopeIcon, PlusIcon, ShieldCheckIcon, StopIcon } from '@heroicons/vue/24/outline'
 import { hostedDomainAPI } from '@/api/hostedDomain'
 import { isAndroidApp, isTauri } from '@/services/clientPlatform'
@@ -119,7 +152,7 @@ import { reviewAddresses, type AddressReview, type Preview } from '@/components/
 import { canGenerateHostedMailbox } from '@/components/Mail/SystemMailbox/domainFreshness'
 import MailboxPicker from '@/components/Mail/MailboxPicker/index.vue'
 import GroupOptions from '@/components/Mail/MailboxGroups/GroupOptions.vue'
-import type { Grouping } from '@/components/Mail/MailboxGroups/groups'
+import { useGroups, type Grouping } from '@/components/Mail/MailboxGroups/groups'
 import AuxiliaryBindingSession from '@/components/Mail/MicrosoftAuxiliary/AuxiliaryBindingSession.vue'
 import type { AddressSource, MailboxRef } from '@/components/Mail/MailboxPicker/api'
 import { authoringApi } from './api'
@@ -140,6 +173,25 @@ const initialSource = computed(() => {
   return item.source === 'all' ? item.allow_generate ? 'hosted' : undefined : item.source
 })
 const source = ref<AddressSource>(props.prompt.kind === 'create' ? props.prompt.source === 'system' ? 'system' : 'hosted' : initialSource.value || 'hosted')
+const freeQuota = ref<{ remaining: number; limit: number }>()
+watch(() => source.value === 'system' && (props.prompt.kind === 'create' || choosingGeneration.value), async (active, _, onCleanup) => {
+  freeQuota.value = undefined
+  if (!active) return
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const response: any = await userAPI.getProfile()
+    if (!current || response.code !== 0) return
+    const limit = Number(response.data?.daily_mailbox_limit)
+    const remaining = Number(response.data?.remaining_mailboxes_today)
+    if (Number.isInteger(limit) && Number.isInteger(remaining) && remaining >= 0 && remaining <= limit) {
+      freeQuota.value = { limit, remaining }
+    }
+  } catch { /* The server checks the actual quota when creating each mailbox. */ }
+}, { immediate: true })
+// Filtering and moving selected mailboxes share one group list for this request.
+const bindingGroups = props.prompt.kind === 'mailboxes' && props.prompt.binding_groups
+  ? useGroups(() => source.value, () => [], ref(true)) : undefined
 const domainId = ref(props.prompt.kind === 'create' ? props.prompt.domain_id || 0 : 0)
 const domains = ref<{ value: number; label: string }[]>([])
 const createOptions = computed(() => ['hosted', 'system'].map(value => ({ value, label: t('developerWebhook.type_' + value) })))
@@ -176,6 +228,7 @@ async function openSecurity(event: MouseEvent, url: string) {
 }
 
 const ready = computed(() => {
+  if (props.prompt.kind === 'temporary_purchase') return true
   if (props.prompt.kind === 'auxiliary_binding') return bindingSettled.value
   if (props.prompt.kind === 'mailboxes' && !choosingGeneration.value) return !!selected.value.length
   if (props.prompt.kind === 'review') return !!result.value
@@ -205,7 +258,7 @@ async function loadReview() {
   finally { loading.value = false }
 }
 function chooseMode(generate: boolean) {
-  if (busy.value) return
+  if (busy.value || choosingGeneration.value === generate) return
   choosingGeneration.value = generate
   selected.value = []
   error.value = ''
@@ -229,6 +282,7 @@ async function submit(generate: boolean) {
   const value = item.kind === 'mailboxes' ? { mailboxes: selected.value, generate,
     ...(item.binding_groups && Object.keys(grouping.value).length ? { grouping: grouping.value } : {}),
     ...(generate ? { generation: { source: source.value, ...(source.value === 'hosted' ? { domain_id: domainId.value } : {}) } } : {}) }
+    : item.kind === 'temporary_purchase' ? (item.insufficient ? { action: 'refresh' } : { action: 'pay_temporary', count: item.count, total: item.total })
     : item.kind === 'create' ? { source: source.value, ...(source.value === 'hosted' ? { domain_id: domainId.value } : {}) }
     : item.kind === 'auxiliary_binding' ? { task_id: item.task_id } : { confirmed: true }
   try {

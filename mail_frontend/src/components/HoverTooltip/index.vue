@@ -12,7 +12,7 @@
     <slot />
   </div>
 
-  <Teleport to="body">
+  <Teleport :to="portal">
     <div
       v-if="visible && text"
       ref="tipRef" role="tooltip"
@@ -25,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, ref, shallowRef, watch } from 'vue'
 
 type Placement = 'top' | 'bottom' | 'left' | 'right'
 
@@ -38,6 +38,7 @@ const props = withDefaults(defineProps<{
 })
 
 const visible = ref(false)
+const portal = shallowRef<Element | string>('body')
 const triggerRef = ref<HTMLElement | null>(null)
 const tooltipStyle = ref<Record<string, string>>({})
 
@@ -64,6 +65,7 @@ const updateTooltipPosition = () => {
 
 const showTooltip = async () => {
   if (!props.text) return
+  portal.value = document.fullscreenElement || 'body'
   visible.value = true
   await nextTick()
   updateTooltipPosition()
@@ -76,9 +78,11 @@ watch(visible, (shown, _, onCleanup) => {
   if (!shown) return
   window.addEventListener('scroll', hideTooltip, true)
   window.addEventListener('resize', hideTooltip)
+  document.addEventListener('fullscreenchange', hideTooltip)
   onCleanup(() => {
     window.removeEventListener('scroll', hideTooltip, true)
     window.removeEventListener('resize', hideTooltip)
+    document.removeEventListener('fullscreenchange', hideTooltip)
   })
 })
 </script>

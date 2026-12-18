@@ -9,11 +9,12 @@ use tokio::{
     net::TcpStream,
     process::{Child, Command},
     sync::{mpsc, oneshot},
-    time::{sleep, timeout},
+    time::{sleep, timeout, timeout_at, Instant},
 };
 use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
 
 const TTL: u64 = 900_000;
+const COMMAND_MS: u64 = 20_000;
 type Answer = Result<Value, String>;
 type Job = (Request, oneshot::Sender<Answer>);
 type Key = (String, String);
@@ -63,6 +64,23 @@ fn allowed(url: &str) -> bool {
         })
         .unwrap_or(false)
 }
+// A successful protocol response can still contain a navigation failure.
+// Only fixed error codes may cross the desktop boundary.
+fn navigation_receipt(result: &Value) -> Answer {
+    if let Some(error) = result.get("errorText") {
+        return Err(match error.as_str() {
+            Some("net::ERR_TIMED_OUT" | "net::ERR_CONNECTION_TIMED_OUT") => "PAGE_OPEN_TIMEOUT",
+            Some("net::ERR_NAME_NOT_RESOLVED") => "PAGE_DNS_FAILED",
+            Some(reason) if reason.starts_with("net::ERR_CERT_") => "PAGE_CERT_FAILED",
+            _ => "PAGE_OPEN_FAILED",
+        }
+        .into());
+    }
+    if result["isDownload"] == true || !result["frameId"].as_str().is_some_and(|s| !s.is_empty()) {
+        return Err("PAGE_OPEN_FAILED".into());
+    }
+    Ok(json!({"success":true}))
+}
 fn executable(channel: &str) -> Result<PathBuf, String> {
     #[cfg(target_os = "macos")]
     let paths = if channel == "chrome" {
@@ -107,9 +125,20 @@ struct Driver {
     next: u64,
     main_frame: String,
 }
+
+async fn startup_phase<T>(
+    deadline: Instant,
+    phase: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    timeout_at(deadline, phase)
+        .await
+        .unwrap_or_else(|_| Err("BROWSER_START_TIMEOUT".into()))
+}
+
 impl Driver {
     async fn launch() -> Result<Self, String> {
-        let channel = crate::workflow_browser::default_channel().await?;
+        let deadline = Instant::now() + Duration::from_millis(COMMAND_MS);
+        let channel = startup_phase(deadline, crate::workflow_browser::default_channel()).await?;
         let profile = tempfile::Builder::new()
             .prefix("mail-auxiliary-")
             .tempdir()
@@ -186,12 +215,12 @@ impl Driver {
                 .map_err(|_| "本机浏览器连接失败")?;
             Ok(socket)
         };
-        let socket = match timeout(Duration::from_secs(20), result).await {
-            Ok(Ok(socket)) => socket,
-            _ => {
+        let socket = match startup_phase(deadline, result).await {
+            Ok(socket) => socket,
+            Err(error) => {
                 let _ = child.kill().await;
                 let _ = child.wait().await;
-                return Err("本机浏览器连接失败".into());
+                return Err(error);
             }
         };
         let mut driver = Self {
@@ -201,7 +230,7 @@ impl Driver {
             next: 0,
             main_frame: String::new(),
         };
-        let result = async {
+        let result = startup_phase(deadline, async {
             driver.call("Page.enable", json!({})).await?;
             driver.main_frame = driver.call("Page.getFrameTree", json!({})).await?["frameTree"]
                 ["frame"]["id"]
@@ -216,7 +245,7 @@ impl Driver {
                 )
                 .await?;
             Ok(())
-        }
+        })
         .await;
         if let Err(error) = result {
             driver.close().await;
@@ -298,8 +327,10 @@ impl Driver {
             if !allowed(&request.url) {
                 return Err("仅支持微软安全与登录页面".into());
             }
-            self.call("Page.navigate", json!({"url":request.url})).await?;
-            return Ok(json!({"success":true}));
+            let result = self
+                .call("Page.navigate", json!({"url":request.url}))
+                .await?;
+            return navigation_receipt(&result);
         }
         if request.operation == "focus" {
             self.call("Page.bringToFront", json!({})).await?;
@@ -372,8 +403,14 @@ async fn worker(mut jobs: mpsc::Receiver<Job>, mut stop: oneshot::Receiver<()>) 
             _ = &mut deadline => break,
             job = jobs.recv() => {
                 let Some((request, reply)) = job else { break; };
-                if request.expires_at <= now() { let _ = reply.send(Err("绑定任务已过期".into())); break; }
-                let result = timeout(Duration::from_millis((request.expires_at-now()).min(20000)), driver.execute(&request)).await.unwrap_or_else(|_| Err("本机浏览器操作超时".into()));
+                let remaining = request.expires_at.saturating_sub(now());
+                if remaining == 0 { let _ = reply.send(Err("绑定任务已过期".into())); break; }
+                let result = timeout(Duration::from_millis(remaining.min(COMMAND_MS)), driver.execute(&request))
+                    .await.unwrap_or_else(|_| Err(if request.operation == "navigate" {
+                        "PAGE_OPEN_TIMEOUT".into()
+                    } else {
+                        "本机浏览器操作超时".into()
+                    }));
                 let failed = result.is_err();
                 if reply.send(result).is_err() || failed { break; }
             }
@@ -440,62 +477,111 @@ pub fn close_auxiliary_browser(state: State<'_, Bindings>, owner: String, sessio
 mod tests {
     use super::*;
     const ENTRY: &str = "https://account.live.com/proofs/Add?mkt=zh-CN&apt=2";
+
+    #[tokio::test]
+    async fn startup_deadline_stops_unresponsive_initialization() {
+        let deadline = Instant::now() + Duration::from_millis(10);
+        assert_eq!(startup_phase(deadline, async { Ok(42) }).await.unwrap(), 42);
+        let pending = std::future::pending::<Result<(), String>>();
+        assert_eq!(
+            startup_phase(deadline, pending).await.unwrap_err(),
+            "BROWSER_START_TIMEOUT"
+        );
+    }
+
+    #[test]
+    fn navigation_requires_a_real_frame_and_no_network_error() {
+        for (failure, code) in [
+            ("net::ERR_NAME_NOT_RESOLVED", "PAGE_DNS_FAILED"),
+            ("net::ERR_CERT_AUTHORITY_INVALID", "PAGE_CERT_FAILED"),
+            ("net::ERR_CONNECTION_TIMED_OUT", "PAGE_OPEN_TIMEOUT"),
+            ("net::ERR_TIMED_OUT", "PAGE_OPEN_TIMEOUT"),
+            ("net::ERR_BLOCKED_BY_CLIENT", "PAGE_OPEN_FAILED"),
+            ("unknown browser detail", "PAGE_OPEN_FAILED"),
+        ] {
+            let result = json!({"frameId":"frame","errorText":failure});
+            assert_eq!(navigation_receipt(&result).unwrap_err(), code);
+        }
+        for failure in [
+            json!({"frameId":"frame","isDownload":true}),
+            json!({"frameId":""}),
+            json!({}),
+            Value::Null,
+        ] {
+            assert_eq!(
+                navigation_receipt(&failure).unwrap_err(),
+                "PAGE_OPEN_FAILED"
+            );
+        }
+        assert_eq!(
+            navigation_receipt(&json!({"frameId":"frame","isDownload":false})).unwrap(),
+            json!({"success":true})
+        );
+    }
+
     #[tokio::test]
     #[ignore = "opens this computer's default browser without submitting an account"]
     async fn native_microsoft_login_smoke() {
+        let start = Instant::now();
         let mut driver = Driver::launch().await.expect("native launch");
-        let result = async {
-            driver.execute(&Request {
-                owner: "smoke".into(), session: "a".repeat(32), start: false,
-                expires_at: now() + 20000, operation: "navigate".into(), url: ENTRY.into(),
-                selector: String::new(), index: 0, text: String::new(), name: String::new(),
-            }).await?;
-            for _ in 0..20 {
-                let value = driver
-                    .execute(&Request {
-                        owner: "smoke".into(),
-                        session: "a".repeat(32),
-                        start: false,
-                        expires_at: now() + 20000,
-                        operation: "location".into(),
-                        selector: String::new(),
-                        index: 0,
-                        text: String::new(),
-                        name: String::new(),
-                        url: String::new(),
-                    })
-                    .await?;
+        let opened = Instant::now();
+        let mut checks = 0;
+        let mut seen_document = false;
+        let mut navigated = None;
+        // One navigation only. A successful response and visible content are distinct.
+        let result = timeout(Duration::from_secs(40), async {
+            let mut request = Request {
+                owner: "smoke".into(),
+                session: "a".repeat(32),
+                start: true,
+                expires_at: now() + COMMAND_MS,
+                operation: "navigate".into(),
+                url: ENTRY.into(),
+                selector: String::new(),
+                index: 0,
+                text: String::new(),
+                name: String::new(),
+            };
+            timeout(Duration::from_millis(COMMAND_MS), driver.execute(&request))
+                .await
+                .map_err(|_| "PAGE_OPEN_TIMEOUT")??;
+            navigated = Some(opened.elapsed());
+            request.operation = "location".into();
+            request.start = false;
+            request.url.clear();
+            loop {
+                checks += 1;
+                let value = driver.execute(&request).await?;
                 if value["url"].as_str().is_some_and(allowed) {
-                    let inspected = driver
-                        .execute(&Request {
-                            owner: "smoke".into(),
-                            session: "a".repeat(32),
-                            start: false,
-                            expires_at: now() + 20000,
-                            operation: "inspect".into(),
-                            selector: "body".into(),
-                            index: 0,
-                            text: String::new(),
-                            name: String::new(),
-                            url: String::new(),
-                        })
-                        .await?;
-                    if inspected["value"]["text"]
-                        .as_str()
-                        .is_some_and(|s| !s.trim().is_empty())
+                    seen_document = true;
+                    // No page text, account data or URL in the test output.
+                    if driver
+                        .evaluate("() => Boolean(document.body?.innerText?.trim())", json!([]))
+                        .await?
+                        == true
                     {
                         return Ok::<(), String>(());
                     }
                 }
                 sleep(Duration::from_secs(1)).await;
             }
-            Err("login page unavailable".into())
-        }
+        })
         .await;
+        let elapsed = opened.elapsed();
         let path = driver.profile.path().to_path_buf();
         driver.close().await;
-        assert!(result.is_ok(), "native login smoke failed");
+        eprintln!("public page: launch={:?}, navigation={navigated:?}, total_after_launch={elapsed:?}, checks={checks}, slow={}",
+                  opened.duration_since(start), elapsed > Duration::from_secs(20));
         assert!(!path.exists(), "isolated profile was not removed");
+        result
+            .unwrap_or_else(|_| {
+                Err(if seen_document {
+                    "PAGE_BODY_EMPTY".into()
+                } else {
+                    "PAGE_NOT_REACHED".into()
+                })
+            })
+            .expect("public page failed");
     }
     #[test]
     fn microsoft_hosts_are_exact_and_https_only() {

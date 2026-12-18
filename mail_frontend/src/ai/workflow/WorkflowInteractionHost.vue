@@ -1,16 +1,19 @@
 <template>
   <Teleport to="body">
-    <WorkflowInteraction v-if="current" :key="current.prompt.request_id" class="global-run-interaction"
+    <WorkflowInteraction v-if="current && !(current.prompt.kind === 'temporary_purchase' && route?.path === '/user/finance')"
+      :key="current.prompt.request_id" class="global-run-interaction"
       :prompt="current.prompt" :execution="current.execution || 0" @stop="stop" />
   </Teleport>
 </template>
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { routeLocationKey } from 'vue-router'
 import api from '@/services/api'
 import { useUserStore } from '@/stores/user'
 import WorkflowInteraction from './WorkflowInteraction.vue'
 import type { RunPrompt } from './interaction'
 const user = useUserStore()
+const route = inject(routeLocationKey, null)
 const current = ref<{ execution: number | null; prompt: RunPrompt } | null>(null)
 let alive = true, generation = 0, timer: ReturnType<typeof setTimeout> | undefined
 let controller: AbortController | undefined

@@ -40,7 +40,7 @@ export function frameTree(root: Draft, folds: Record<string, boolean> = {}) {
       const id = scopedId(scope, node.id)
       const step = steps.get(node.step_id)
       const child: Draft | undefined = isFrame(step) && depth < 6 ? step!.parameters.workflow : undefined
-      const folded = !!child && (folds[id] ?? node.folded ?? false)
+      const folded = !!child && (folds[id] ?? node.folded ?? (child.steps.length > 0))
       const entry: FrameEntry = {
         id, scope, draft, step, node, depth, child, folded, reverse: !!node.reverse,
         position: { ...node.position }, absolute: { x: 0, y: 0 },

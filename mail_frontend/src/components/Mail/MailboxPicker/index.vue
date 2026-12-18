@@ -1,22 +1,27 @@
 <template>
-  <div class="min-w-0 space-y-3">
+  <div class="min-w-0 space-y-3" :class="{ 'flex min-h-0 flex-col': bindingGroups }">
     <template v-if="!onlySelected">
-      <div v-if="!fixedProvider" class="flex flex-wrap gap-2">
+      <div v-if="!fixedProvider && (!lockSource || source === 'external')" class="flex flex-wrap gap-2">
         <CustomSelect v-if="!lockSource" :model-value="source" :options="sources" size="sm" :disabled="disabled"
           class="max-w-full flex-[1_0_auto]" :aria-label="label('type')" @change="changeSource($event as Source)" />
         <CustomSelect v-if="source === 'external'" :model-value="provider" :options="options" size="sm"
           class="max-w-full flex-[1_0_176px]" :disabled="disabled" :aria-label="label('provider')" @change="provider = $event as Provider | 'all'" />
       </div>
-      <GroupOptions v-if="source !== 'all'" :key="source" :type="source" v-model:filter="group" :disabled="disabled" />
-      <BaseInput v-model="search" size="sm" type="search" maxlength="200" :placeholder="tr('search')"
-        :disabled="disabled" :aria-label="tr('search')" @enter="reload">
-        <template #left-icon><MagnifyingGlassIcon class="h-4 w-4 text-gray-400" /></template>
-      </BaseInput>
+      <div :class="bindingGroups ? 'flex shrink-0 items-center gap-2' : 'space-y-3'">
+        <GroupOptions v-if="source !== 'all'" :key="source" :type="source" v-model:filter="group" :disabled="disabled"
+          :shared="bindingGroups" :class="{ 'min-w-28 flex-[2]': bindingGroups }" />
+        <div class="min-w-0 flex-[3]">
+          <BaseInput v-model="search" size="sm" type="search" maxlength="200" :placeholder="tr('search')"
+            :disabled="disabled" :aria-label="tr('search')" @enter="reload">
+            <template #left-icon><MagnifyingGlassIcon class="h-4 w-4 text-gray-400" /></template>
+          </BaseInput>
+        </div>
+      </div>
     </template>
     <BaseInput v-else v-model="selectedSearch" size="sm" type="search" maxlength="200" :placeholder="tr('search')"
       :aria-label="tr('search')" />
-    <div class="overflow-hidden rounded-xl border border-gray-200">
-      <div class="flex flex-wrap items-center gap-2 bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
+    <div class="overflow-hidden rounded-xl border border-gray-200" :class="{ 'flex min-h-32 flex-col': bindingGroups }">
+      <div class="flex shrink-0 flex-wrap items-center gap-2 bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
         <label v-if="!single && !onlySelected" class="flex cursor-pointer items-center gap-2">
           <input type="checkbox" class="h-4 w-4 accent-primary-600" :checked="all"
             :indeterminate="some && !all" :disabled="disabled || loading || !rows.length" @change="togglePage" />
@@ -70,11 +75,13 @@ import { MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import BaseInput from '@/components/BaseInput/index.vue'
 import CustomSelect from '@/components/CustomSelect/index.vue'
 import GroupOptions from '../MailboxGroups/GroupOptions.vue'
+import type { useGroups } from '../MailboxGroups/groups'
 import { addressPage, limit, providers, resolveMailboxes, type AddressSource, type Mailbox, type MailboxRef, type Provider, type Source } from './api'
 
 const props = withDefaults(defineProps<{
   modelValue: MailboxRef[]; initialSource?: AddressSource; fixedProvider?: Provider
   single?: boolean; lockSource?: boolean; disabled?: boolean; pageSize?: number
+  bindingGroups?: ReturnType<typeof useGroups>
 }>(), { pageSize: 20 })
 const emit = defineEmits<{ 'update:modelValue': [value: MailboxRef[]]; source: [value: AddressSource] }>()
 const { t } = useI18n()

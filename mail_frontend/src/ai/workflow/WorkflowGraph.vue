@@ -18,8 +18,10 @@
         <div class="flow-heading flex items-center gap-2 px-3">
           <ArrowPathIcon v-if="data.loop" class="h-4 w-4 shrink-0 text-violet-600" />
           <RectangleStackIcon v-else class="h-4 w-4 shrink-0 text-violet-600" />
-          <span class="min-w-0 truncate text-sm font-semibold text-slate-800">{{ data.title }}</span>
-          <span class="shrink-0 text-xs text-slate-500">{{ t('workflowCanvas.templates.nodes', { count: data.count }) }}</span>
+          <span class="flex min-w-0" :class="data.folded ? 'flex-col gap-0.5' : 'items-center gap-2'">
+            <span class="truncate text-sm font-semibold text-slate-800" :title="data.title">{{ data.title }}</span>
+            <span class="shrink-0 text-xs text-slate-500">{{ t('workflowCanvas.templates.nodes', { count: data.count }) }}</span>
+          </span>
           <span class="flex-1" />
           <div v-if="data.rounds.length > 1" class="nodrag flex items-center gap-1 text-xs tabular-nums" @click.stop>
             <button type="button" :disabled="data.roundIndex <= 0" :aria-label="t('workflowCanvas.frames.previous')" @click="emit('round', data.id, data.rounds[data.roundIndex - 1])">‹</button>
@@ -28,9 +30,10 @@
           </div>
           <button v-if="!disabled" type="button" class="nodrag" :aria-label="t('workflowCanvas.frames.add')"
             :title="t('workflowCanvas.frames.add')" @click.stop="emit('insert', data.id)"><PlusIcon class="h-4 w-4" /></button>
-          <button type="button" class="nodrag" :aria-expanded="!data.folded"
+          <button type="button" class="nodrag frame-toggle" :aria-expanded="!data.folded"
             :aria-label="t(data.folded ? 'workflowCanvas.frames.expand' : 'workflowCanvas.collapsed')"
             @click.stop="toggleFrame(data.id, !data.folded)">
+            <span v-if="data.folded" class="truncate text-xs font-medium">{{ t('workflowCanvas.frames.expand') }}</span>
             <ChevronDownIcon class="h-4 w-4" :class="{ '-rotate-90': data.folded }" />
           </button>
         </div>
@@ -162,14 +165,18 @@ const temporaryFolds = ref<Record<string, boolean>>({})
 const tree = computed(() => Object.keys(temporaryFolds.value).length
   ? frameTree(props.draft, temporaryFolds.value) : props.projection || frameTree(props.draft))
 async function toggleFrame(id: string, folded: boolean) {
+  const { x, y, zoom } = getViewport()
+  const inOverview = folded && [...tree.value.nodes.values()].every(n =>
+    tree.value.hidden.has(n.id) || (n.absolute.x * zoom + x >= 0 && n.absolute.y * zoom + y >= 0 &&
+      (n.absolute.x + n.size.width) * zoom + x <= dimensions.value.width &&
+      (n.absolute.y + n.size.height) * zoom + y <= dimensions.value.height))
   if (props.disabled) temporaryFolds.value[id] = folded
   else emit('fold', id, folded)
   await nextTick()
   const frame = tree.value.nodes.get(id)
   if (!frame) return
-  const { x, y, zoom } = getViewport()
   const left = frame.absolute.x * zoom + x, top = frame.absolute.y * zoom + y
-  if (left < 0 || top < 0 || left + frame.size.width * zoom > dimensions.value.width ||
+  if (inOverview || left < 0 || top < 0 || left + frame.size.width * zoom > dimensions.value.width ||
       top + frame.size.height * zoom > dimensions.value.height - 72) void fitGraph()
 }
 watch(() => props.disabled, () => { temporaryFolds.value = {} })
@@ -399,6 +406,7 @@ defineExpose({
 .flow-heading { height:46px; border-radius:16px 16px 0 0; background:rgb(237 233 254 / 80%); color:#6d28d9; cursor:grab; }
 .folded .flow-heading { height:100%; border-radius:16px; }
 .flow-heading button { display:grid; place-items:center; flex:none; height:27px; min-width:26px; border-radius:6px; }
+.folded .frame-toggle { display:flex; align-items:center; gap:2px; max-width:102px; padding:0 6px; background:rgb(255 255 255 / 75%); }
 .flow-heading button:hover { background:white; }
 .flow-heading button:disabled { opacity:.35; }
 .empty-frame { position:absolute; top:82px; left:50%; display:flex; gap:5px; align-items:center; transform:translateX(-50%); font-size:12px; padding:6px 10px; background:white; border:1px dashed #a78bfa; color:#6d28d9; border-radius:7px; }

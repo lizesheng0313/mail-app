@@ -24,6 +24,10 @@ export function normalizeDraft(value: Partial<Draft> = {}, depth = 0): Draft {
   draft.steps.forEach((step, index) => {
     step.step_id = String(step.step_id || step.id || `legacy_${index + 1}`)
     if (!step.action && step.action_key) step.action = step.action_key
+    if (step.plugin_id === 'local_browser' && step.action === 'open_browser' &&
+      ['embedded', 'external'].includes(step.parameters?.display)) {
+      delete step.parameters.display
+    }
     step.name ??= step.action || `步骤 ${index + 1}`
     if (depth < 6 && ['builtin:loop', 'builtin:subworkflow'].includes(step.plugin_id) &&
       Array.isArray(step.parameters?.workflow?.steps)) {

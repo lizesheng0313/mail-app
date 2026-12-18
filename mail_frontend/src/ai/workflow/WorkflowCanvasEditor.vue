@@ -43,7 +43,7 @@
       <WorkflowNodePicker ref="picker" :target-title="targetFrame?.node.title" @untarget="insertFrame = ''" :steps="manualSteps" :locked="locked" :desktop="isTauri()" :start-collapsed="!!initialPrompt"
         :browser-channel="browserChannel" :previous="onlineSteps.length" :other-device="otherBrowserDevice"
         @dock="paletteRight = $event"
-        @add="addManualStep" @place="placeStep" @drag="draggedStep = $event" @browser="browserOpen = true" @directories="directoriesOpen = true" />
+        @add="addManualStep" @place="placeStep" @drag="draggedStep = $event" @browser="browserOpen = true" @directories="openDirectories" />
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <main ref="canvasArea" tabindex="0" class="relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none"
         @dragover="allowStepDrop" @drop="dropStep" @keydown="onCanvasKeydown">
@@ -138,6 +138,7 @@
             </label>
           </div>
           <WorkflowNodeConfig v-if="selectedStep" :step="selectedStep" :tool="selectedTool" :disabled="locked" :references="references"
+                              :directories-open="directoriesOpen" @directories="openDirectories"
                               :extractors="extractors" @extraction="changeExtraction" @subworkflow="openSubworkflow" @loop-mode="changeLoopMode"
                               :edits="configEdits[selectedId] || {}" :errors="configErrors[selectedId] || {}"
                               @begin="beginVisual" @end="endVisual" @edit="updateConfiguration" @mailboxes="changeMailboxes" />
@@ -307,6 +308,10 @@ const paletteRight = ref(false)
 const panelLeft = ref(false)
 type Point = { x: number; y: number }
 const directoriesOpen = ref(false)
+function openDirectories() {
+  if (locked.value || !isTauri()) return
+  directoriesOpen.value = true
+}
 const browserOpen = ref(false)
 const browserChannel = ref<string>()
 async function detectBrowser() {
@@ -629,11 +634,16 @@ function foldFrame(id: string, folded: boolean) {
 function chooseFrame(id: string) {
   const frame = tree.value.nodes.get(id)
   if (locked.value || !frame?.child || !checkConfiguration()) return
-  if (frame.folded) foldFrame(id, false)
+  // Validation may target an empty frame inside a folded subflow.
+  const opened = frame.folded || tree.value.hidden.has(id)
+  for (let current = tree.value.nodes.get(id); current; current = tree.value.nodes.get(current.scope)) {
+    if (current.folded) foldFrame(current.id, false)
+  }
   selectObject('node', id)
   appearanceOpen.value = false
   insertFrame.value = id
   picker.value?.open?.()
+  if (opened) void nextTick(() => graphRef.value?.readable?.())
 }
 function changeLoopMode(mode: string) {
   const step = selectedStep.value
@@ -798,6 +808,9 @@ const editGraph = async (operations: any[], attachToFlow = true, scope = '') => 
     if (response.code !== 0 || disposed || draft.value !== root) return false
     checkpoint(before)
     if (scope) {
+      // An empty frame starts open. Keep the first inserted step visible.
+      const frame = tree.value.nodes.get(scope)
+      if (frame && !target.steps.length && !frame.folded && response.data.steps?.length) frame.node.folded = false
       Object.assign(target, normalizeDraft(response.data))
       graphOf(root).execution = 'graph'
     } else draft.value = normalizeDraft(response.data)

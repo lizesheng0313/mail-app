@@ -52,7 +52,7 @@ async function poll() {
     const response: any = await api.get(base, { ...quiet, signal: controller.signal })
     if (!alive) return
     if (response.code !== 0) throw new Error(response.message)
-    error.value = ['browser_start_failed', 'microsoft_page_failed', 'binding_step_failed'].includes(response.data.error_code) ? t(response.data.error_code) : ''
+    error.value = ['browser_start_failed', 'microsoft_page_failed', 'binding_step_failed', 'address_unconfirmed'].includes(response.data.error_code) ? t(response.data.error_code) : ''
     address.value = response.data.auxiliary_address || ''; primaryAddress.value = response.data.microsoft_email || ''
     update(response.data.status)
   } catch (cause) { if (alive) error.value = cause instanceof Error ? cause.message : t('failed') }

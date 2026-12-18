@@ -565,6 +565,7 @@ describe('workspace assistant dock', () => {
     const host=document.createElement('div');document.body.appendChild(host)
     assistantDock.value={element:host,detailOpen:false};await nextTick()
     expect(restored.find('.unified-panel').exists()).toBe(false)
+    expect(restored.get('.assistant-dock-reopen').text()).toContain('workflowCanvas.frames.expand')
     await restored.get('.assistant-dock-reopen').trigger('click');await flushPromises()
     expect(localStorage.getItem('unified_assistant_minimized')).toBe('0')
     expect(restored.get('.unified-panel').classes()).toContain('assistant-docked')
@@ -611,4 +612,19 @@ describe('workspace assistant dock', () => {
     await wrapper.get('.assistant-dock-reopen').trigger('click')
     expect(wrapper.find('.unified-panel').exists()).toBe(true)
   })
+})
+
+it('keeps the admin support launcher clear of the docked send button', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  assistantDock.value = { element: host, detailOpen: false }
+  mocks.user.user.is_admin = true
+  try {
+    const wrapper = mountAssistant()
+    await flushPromises()
+    expect(wrapper.find('.assistant-footer.has-support-launcher [data-testid=assistant-send]').exists()).toBe(true)
+  } finally {
+    mocks.user.user.is_admin = false
+    host.remove()
+  }
 })

@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { describe, expect, it, vi } from 'vitest'
 import zhCN from '@/i18n/messages/zh-CN'
@@ -29,6 +29,95 @@ function picker(desktop = false) {
 }
 
 describe('platform palette', () => {
+  it('keeps folder authorization in collapsed local actions, searchable only on desktop', async () => {
+    const wrapper = picker(true)
+    const local = '[data-category="local"]'
+    const heading = () => wrapper.get(local + ' > button[aria-expanded]')
+    const search = wrapper.get('input[type=search]')
+    try {
+      expect(heading().text()).toContain('本地操作')
+      expect(heading().attributes('aria-expanded')).toBe('false')
+      expect(wrapper.text()).not.toContain('保存文件夹')
+      await heading().trigger('click')
+      const manage = wrapper.get(local + ' button:not([aria-expanded])')
+      expect(manage.text()).toContain('管理保存文件夹')
+      expect(manage.attributes('draggable')).toBeUndefined()
+      await manage.trigger('click')
+      expect(wrapper.emitted('directories')).toHaveLength(1)
+      expect(wrapper.emitted('add')).toBeUndefined()
+      await heading().trigger('click')
+      for (const term of ['保存文件夹', '本地操作', '本地 文件夹']) {
+        await search.setValue(term)
+        expect(wrapper.get(local).text()).toContain('管理保存文件夹')
+        expect(wrapper.text()).not.toContain('暂无匹配')
+      }
+      await wrapper.setProps({ locked: true })
+      expect(wrapper.get(local + ' button:not([aria-expanded])').attributes('disabled')).toBeDefined()
+      await search.setValue('')
+      expect(heading().attributes('aria-expanded')).toBe('false')
+      await wrapper.setProps({ desktop: false })
+      await search.setValue('保存文件夹')
+      expect(wrapper.find(local).exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('管理保存文件夹')
+    } finally { wrapper.unmount() }
+  })
+
+  it('uses hover and focus tips for both dock directions and collapse, also in fullscreen', async () => {
+    const wrapper = picker()
+    const fullscreen = document.createElement('div')
+    document.body.appendChild(fullscreen)
+    const original = Object.getOwnPropertyDescriptor(document, 'fullscreenElement')
+    const tip = () => document.querySelector('[role="tooltip"]')
+    try {
+      const right = wrapper.get('button[aria-label="节点栏移到右侧"]')
+      expect(right.attributes('title')).toBeUndefined()
+      right.element.parentElement!.dispatchEvent(new MouseEvent('mouseenter'))
+      await flushPromises()
+      expect(tip()?.textContent).toBe('节点栏移到右侧')
+      await right.trigger('click')
+      expect(tip()).toBeNull()
+      const left = wrapper.get('button[aria-label="节点栏移到左侧"]')
+      await left.trigger('focusin')
+      expect(tip()?.textContent).toBe('节点栏移到左侧')
+      await left.trigger('focusout')
+      expect(tip()).toBeNull()
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: fullscreen })
+      const collapse = wrapper.get('button[aria-label="收起节点栏"]')
+      expect(collapse.attributes('title')).toBeUndefined()
+      await collapse.trigger('focusin')
+      expect(fullscreen.querySelector('[role="tooltip"]')?.textContent).toBe('收起节点栏')
+      await collapse.trigger('click')
+      expect(tip()).toBeNull()
+      expect(wrapper.find('aside').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      fullscreen.remove()
+      if (original) Object.defineProperty(document, 'fullscreenElement', original)
+      else Reflect.deleteProperty(document, 'fullscreenElement')
+      localStorage.removeItem('workflow_node_panel_side')
+    }
+  })
+
+  it('opens only templates initially and restores the chosen groups after clearing search', async () => {
+    const wrapper = picker()
+    const heading = (key: string) => wrapper.get(`[data-category="${key}"] > button`)
+    expect(heading('templates').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.findAll('[data-category] > button[aria-expanded="true"]')).toHaveLength(1)
+    expect(wrapper.findAll('.palette-tile')).toHaveLength(0)
+    await heading('templates').trigger('click')
+    await heading('mail').trigger('click')
+    const search = wrapper.get('input[type=search]')
+    await search.setValue('翻译整封邮件')
+    expect(heading('platform').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.text()).toContain('翻译整封邮件')
+    await search.setValue('')
+    expect(heading('platform').attributes('aria-expanded')).toBe('false')
+    expect(heading('templates').attributes('aria-expanded')).toBe('false')
+    expect(heading('mail').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.text()).toContain('发送邮件')
+    wrapper.unmount()
+  })
+
   it('shows searchable notification cards only for visible actions and keeps the ordinary HTTP and subscription tools', async () => {
     const wrapper = picker()
     const group = { name: 'notify', title: '发送群通知', plugin_id: 'mail:group_notify', action: 'group_notify',
@@ -38,6 +127,8 @@ describe('platform palette', () => {
     const subscription = api('查询新邮件订阅', 'GET', 'webhooks')
     await wrapper.setProps({ steps: paletteSteps([http, group, subscription], false) })
     const cards = () => wrapper.findAll('[data-category=notification] .palette-tile')
+    await wrapper.get('[data-category=notification] > button').trigger('click')
+    await wrapper.get('[data-category=network] > button').trigger('click')
     expect(cards().map(node => node.text())).toEqual(['钉钉机器人', '飞书机器人', '企业微信机器人', '自定义 Webhook'])
     expect(cards().map(node => node.get('svg').attributes('data-notification'))).toEqual(['dingtalk', 'feishu', 'wecom', 'webhook'])
     expect(wrapper.get('[data-category=network]').text()).toContain('HTTP请求')
@@ -77,6 +168,7 @@ describe('platform palette', () => {
     await wrapper.setProps({ steps: paletteSteps(steps, false) })
     const input = wrapper.get('input[type=search]')
     const cards = () => wrapper.findAll('.palette-tile')
+    await wrapper.get('[data-category=mail] > button').trigger('click')
     expect(cards().map(item => item.text())).toEqual(['提取邮件内容'])
     await input.setValue('邮件处理 电话号码')
     await cards()[0].trigger('click')

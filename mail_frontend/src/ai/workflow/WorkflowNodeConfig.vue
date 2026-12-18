@@ -36,9 +36,17 @@
           @change="emit('extraction', String($event))" />
       </label>
       <div v-for="field in fields" :key="fieldId(field)" :data-field="fieldId(field)">
-        <label :for="inputId(field)" class="mb-1.5 block text-xs text-gray-600">
-          {{ label(field) }}<span v-if="field.required" class="ml-1 text-red-500">*</span>
-        </label>
+        <div class="mb-1.5 flex items-center justify-between gap-2">
+          <label :for="inputId(field)" class="text-xs text-gray-600">
+            {{ label(field) }}<span v-if="field.required" class="ml-1 text-red-500">*</span>
+          </label>
+          <HoverTooltip v-if="field.key === 'directory_id' && isTauri()" :text="t('workflowCanvas.localDirectories')" placement="left">
+            <button type="button" class="rounded p-1 text-slate-500 hover:bg-gray-100 hover:text-primary-700 disabled:opacity-50"
+              :disabled="disabled" :aria-label="t('workflowCanvas.localDirectories')" @click="emit('directories')">
+              <FolderIcon class="h-4 w-4" />
+            </button>
+          </HoverTooltip>
+        </div>
         <CustomSelect v-if="referenceOptions(field).length" class="mb-1.5" size="compact"
           :options="referenceOptions(field)" :model-value="text(field)" :disabled="disabled"
           :aria-label="label(field) + ' · ' + t('workflowCanvas.templates.upstream')"
@@ -82,6 +90,8 @@
 
 <script setup lang="ts">
 import CustomSelect from '@/components/CustomSelect/index.vue'
+import HoverTooltip from '@/components/HoverTooltip/index.vue'
+import { FolderIcon } from '@heroicons/vue/24/outline'
 import MailboxPicker from '@/components/Mail/MailboxPicker/index.vue'
 import type { MailboxRef, Selection } from '@/components/Mail/MailboxPicker/api'
 import { computed, ref, watch } from 'vue'
@@ -97,9 +107,9 @@ import type { OutputReference } from './configuration'
 import { isFrame, isLoop } from './frameCanvas'
 const props = defineProps<{
   step: Record<string, any>; tool?: any; disabled?: boolean; edits: Record<string, string>; errors: Record<string, string>
-  extractors?: PaletteStep[]; references?: OutputReference[]
+  extractors?: PaletteStep[]; references?: OutputReference[]; directoriesOpen?: boolean
 }>()
-const emit = defineEmits<{ edit: [field: ConfigField, raw: string]; loopMode: [mode: string]; extraction: [action: string]; mailboxes: [value: Selection]; subworkflow: []; begin: []; end: [] }>()
+const emit = defineEmits<{ edit: [field: ConfigField, raw: string]; loopMode: [mode: string]; extraction: [action: string]; mailboxes: [value: Selection]; directories: []; subworkflow: []; begin: []; end: [] }>()
 const { t, te } = useI18n()
 const loopMode = computed(() => props.step.parameters?.items !== undefined ? 'items' : 'count')
 const loopOptions = computed(() => [{ value: 'count', label: t('workflowCanvas.frames.times') },
@@ -181,6 +191,9 @@ async function loadDirectories() {
     if (request === loadId) directories.value = result.code === 0 ? result.data?.items || [] : []
   } catch { if (request === loadId) directories.value = [] }
 }
+watch(() => props.directoriesOpen, (open, previous) => {
+  if (previous && !open) void loadDirectories()
+})
 watch([() => props.step.step_id, browserDownload, () => fields.value.some(field => field.key === 'directory_id')], () => {
   directories.value = []
   void loadDirectories()

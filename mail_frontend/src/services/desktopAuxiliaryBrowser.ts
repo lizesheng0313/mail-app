@@ -5,6 +5,22 @@ import { browserDeviceId } from './workflowDevice'
 
 const id = /^[a-f0-9]{32}$/
 const operations = new Set(['navigate', 'location', 'inspect', 'fill', 'click', 'focus'])
+// Never forward the raw native error or the requested URL.
+const navigationErrors = new Map([
+  ['PAGE_OPEN_FAILED', 'PAGE_OPEN_FAILED'],
+  ['PAGE_OPEN_TIMEOUT', 'PAGE_OPEN_TIMEOUT'],
+  ['PAGE_DNS_FAILED', 'PAGE_DNS_FAILED'],
+  ['PAGE_CERT_FAILED', 'PAGE_CERT_FAILED'],
+  ['BROWSER_START_TIMEOUT', 'BROWSER_START_TIMEOUT'],
+  ['浏览器检测超时', 'BROWSER_START_TIMEOUT'],
+  ['本机浏览器已关闭', 'BROWSER_CLOSED'],
+  ['浏览器已关闭', 'BROWSER_CLOSED'],
+  ['本机浏览器已断开', 'BROWSER_DISCONNECTED'],
+  ['本机浏览器连接失败', 'BROWSER_DISCONNECTED'],
+  ['本机浏览器启动失败', 'BROWSER_START_FAILED'],
+  ['本机浏览器窗口不存在', 'BROWSER_START_FAILED'],
+  ['未找到本机 Chrome 或 Edge', 'BROWSER_MISSING']
+])
 export function bindDesktopAuxiliary(socket: Socket, userId: number, active: () => boolean) {
   const owner = directoryOwner(userId), device = browserDeviceId()
   const sessions = new Map<string, { pending: boolean; timer: ReturnType<typeof setTimeout> }>()
@@ -42,8 +58,13 @@ export function bindDesktopAuxiliary(socket: Socket, userId: number, active: () 
       if (!active() || sessions.get(task.session_id) !== entry || Date.now() >= task.expires_at) throw new Error()
       if (result?.success !== true) throw new Error()
       ack({ ...receipt, ok: true, result })
-    } catch { close(task.session_id); reject('本机绑定浏览器已断开或操作失败') }
-    finally { clearTimeout(deadline); entry.pending = false }
+    } catch (error) {
+      const current = active() && sessions.get(task.session_id) === entry && Date.now() < task.expires_at
+      const code = current && task.operation === 'navigate' && typeof error === 'string'
+        ? navigationErrors.get(error) : undefined
+      close(task.session_id)
+      ack({ ...receipt, ok: false, error: '本机绑定浏览器已断开或操作失败', ...(code ? { code } : {}) })
+    } finally { clearTimeout(deadline); entry.pending = false }
   }
   const stop = (task: any) => close(task?.session_id)
   socket.on('desktop_auxiliary_step', step)

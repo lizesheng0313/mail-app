@@ -10,13 +10,17 @@
     :class="narrow ? 'absolute inset-y-0 left-0 z-40 max-w-[90%] shadow-xl' : onRight ? 'order-last border-l' : 'border-r'">
     <div class="flex items-center justify-between px-3 pb-2 pt-3">
       <h2 class="mr-auto pl-1 font-semibold text-slate-900">{{ t('workflowCanvas.pickNode') }}</h2>
-      <button v-if="!narrow" type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-gray-100"
-        :aria-label="dockLabel" :title="dockLabel" @click="switchSide">
-        <ArrowsRightLeftIcon class="h-4 w-4" />
-      </button>
-      <button type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-gray-100" :aria-label="t('workflowCanvas.collapseNodes')" :aria-expanded="true" @click="toggle">
-        <ChevronDoubleLeftIcon class="h-4 w-4" :class="{ 'rotate-180': onRight }" />
-      </button>
+      <HoverTooltip v-if="!narrow" :text="dockLabel" placement="bottom">
+        <button type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-gray-100" :aria-label="dockLabel" @click="switchSide">
+          <ArrowsRightLeftIcon class="h-4 w-4" />
+        </button>
+      </HoverTooltip>
+      <HoverTooltip :text="t('workflowCanvas.collapseNodes')" placement="bottom">
+        <button type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-gray-100"
+          :aria-label="t('workflowCanvas.collapseNodes')" :aria-expanded="true" @click="toggle">
+          <ChevronDoubleLeftIcon class="h-4 w-4" :class="{ 'rotate-180': onRight }" />
+        </button>
+      </HoverTooltip>
     </div>
     <div class="relative mx-3 mb-3">
       <MagnifyingGlassIcon class="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-gray-400" />
@@ -57,6 +61,7 @@
           :aria-expanded="isOpen('frames')" @click="toggleGroup('frames')">
           <ChevronDownIcon class="h-3.5 w-3.5 text-gray-400" :class="{ '-rotate-90': !isOpen('frames') }" />
           {{ t('workflowCanvas.frames.title') }}
+          <span class="ml-auto text-[11px] font-normal text-gray-400">{{ frames.length }}</span>
         </button>
         <div v-if="isOpen('frames')" class="palette-grid grid grid-cols-2 gap-2">
           <WorkflowNodeCard v-for="item in frames" :key="item.name" :item="item" :title="item.title"
@@ -64,12 +69,6 @@
             :locked="locked" :narrow="narrow" :blocked="false" @add="activate" @drag="emit('drag', $event)" />
         </div>
       </section>
-      <button v-if="showDirectories" type="button" class="palette-tile mb-3 w-full" :disabled="locked"
-        @click="drawer = false; emit('directories')">
-        <span class="palette-icon bg-blue-50 text-blue-600"><FolderIcon class="h-3.5 w-3.5" /></span>
-        <span class="min-w-0 break-words">{{ t('workflowCanvas.localDirectories') }}</span>
-        <ChevronRightIcon class="ml-auto h-3.5 w-3.5 text-gray-400" />
-      </button>
       <section v-if="apiGroups.length" class="mb-3" data-category="platform">
         <button type="button" class="mb-1.5 flex w-full items-center gap-2 py-1.5 text-left text-xs font-medium text-gray-700"
           :aria-expanded="isOpen('platform')" @click="toggleGroup('platform')">
@@ -98,19 +97,13 @@
           :aria-expanded="isOpen(group.key)" @click="toggleGroup(group.key)">
           <ChevronDownIcon class="h-3.5 w-3.5 text-gray-400 transition-transform" :class="{ '-rotate-90': !isOpen(group.key) }" />
           <span>{{ groupTitle(group.key) }}</span>
-          <span class="ml-auto text-[11px] font-normal text-gray-400">{{ group.items.length }}</span>
+          <span class="ml-auto text-[11px] font-normal text-gray-400">{{ group.items.length + (group.directories ? 1 : 0) }}</span>
         </button>
         <template v-if="isOpen(group.key)">
           <div v-if="group.key === 'browser'" class="mb-2 space-y-2 text-[11px]">
-            <div class="flex flex-wrap items-center justify-between gap-1">
-              <span class="inline-flex items-center gap-1 text-slate-500" data-browser="local">
-                <ComputerDesktopIcon class="h-3.5 w-3.5" />
-                {{ desktop ? (browserChannel ?? t('common.loading')) : t('workflowBrowser.desktopOnly') }}
-              </span>
-              <button type="button" :disabled="locked" class="inline-flex items-center gap-1 rounded bg-gray-100 px-1.5 py-1 text-gray-400"
-                data-browser="online" @click="showMessage(t('workflowBrowser.contact'), 'info')">
-                <LockClosedIcon class="h-3 w-3" />{{ t('workflowBrowser.online') }}
-              </button>
+            <div class="flex items-center gap-1 text-slate-500" data-browser="local">
+              <ComputerDesktopIcon class="h-3.5 w-3.5" />
+              {{ desktop ? (browserChannel ?? t('common.loading')) : t('workflowBrowser.desktopOnly') }}
             </div>
             <div v-if="desktop && browserChannel === ''" role="status" class="text-amber-700">{{ t('workflowBrowser.unavailable') }}</div>
             <button v-if="desktop && (previous || otherDevice)" type="button" class="text-left text-primary-700"
@@ -118,7 +111,13 @@
               {{ previous ? t('workflowBrowser.convert', { count: previous }) : t('workflowBrowser.bind') }}
             </button>
           </div>
-          <div class="palette-grid grid grid-cols-2 gap-2">
+          <button v-if="group.directories" type="button" class="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-slate-700 hover:bg-gray-50 hover:text-primary-700 disabled:opacity-50"
+            :disabled="locked" @click="drawer = false; emit('directories')">
+            <FolderIcon class="h-4 w-4 shrink-0 text-slate-500" />
+            {{ t('workflowCanvas.localDirectories') }}
+            <ChevronRightIcon class="ml-auto h-3.5 w-3.5 text-gray-400" />
+          </button>
+          <div v-if="group.visible.length" class="palette-grid grid grid-cols-2 gap-2">
             <WorkflowNodeCard v-for="item in group.visible" :key="item.name" :item="item" :title="stepTitle(item)"
               :icon="actionIcon(item) || group.icon" :tone="group.tone" :locked="locked" :narrow="narrow" :blocked="blocked(item)"
               @add="activate" @drag="emit('drag', $event)" />
@@ -131,7 +130,7 @@
           </button>
         </template>
       </section>
-      <p v-if="query && !showDirectories && !frames.length && !templates.length && !groups.length && !apiGroups.length" class="py-5 text-center text-xs text-slate-500">{{ t('workflowCanvas.empty') }}</p>
+      <p v-if="query && !frames.length && !templates.length && !groups.length && !apiGroups.length" class="py-5 text-center text-xs text-slate-500">{{ t('workflowCanvas.empty') }}</p>
     </div>
   </aside>
   <Teleport to="body">
@@ -145,8 +144,9 @@
 import { computed, onBeforeUnmount, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { showMessage } from '@/utils/message'
+import HoverTooltip from '@/components/HoverTooltip/index.vue'
 import {
-  CameraIcon, ComputerDesktopIcon, CursorArrowRaysIcon, DocumentTextIcon, LockClosedIcon, PencilSquareIcon,
+  CameraIcon, ComputerDesktopIcon, CursorArrowRaysIcon, DocumentTextIcon, PencilSquareIcon,
   ArrowsRightLeftIcon, ArrowPathIcon, BellIcon, ChevronDoubleLeftIcon, ChevronDownIcon, ChevronRightIcon,
   ClockIcon, EnvelopeIcon, FolderIcon, GlobeAltIcon, MagnifyingGlassIcon, RectangleStackIcon,
   SparklesIcon, Squares2X2Icon, SquaresPlusIcon, VariableIcon, WindowIcon, XMarkIcon
@@ -304,6 +304,7 @@ const categories = [
   { key: 'logic', icon: ArrowsRightLeftIcon, tone: 'bg-amber-50 text-amber-600' },
   { key: 'data', icon: Squares2X2Icon, tone: 'bg-indigo-50 text-indigo-600' },
   { key: 'file', icon: Squares2X2Icon, tone: 'bg-indigo-50 text-indigo-600' },
+  { key: 'local', icon: ComputerDesktopIcon, tone: 'bg-blue-50 text-blue-600' },
   { key: 'model', icon: SparklesIcon, tone: 'bg-violet-50 text-violet-600' },
   { key: 'network', icon: GlobeAltIcon, tone: 'bg-cyan-50 text-cyan-600' },
   { key: 'variable', icon: VariableIcon, tone: 'bg-violet-50 text-violet-600' },
@@ -336,7 +337,6 @@ const apiGroups = computed(() => {
   })
 })
 const apiCount = computed(() => apiGroups.value.reduce((sum, group) => sum + group.items.length, 0))
-const showDirectories = computed(() => props.desktop && matches(t('workflowCanvas.localDirectories')))
 const groups = computed(() => {
   const buckets = new Map<string, Step[]>()
   const extractors = props.steps.filter(isMailExtractor)
@@ -363,19 +363,20 @@ const groups = computed(() => {
     else buckets.get(key)!.push(step)
   }
   return categories.flatMap(group => {
-    const items = buckets.get(group.key)
-    if (!items?.length) return []
-    if (group.key !== 'browser') return [{ ...group, items, visible: items }]
+    const items = buckets.get(group.key) || []
+    const directories = group.key === 'local' && props.desktop && matches(groupTitle('local'), t('workflowCanvas.localDirectories'))
+    if (!items.length && !directories) return []
+    if (group.key !== 'browser') return [{ ...group, items, visible: items, directories }]
     const rank = (step: Step) => {
       const i = commonActions.indexOf(step.action || '')
       return i < 0 ? commonActions.length : i
     }
     items.sort((a, b) => rank(a) - rank(b))
     const visible = showAll.value || query.value ? items : items.slice(0, commonActions.length)
-    return [{ ...group, items, visible }]
+    return [{ ...group, items, visible, directories }]
   })
 })
-const folded = ref(new Set(['platform', ...sectionKeys.map(key => 'api-' + key)]))
+const folded = ref(new Set(['frames', 'platform', ...categories.map(group => group.key), ...sectionKeys.map(key => 'api-' + key)]))
 const filteredFolded = ref(new Set<string>())
 watch(query, () => {
   filteredFolded.value.clear()

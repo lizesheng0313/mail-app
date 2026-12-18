@@ -13,8 +13,9 @@
         <span v-if="unread" class="assistant-unread">{{ unread > 99 ? '99+' : unread }}</span>
       </button>
     </div>
-    <button v-if="docked && !visible" type="button" class="assistant-dock-reopen" @click="rememberMinimized(false); visible = true">
+    <button v-if="docked && !visible" type="button" class="assistant-dock-reopen" aria-expanded="false" @click="rememberMinimized(false); visible = true">
       <span class="assistant-header-avatar"><CatAvatar /></span>{{ t('unifiedAssistant.title') }} AI
+      <span class="ml-auto rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">{{ t('workflowCanvas.frames.expand') }}</span>
     </button>
     <section v-if="visible" class="unified-panel flex flex-col overflow-hidden"
              :class="docked ? 'assistant-docked' : 'fixed z-[3601]'"
@@ -78,7 +79,7 @@
       <div v-if="error || workflow?.errors.value.length" role="alert" class="max-h-24 overflow-y-auto px-4 pb-2 text-xs text-red-600">
         {{ error || workflow?.errors.value.join('；') }}
       </div>
-      <form class="assistant-footer" @submit.prevent="send">
+      <form class="assistant-footer" :class="{ 'has-support-launcher': isAdmin && docked }" @submit.prevent="send">
         <div class="assistant-composer">
         <div v-if="refineTarget" class="flex items-center gap-2 px-1 pb-2 text-xs text-emerald-800">
           <span class="min-w-0 flex-1 truncate">{{ t('mailWriting.editingDraft') }} · {{ refineTarget.subject }}</span>
@@ -434,6 +435,8 @@ onBeforeUnmount(() => {
 .assistant-source { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid #e1eae3; border-radius: 8px; background: #ffffffb3; color: #63826c; font-size: 11px; transition: background .15s; }
 .assistant-source:hover { background: theme('colors.primary.50'); color: theme('colors.primary.700'); }
 .assistant-footer { flex-shrink: 0; padding: 10px 12px 12px; background: white; }
+.assistant-footer.has-support-launcher { padding-right: 96px; }
+.assistant-dock-reopen:hover { background: #f8faf9; }
 .assistant-composer { padding: 8px; border: 1px solid #e6ece8; border-radius: 17px; background: #f9fbfa; transition: border-color .15s, box-shadow .15s; }
 .assistant-composer:focus-within { border-color: #a8d7b9; background: white; box-shadow: 0 0 0 3px #16a34a08; }
 .unified-panel .assistant-input, .unified-panel .assistant-input:focus { display: block; width: 100%; min-height: 54px; max-height: 130px; margin: 0; padding: 4px 6px; resize: none; border: 0; border-radius: 0; outline: 0; background: transparent; box-shadow: none; color: #34443a; font-size: 13px; line-height: 23px; -webkit-appearance: none; }

@@ -12,8 +12,27 @@ const box = (step_id: string, loop = false) => ({
 })
 
 describe('single canvas frames', () => {
+  it('folds populated subflows by default while respecting saved and temporary overrides', () => {
+    const draft = normalizeDraft({ steps: [box('a'), box('b', true)] })
+    const before = JSON.stringify(draft)
+    const tree = frameTree(draft)
+    expect([...tree.nodes.keys()].filter(id => !tree.hidden.has(id))).toEqual(['start', 'step:a', 'step:b', 'end'])
+    expect(tree.nodes.get('step:a')?.folded).toBe(true)
+    expect(tree.nodes.get('step:b')?.folded).toBe(true)
+    const opened = frameTree(draft, { 'step:a': false })
+    expect(opened.hidden.has(scopedId('step:a', 'step:log'))).toBe(false)
+    expect(opened.hidden.has(scopedId('step:b', 'step:log'))).toBe(true)
+    expect(JSON.stringify(draft)).toBe(before)
+    tree.nodes.get('step:b')!.node.folded = false
+    const saved = normalizeDraft(savePayload(draft))
+    expect(frameTree(saved).nodes.get('step:b')?.folded).toBe(false)
+    expect(frameTree(saved, { 'step:b': true }).nodes.get('step:b')?.folded).toBe(true)
+    expect(frameTree(saved).nodes.get('step:b')?.folded).toBe(false)
+  })
+
   it('separates siblings with the same local IDs and serializes only the original graph IDs', () => {
     const draft = normalizeDraft({ steps: [box('a'), box('b', true)] })
+    for (const node of graphOf(draft).nodes) if (node.kind === 'action') node.folded = false
     const stored = JSON.stringify(draft)
     const first = scopedId('step:a', 'step:log'), second = scopedId('step:b', 'step:log')
     const tree = frameTree(draft)
@@ -35,8 +54,9 @@ describe('single canvas frames', () => {
     const nested = box('root')
     nested.parameters.workflow = normalizeDraft({ steps: [box('inner', true)] })
     const draft = normalizeDraft({ steps: [nested] })
-    const tree = frameTree(draft)
-    const inner = tree.nodes.get(scopedId('step:root', 'step:inner'))!
+    const innerId = scopedId('step:root', 'step:inner')
+    const tree = frameTree(draft, { 'step:root': false, [innerId]: false })
+    const inner = tree.nodes.get(innerId)!
     const point = { x: inner.absolute.x + 15, y: inner.absolute.y + 40 }
     expect(tree.hit(point)?.id).toBe(inner.id)
     expect(frameTree(draft, { 'step:root': true }).hit(point)).toBeUndefined()
@@ -53,10 +73,12 @@ describe('single canvas frames', () => {
     const loop = tree.nodes.get('step:processAccounts')!
     expect(tree.entries.get(loop.id)).toHaveLength(17)
     expect(loop.wrapInput).toBe(true)
-    const folded = frameTree(draft, { [loop.id]: true })
-    expect(folded.nodes.get(loop.id)?.position).toEqual(loop.position)
-    expect(folded.nodes.get(loop.id)?.wrapInput).toBe(true)
-    expect(folded.hidden.size).toBe(17)
+    expect(tree.hidden.size).toBe(17)
+    expect(loop.folded).toBe(true)
+    const expanded = frameTree(draft, { [loop.id]: false })
+    expect(expanded.nodes.get(loop.id)?.position).toEqual(loop.position)
+    expect(expanded.nodes.get(loop.id)?.wrapInput).toBe(true)
+    expect(expanded.hidden.size).toBe(0)
     expect(appendable(loop.child!)).toBe(false)
     expect(appendable(blankFrame('框'))).toBe(true)
     expect(graphOf(loop.child!).edges.filter(e => e.source === 'step:eligible').map(e => e.branch)).toEqual(['true','false'])
@@ -79,6 +101,7 @@ describe('single canvas frames', () => {
 
   it('makes space for a growing frame after a manual move and leaves the upstream node alone', () => {
     const draft = normalizeDraft({ steps: [box('a')] })
+    graphOf(draft).nodes.find(node => node.step_id === 'a')!.folded = false
     keepLayout(frameTree(draft), draft)
     const before = frameTree(draft)
     const start = before.nodes.get('start')!.position

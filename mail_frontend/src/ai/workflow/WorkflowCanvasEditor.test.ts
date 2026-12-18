@@ -125,6 +125,8 @@ describe('canvas workflow migration', () => {
     try {
       await flushPromises()
       const graph = wrapper.getComponent(WorkflowGraph)
+      expect(wrapper.get('[data-category=frames] > button').attributes('aria-expanded')).toBe('false')
+      await wrapper.get('[data-category=frames] > button').trigger('click')
       expect(wrapper.find('[data-tool-name="frame:group"]').exists()).toBe(false)
       await wrapper.get('[data-category=frames] [data-tool-name=repeat]').trigger('click')
       await flushPromises()
@@ -133,6 +135,7 @@ describe('canvas workflow migration', () => {
       await button(wrapper, 'workflowCanvas.run').trigger('click')
       expect(wrapper.text()).toContain('workflowCanvas.frames.empty')
       expect(mocks.run).not.toHaveBeenCalled()
+      await wrapper.get('[data-category=utility] > button').trigger('click')
       await wrapper.get('[data-tool-name=prompt]').trigger('click')
       expect(wrapper.text()).toContain('workflowCanvas.frames.mainOnly')
       expect(mocks.apply).toHaveBeenCalledOnce()
@@ -143,6 +146,7 @@ describe('canvas workflow migration', () => {
       expect(mocks.apply.mock.calls[1][0]).toBe(inner)
       expect(mocks.apply.mock.calls[1][2]).toBe(true)
       expect(graph.props('selectedId')).toBe('step:batch/step%3Ainside')
+      expect(frameTree(graph.props('draft')).hidden.size).toBe(0)
       expect(graph.props('draft').steps).toHaveLength(1)
       expect(graph.props('draft').steps[0].parameters.workflow.steps[0].action).toBe('log')
       expect(wrapper.findAllComponents(WorkflowGraph)).toHaveLength(1)
@@ -150,6 +154,27 @@ describe('canvas workflow migration', () => {
       expect(graph.props('draft').steps[0].parameters.workflow.steps).toEqual([])
       await wrapper.get('button[aria-label="workflowCanvas.redo"]').trigger('click')
       expect(graph.props('draft').steps[0].parameters.workflow.steps).toHaveLength(1)
+    } finally { wrapper.unmount() }
+  })
+
+  it('reveals a nested empty frame when validation directs the user to it', async () => {
+    const frame = (step_id: string, workflow: ReturnType<typeof normalizeDraft>) => ({
+      step_id, plugin_id: 'builtin:subworkflow', action: 'subworkflow', parameters: { workflow }
+    })
+    const workflow = normalizeDraft({ name: '外层任务', steps: [
+      frame('outer', normalizeDraft({ steps: [frame('inner', blankFrame('子流程'))] }))
+    ] })
+    const wrapper = shallowMount(Editor, { props: { workflow } })
+    try {
+      await flushPromises()
+      const graph = wrapper.getComponent(WorkflowGraph)
+      const inner = 'step:outer/step%3Ainner'
+      expect(frameTree(graph.props('draft')).hidden.has(inner)).toBe(true)
+      await button(wrapper, 'workflowCanvas.run').trigger('click')
+      await flushPromises()
+      expect(frameTree(graph.props('draft')).hidden.has(inner)).toBe(false)
+      expect(graph.props('selectedId')).toBe(inner)
+      expect(mocks.run).not.toHaveBeenCalled()
     } finally { wrapper.unmount() }
   })
 
@@ -172,6 +197,7 @@ describe('canvas workflow migration', () => {
     Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => wrapper.get('main').element })
     try {
       await flushPromises()
+      await wrapper.get('[data-category=utility] > button').trigger('click')
       const card = wrapper.get('[data-tool-name=print]')
       const pointer = (name: string, x: number) => new MouseEvent(name, { clientX: x, clientY: 120, bubbles: true, cancelable: true })
       card.element.dispatchEvent(pointer('pointerdown', 40))
@@ -208,6 +234,7 @@ describe('canvas workflow migration', () => {
     } } })
     try {
       await flushPromises()
+      await wrapper.get('[data-category=mail] > button').trigger('click')
       await wrapper.get('[data-tool-name=wait]').trigger('click')
       await flushPromises()
       const picker = wrapper.getComponent(MailboxPicker)
@@ -260,6 +287,7 @@ describe('canvas workflow migration', () => {
     const wrapper = shallowMount(Editor, { global: { stubs: { WorkflowNodePicker: false, WorkflowNodeCard: false } } })
     await vi.dynamicImportSettled()
     await flushPromises()
+    await wrapper.get('[data-category=browser] > button').trigger('click')
     await wrapper.get('[data-category=browser] .palette-grid button').trigger('click')
     await flushPromises()
     expect(wrapper.findComponent(WorkflowBrowser).exists()).toBe(false)
@@ -293,6 +321,7 @@ describe('canvas workflow migration', () => {
       WorkflowNodePicker: false, WorkflowNodeCard: false, WorkflowGraph: { name: 'WorkflowGraph', props: ['draft'], template: '<div />', methods: { project } }
     } } })
     await flushPromises()
+    await wrapper.get('[data-category=mail] > button').trigger('click')
     const card = button(wrapper.get('aside'), '邮件提取')
     const transfer = { setData: vi.fn(), getData: () => 'extract' }
     const drop = () => wrapper.get('main').trigger('drop', { dataTransfer: transfer, clientX: 800, clientY: 350 })
@@ -315,7 +344,7 @@ describe('canvas workflow migration', () => {
   it('opens the full template from the right and returns to the original draft and history', async () => {
     const workflow = normalizeDraft(legacy)
     const wrapper = shallowMount(Editor, { props: { workflow, unified: true }, global: { stubs: {
-      WorkflowNodePicker: false, WorkflowNodeCard: false
+      WorkflowNodePicker: false, WorkflowNodeCard: false, HoverTooltip: false
     } } })
     try {
       await flushPromises()
@@ -645,9 +674,11 @@ describe('canvas workflow migration', () => {
       { name: 'config', title: '代收配置', plugin_id: 'platform:config', action: 'config', source: 'platform', workflow_visible: false }
     ]
     mocks.catalog.mockResolvedValue({ code: 0, data: { tools: catalog, skills: [], agent_ready: true } })
-    const wrapper = shallowMount(Editor, { props: { workflow: legacy, unified }, global: { stubs: { WorkflowNodePicker: false, WorkflowNodeCard: false } } })
+    const wrapper = shallowMount(Editor, { props: { workflow: legacy, unified }, global: { stubs: { WorkflowNodePicker: false, WorkflowNodeCard: false, HoverTooltip: false } } })
     await flushPromises()
     const picker = wrapper.get('aside')
+    expect(picker.text()).not.toContain('发送邮件')
+    await picker.get('[data-category=utility] > button').trigger('click')
     expect(picker.text()).toContain('HTTP 请求')
     expect(picker.text()).toContain('发送邮件')
     expect(picker.text()).not.toContain('代收配置')
@@ -945,6 +976,7 @@ describe('node configuration', () => {
     } } })
     await flushPromises()
     const title = 'workflowCanvas.notifications.' + kind
+    await wrapper.get('[data-category=notification] > button').trigger('click')
     const card = button(wrapper.get('aside'), title)
     if (kind === 'wecom' || kind === 'webhook') {
       const transfer = { setData: vi.fn(), getData: () => 'notification:' + kind }

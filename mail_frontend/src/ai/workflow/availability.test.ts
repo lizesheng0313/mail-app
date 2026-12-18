@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { asLocalBrowser, containsDesktopTool, desktopOnly, onlineBrowserSteps } from './availability'
+import { normalizeDraft } from './model'
+
+it.each(['embedded', 'external'])('drops obsolete browser display %s in old drafts and nested steps', display => {
+  const open = { plugin_id: 'local_browser', action_key: 'open_browser', parameters: { url: 'https://example.org/', display } }
+  const steps = [
+    open,
+    { plugin_id: 'builtin:loop', parameters: { workflow: { steps: [open] } } },
+    { plugin_id: 'builtin:set_variable', parameters: { display } },
+    { ...open, parameters: { display: 'custom' } }
+  ]
+  const canvas = { version: 1, nodes: [], edges: [{ id: 'edge1', source: 'start', target: 'end' }] }
+  const result = normalizeDraft({ steps, settings: { workflow_canvas: canvas } })
+  expect(result.steps[0].parameters).toEqual({ url: open.parameters.url })
+  expect(result.steps[1].parameters.workflow.steps[0].parameters).toEqual({ url: open.parameters.url })
+  expect(result.steps[2].parameters.display).toBe(display)
+  expect(result.steps[3].parameters.display).toBe('custom')
+  expect(result.settings.workflow_canvas).toEqual(canvas)
+  expect(open.parameters.display).toBe(display)
+})
 
 it('moves legacy browser aliases and nested actions together without editing the original', () => {
   const fill = { plugin_id: 'browser:fill', action: 'fill', parameters: { selector: '#q', value: '{{email.subject}}' }, output_name: 'out' }

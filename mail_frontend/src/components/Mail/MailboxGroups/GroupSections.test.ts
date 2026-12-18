@@ -137,12 +137,12 @@ it('limits the main and auxiliary targets to their respective types', async () =
     expect(aux.findAll('[role=combobox]')).toHaveLength(1)
     await chooseOption(aux.get('[aria-label="辅助邮箱分组"]'), '未分组')
     expect(aux.emitted('update:grouping')).toEqual([[{ bound: 7, auxiliary: 0 }]])
-    await aux.findAll('button').find(b => b.text() === '新建分组')!.trigger('click')
-    await aux.get('input').setValue('备用')
-    await aux.get('form').trigger('submit')
-    await flushPromises()
-    expect(mocks.post.mock.lastCall?.[1]).toEqual({ type: 'system', operation: 'create', name: '备用' })
-    expect(mocks.get.mock.calls.map(([, config]) => config.params.type)).toEqual(['external', 'system', 'system'])
+    for (const options of [main, aux]) {
+      expect(options.text()).not.toContain('新建分组')
+      expect(options.find('form, input[aria-label="分组名称"]').exists()).toBe(false)
+    }
+    expect(mocks.post).not.toHaveBeenCalled()
+    expect(mocks.get.mock.calls.map(([, config]) => config.params.type)).toEqual(['external', 'system'])
   } finally { main.unmount(); aux.unmount() }
 })
 

@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
+import { routeLocationKey } from 'vue-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import Host from './WorkflowInteractionHost.vue'
 import Interaction from './WorkflowInteraction.vue'
@@ -8,6 +9,23 @@ vi.mock('@/services/api', () => ({ default: { get: mocks.get, post: mocks.post, 
 vi.mock('@/stores/user', () => ({ useUserStore: () => mocks.user }))
 vi.mock('./WorkflowInteraction.vue', () => ({ default: { props: ['prompt', 'execution'], template: '<div />' } }))
 afterEach(() => vi.useRealTimers())
+it('keeps a paused quote pending while the user visits finance and shows it again on return', async () => {
+  vi.useFakeTimers()
+  vi.clearAllMocks()
+  mocks.user = reactive({ user: { id: 41 } })
+  const route = reactive({ path: '/user/finance' })
+  const prompt = { kind: 'temporary_purchase', request_id: 'b'.repeat(32), insufficient: true }
+  mocks.get.mockResolvedValueOnce({ code: 0, data: { execution: 20, prompt } })
+  const wrapper = mount(Host, { global: { provide: { [routeLocationKey as symbol]: route }, stubs: { teleport: true } } })
+  try {
+    await flushPromises()
+    expect(wrapper.findComponent(Interaction).exists()).toBe(false)
+    route.path = '/user/workflows'
+    await flushPromises()
+    expect(wrapper.getComponent(Interaction).props('prompt')).toEqual(prompt)
+    expect(mocks.post).not.toHaveBeenCalled()
+  } finally { wrapper.unmount() }
+})
 it('keeps one global interaction across page changes and clears private prompts on account change', async () => {
   vi.useFakeTimers(); vi.clearAllMocks(); mocks.user = reactive({ user: { id: 41 } })
   const prompt = { kind: 'mailboxes', request_id: 'a'.repeat(32), title: '选择邮箱', step_id: 'choose' }
