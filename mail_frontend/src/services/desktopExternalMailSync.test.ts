@@ -29,9 +29,10 @@ vi.mock('@/services/desktopOAuthMailbox', () => ({
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
 
-import { invalidateDesktopMailboxes, stopDesktopMailboxCache } from './desktopMailboxCache'
+import { getDesktopMailboxAccounts, invalidateDesktopMailboxes, stopDesktopMailboxCache } from './desktopMailboxCache'
 import { desktopExternalMailSync, mailboxSyncMode } from './desktopExternalMailSync'
 import { invokeDesktopMailboxFetch } from './mailboxCollection'
+import { getDesktopOAuthAccessToken, runDesktopOAuthMailboxAction } from './desktopOAuthMailbox'
 
 const emit = (mailboxId: number, generation: number, status: string) => {
   mocks.listener?.({ payload: { mailboxId, generation, status } })
@@ -52,6 +53,11 @@ beforeEach(() => {
     return undefined
   })
   mocks.fetchRelay.mockResolvedValue({ code: 0, data: { new_email_count: 1 } })
+  vi.mocked(getDesktopOAuthAccessToken).mockImplementation(async id => ({
+    email: `fixture${id}@example.test`, access_token: 'synthetic', imap_host: 'imap.example.test', imap_port: 993
+  }))
+  vi.mocked(runDesktopOAuthMailboxAction).mockImplementation(async (id, action) =>
+    action(await getDesktopOAuthAccessToken(id)))
 })
 
 afterEach(async () => {
@@ -62,6 +68,62 @@ afterEach(async () => {
 })
 
 describe('desktop external mail sync', () => {
+  it('tries local IMAP for ten failed server inboxes without accepting disabled, deleted or Graph accounts', async () => {
+    vi.useFakeTimers()
+    const failed = Array.from({ length: 10 }, (_, index) => ({
+      id: index + 1, email: `fixture${index + 1}@example.test`, auth_type: 'oauth2',
+      oauth_provider: 'microsoft', protocol: 'imap', imap_host: 'imap.example.test', status: 'failed'
+    }))
+    mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [
+      ...failed,
+      { ...failed[0], id: 11, status: 'disabled' },
+      { ...failed[0], id: 12, status: 'deleted' },
+      { ...failed[0], id: 13, protocol: 'graph' }
+    ] } })
+    await desktopExternalMailSync.start(42)
+    await vi.advanceTimersByTimeAsync(0)
+    const watched = mocks.invoke.mock.calls.filter(([command]) => command === 'start_imap_watch')
+    expect(watched.map(([, args]) => args.mailboxId)).toEqual(failed.map(account => account.id))
+    expect((await getDesktopMailboxAccounts()).slice(0, 10).every(account => account.status === 'failed')).toBe(true)
+    for (const account of failed) emit(account.id, 7, 'ready')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'fetch_emails')).toHaveLength(10)
+    expect((await getDesktopMailboxAccounts()).slice(0, 10).every(account => account.status === 'active')).toBe(true)
+    expect(mocks.fetchRelay).not.toHaveBeenCalled()
+  })
+
+  it('uploads status after a real successful empty local inbox and stops forcing it once recovered', async () => {
+    vi.useFakeTimers()
+    mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [{
+      id: 1, email: 'fixture@example.test', auth_type: 'oauth2', protocol: 'imap', status: 'failed'
+    }] } })
+    mocks.invoke.mockResolvedValue({ count: 0 })
+    await desktopExternalMailSync.start(42)
+    expect(mocks.invoke).toHaveBeenCalledWith('fetch_emails', expect.objectContaining({
+      mailboxId: 1, authType: 'oauth2', forceStatusSync: true
+    }))
+    expect((await getDesktopMailboxAccounts())[0].status).toBe('active')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(mocks.invoke).toHaveBeenLastCalledWith('fetch_emails', expect.objectContaining({ forceStatusSync: false }))
+    expect(mocks.fetchRelay).not.toHaveBeenCalled()
+  })
+
+  it('retains a failed local inbox and respects the regular interval after authentication rejection', async () => {
+    vi.useFakeTimers()
+    mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [{
+      id: 1, email: 'fixture@example.test', auth_type: 'oauth2', protocol: 'imap', status: 'failed'
+    }] } })
+    mocks.invoke.mockRejectedValue({ message: 'authentication failed', failure_kind: 'auth' })
+    await desktopExternalMailSync.start(42)
+    expect(mocks.invoke).toHaveBeenCalledTimes(1)
+    expect((await getDesktopMailboxAccounts())[0].status).toBe('failed')
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(mocks.invoke).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.invoke).toHaveBeenCalledTimes(2)
+    expect((await getDesktopMailboxAccounts())[0].status).toBe('failed')
+  })
+
   it('does not run a second IMAP or relay collector for Graph mailboxes', async () => {
     vi.useFakeTimers()
     mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [

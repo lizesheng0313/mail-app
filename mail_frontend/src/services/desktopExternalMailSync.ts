@@ -190,7 +190,8 @@ class DesktopExternalMailSync {
       const result = await getDesktopMailboxAccounts()
       if (!this.running || this.sessionVersion !== version) return
       const list: ExternalAccount[] = result
-        .filter((account: ExternalAccount) => Number(account.id) > 0 && account.status === 'active' && account.protocol !== 'graph')
+        .filter((account: ExternalAccount) => Number(account.id) > 0 &&
+          (account.status === 'active' || account.status === 'failed') && account.protocol !== 'graph')
         .map((account: ExternalAccount) => ({ ...account, id: Number(account.id) }))
       const next = new Map(list.map((account) => [Number(account.id), account]))
       for (const id of this.accounts.keys()) {
@@ -391,6 +392,7 @@ class DesktopExternalMailSync {
       if (!this.running || this.sessionVersion !== version) return
       const shared = {
         mailboxId: id,
+        forceStatusSync: account.status === 'failed',
         token,
         serverUrl: getServerUrl(),
         proxy
