@@ -415,37 +415,39 @@
       </div>
     </Transition>
 
-    <button
-      v-if="!visible && showLauncher"
-      data-testid="chat-launcher"
-      type="button"
-      aria-label="打开在线客服"
-      :style="launcherStyle"
-      class="pointer-events-auto group relative flex h-16 w-16 touch-none select-none items-center justify-center rounded-full bg-primary-600 text-white shadow-[0_18px_40px_rgba(37,99,235,0.32)] transition-colors duration-300 hover:bg-primary-700"
-      :class="launcherDragging ? 'cursor-grabbing' : 'cursor-grab'"
-      @pointerdown="startLauncherDrag"
-      @click="handleLauncherClick"
-    >
-      <span
-        v-if="totalUnreadCount > 0"
-        data-testid="chat-launcher-unread"
-        class="absolute -right-1 -top-1 min-w-5 rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-4 text-white ring-2 ring-white/85"
+    <Teleport :to="assistantSupportHost || 'body'" :disabled="!assistantSupportHost">
+      <button
+        v-if="!visible && showLauncher"
+        data-testid="chat-launcher"
+        type="button"
+        aria-label="打开在线客服"
+        :style="assistantSupportHost ? undefined : launcherStyle"
+        class="pointer-events-auto group relative flex touch-none select-none items-center justify-center bg-primary-600 text-white transition-colors duration-300 hover:bg-primary-700"
+        :class="assistantSupportHost ? 'h-9 w-9 cursor-pointer rounded-xl' : ['h-16 w-16 rounded-full shadow-[0_18px_40px_rgba(37,99,235,0.32)]', launcherDragging ? 'cursor-grabbing' : 'cursor-grab']"
+        @pointerdown="startLauncherDrag"
+        @click="handleLauncherClick"
       >
-        {{ totalUnreadCount > 99 ? '99+' : totalUnreadCount }}
-      </span>
-      <svg class="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="1.8"
-          d="M8 10h.01M12 10h.01M16 10h.01M5 17l-1 4 4-1h10a3 3 0 003-3V7a3 3 0 00-3-3H6a3 3 0 00-3 3v10a3 3 0 002 2z"
-        />
-      </svg>
-      <div class="pointer-events-none absolute right-full mr-3 whitespace-nowrap rounded-lg bg-gray-900 px-3 py-2 text-sm text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-        {{ visible ? '收起在线客服' : '打开在线客服' }}
-        <div class="absolute left-full top-1/2 h-0 w-0 -translate-y-1/2 border-b-4 border-l-4 border-t-4 border-b-transparent border-l-gray-900 border-t-transparent"></div>
-      </div>
-    </button>
+        <span
+          v-if="totalUnreadCount > 0"
+          data-testid="chat-launcher-unread"
+          class="absolute -right-1 -top-1 min-w-5 rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-4 text-white ring-2 ring-white/85"
+        >
+          {{ totalUnreadCount > 99 ? '99+' : totalUnreadCount }}
+        </span>
+        <svg :class="assistantSupportHost ? 'h-5 w-5' : 'h-7 w-7'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            d="M8 10h.01M12 10h.01M16 10h.01M5 17l-1 4 4-1h10a3 3 0 003-3V7a3 3 0 00-3-3H6a3 3 0 00-3 3v10a3 3 0 002 2z"
+          />
+        </svg>
+        <div v-if="!assistantSupportHost" class="pointer-events-none absolute right-full mr-3 whitespace-nowrap rounded-lg bg-gray-900 px-3 py-2 text-sm text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+          {{ visible ? '收起在线客服' : '打开在线客服' }}
+          <div class="absolute left-full top-1/2 h-0 w-0 -translate-y-1/2 border-b-4 border-l-4 border-t-4 border-b-transparent border-l-gray-900 border-t-transparent"></div>
+        </div>
+      </button>
+    </Teleport>
   </div>
 </template>
 
@@ -453,6 +455,7 @@
 import { onRealtimeEvent, subscribeRealtime, emitRealtime, setRealtimeIdentity } from '@/services/realtimeClient'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { assistantSupportHost } from '@/services/unifiedAssistant'
 
 const props = withDefaults(defineProps<{ showLauncher?: boolean; active?: boolean }>(), {
   showLauncher: true,
@@ -653,7 +656,7 @@ const stopLauncherDrag = (event?: PointerEvent) => {
 }
 
 const startLauncherDrag = (event: PointerEvent) => {
-  if (event.button !== 0) return
+  if (assistantSupportHost.value || event.button !== 0) return
   launcherDragStart = {
     pointerId: event.pointerId,
     clientX: event.clientX,

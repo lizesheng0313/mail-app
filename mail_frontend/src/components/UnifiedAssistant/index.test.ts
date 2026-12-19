@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { assistantVisible, registerWorkflowAssistant, workflowAssistant, assistantDock } from '@/services/unifiedAssistant'
+import { assistantVisible, registerWorkflowAssistant, workflowAssistant, assistantDock, assistantSupportHost } from '@/services/unifiedAssistant'
 import Assistant from './index.vue'
 import { clearMailDraft, mailComposer, registerMailComposer, takeMailDraft } from '@/services/mailComposeAssistant'
 
@@ -614,7 +614,7 @@ describe('workspace assistant dock', () => {
   })
 })
 
-it('keeps the admin support launcher clear of the docked send button', async () => {
+it('hosts admin support in the header and releases it when minimized or undocked', async () => {
   const host = document.createElement('div')
   document.body.appendChild(host)
   assistantDock.value = { element: host, detailOpen: false }
@@ -622,7 +622,14 @@ it('keeps the admin support launcher clear of the docked send button', async () 
   try {
     const wrapper = mountAssistant()
     await flushPromises()
-    expect(wrapper.find('.assistant-footer.has-support-launcher [data-testid=assistant-send]').exists()).toBe(true)
+    expect(assistantSupportHost.value).toBe(wrapper.get('.assistant-header .assistant-support-host').element)
+    await wrapper.get('.assistant-header button').trigger('click')
+    expect(assistantSupportHost.value).toBeNull()
+    await wrapper.get('.assistant-dock-reopen').trigger('click')
+    expect(assistantSupportHost.value).toBe(wrapper.get('.assistant-header .assistant-support-host').element)
+    assistantDock.value = null
+    await nextTick()
+    expect(assistantSupportHost.value).toBeNull()
   } finally {
     mocks.user.user.is_admin = false
     host.remove()

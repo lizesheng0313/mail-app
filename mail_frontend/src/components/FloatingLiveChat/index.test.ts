@@ -26,10 +26,12 @@ vi.mock('@/services/realtimeClient', () => ({
 }))
 
 import FloatingLiveChat from './index.vue'
+import { assistantSupportHost } from '@/services/unifiedAssistant'
 
 describe('admin support conversation list', () => {
   afterEach(() => vi.useRealTimers())
   beforeEach(() => {
+    assistantSupportHost.value = null
     mocks.get.mockReset().mockImplementation((path: string) => {
       if (path === '/live-chat/conversations') {
         return Promise.resolve({ code: 0, data: { items: [{
@@ -55,6 +57,38 @@ describe('admin support conversation list', () => {
       configurable: true,
       value: () => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() }),
     })
+  })
+
+  it('moves the same launcher into the assistant header and restores its saved position', async () => {
+    const host = document.createElement('span')
+    document.body.appendChild(host)
+    localStorage.setItem('live_chat_launcher_position', JSON.stringify({ x: -120, y: -100 }))
+    const wrapper = mount(FloatingLiveChat, { attachTo: document.body })
+    try {
+      await flushPromises()
+      const launcher = wrapper.get('[data-testid="chat-launcher"]').element as HTMLElement
+      const floatingStyle = launcher.style.transform
+      assistantSupportHost.value = host
+      await flushPromises()
+      expect(host.querySelector('[data-testid="chat-launcher"]')).toBe(launcher)
+      expect(launcher.style.transform).toBe('')
+      expect(host.querySelector('[data-testid="chat-launcher-unread"]')?.textContent).toBe('2')
+      launcher.click()
+      await flushPromises()
+      expect(wrapper.get('[data-testid="admin-conversation-list"]').exists()).toBe(true)
+      await wrapper.get('[aria-label="关闭在线客服"]').trigger('click')
+      await flushPromises()
+      expect(host.querySelector('[data-testid="chat-launcher"]')).not.toBeNull()
+      assistantSupportHost.value = null
+      await flushPromises()
+      expect(host.querySelector('[data-testid="chat-launcher"]')).toBeNull()
+      expect(wrapper.get('[data-testid="chat-launcher"]').attributes('style')).toContain(floatingStyle)
+    } finally {
+      wrapper.unmount()
+      assistantSupportHost.value = null
+      host.remove()
+      localStorage.removeItem('live_chat_launcher_position')
+    }
   })
 
   it('shows guest and registered users together and replies from the same pane', async () => {

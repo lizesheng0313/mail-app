@@ -28,6 +28,7 @@
             {{ mode === 'human' ? t('unifiedAssistant.human') : workflow?.name.value }}
           </p>
         </div>
+        <span v-if="isAdmin && docked && !mailComposer && !executionAssistantContext" ref="assistantSupportHost" class="assistant-support-host" />
         <button type="button" class="assistant-icon-button" :aria-label="t('unifiedAssistant.minimize')" @click="minimize"><MinusIcon class="h-5 w-5" /></button>
       </header>
       <div ref="scrollArea" class="assistant-messages min-h-0 flex-1 overflow-y-auto" @scroll="markRead">
@@ -79,7 +80,7 @@
       <div v-if="error || workflow?.errors.value.length" role="alert" class="max-h-24 overflow-y-auto px-4 pb-2 text-xs text-red-600">
         {{ error || workflow?.errors.value.join('；') }}
       </div>
-      <form class="assistant-footer" :class="{ 'has-support-launcher': isAdmin && docked }" @submit.prevent="send">
+      <form class="assistant-footer" @submit.prevent="send">
         <div class="assistant-composer">
         <div v-if="refineTarget" class="flex items-center gap-2 px-1 pb-2 text-xs text-emerald-800">
           <span class="min-w-0 flex-1 truncate">{{ t('mailWriting.editingDraft') }} · {{ refineTarget.subject }}</span>
@@ -120,7 +121,7 @@ import { ArrowUpIcon, ArrowUpRightIcon, MinusIcon, PhotoIcon } from '@heroicons/
 import { useUserStore } from '@/stores/user'
 import api, { extractApiErrorMessage } from '@/services/api'
 import { workflowApi } from '@/api/workflow'
-import { assistantVisible as visible, workflowAssistant as workflow, assistantDock, type AssistantActivity } from '@/services/unifiedAssistant'
+import { assistantVisible as visible, workflowAssistant as workflow, assistantDock, assistantSupportHost, executionAssistantContext, type AssistantActivity } from '@/services/unifiedAssistant'
 import { getGuestVisitorId } from '@/utils/guestIdentity'
 import { registerRealtimeScope, subscribeRealtime } from '@/services/realtimeClient'
 import { mailComposer, mailDraft, queueMailDraft, clearMailDraft, type MailDraft } from '@/services/mailComposeAssistant'
@@ -415,6 +416,7 @@ onBeforeUnmount(() => {
 .unified-panel { border: 1px solid #e4ebe6; border-radius: 24px; background: white; box-shadow: 0 20px 64px #16382424, 0 3px 12px #1638240a; isolation: isolate; animation: assistant-open .18s ease-out; }
 .assistant-docked { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; box-shadow: none; animation: none; }
 .assistant-docked .assistant-header { cursor: default; touch-action: auto; }
+.assistant-support-host { display: inline-flex; flex-shrink: 0; }
 .assistant-dock-reopen { display: flex; align-items: center; gap: 12px; padding: 16px; width: 100%; color: #24392b; font-weight: 600; }
 .assistant-header { cursor: grab; touch-action: none; user-select: none; display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 17px 18px; border-bottom: 1px solid #edf1ee; background: linear-gradient(110deg, #f4faf5, white 75%); }
 .assistant-header:active { cursor: grabbing; }
@@ -435,7 +437,8 @@ onBeforeUnmount(() => {
 .assistant-source { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid #e1eae3; border-radius: 8px; background: #ffffffb3; color: #63826c; font-size: 11px; transition: background .15s; }
 .assistant-source:hover { background: theme('colors.primary.50'); color: theme('colors.primary.700'); }
 .assistant-footer { flex-shrink: 0; padding: 10px 16px 12px; background: white; }
-.assistant-footer.has-support-launcher { padding-bottom: 96px; }
+.assistant-docked .assistant-footer { padding: 0; }
+.assistant-docked .assistant-composer { padding: 12px 16px; border-width: 1px 0 0; border-radius: 0; }
 .assistant-dock-reopen:hover { background: #f8faf9; }
 .assistant-composer { padding: 8px; border: 1px solid #e6ece8; border-radius: 17px; background: #f9fbfa; transition: border-color .15s, box-shadow .15s; }
 .assistant-composer:focus-within { border-color: #a8d7b9; background: white; box-shadow: 0 0 0 3px #16a34a08; }

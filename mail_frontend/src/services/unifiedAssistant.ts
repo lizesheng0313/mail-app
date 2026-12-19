@@ -14,6 +14,7 @@ export type WorkflowAssistantContext = {
 }
 
 export const assistantVisible = ref(false)
+export const assistantSupportHost = shallowRef<HTMLElement | null>(null)
 export const workflowAssistant = shallowRef<WorkflowAssistantContext | null>(null)
 export const executionAssistantContext = shallowRef<{ executionId: number; name: string } | null>(null)
 
