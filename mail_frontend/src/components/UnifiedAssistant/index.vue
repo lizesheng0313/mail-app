@@ -434,8 +434,8 @@ onBeforeUnmount(() => {
 .is-user .assistant-message-meta { justify-content: flex-end; }
 .assistant-source { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid #e1eae3; border-radius: 8px; background: #ffffffb3; color: #63826c; font-size: 11px; transition: background .15s; }
 .assistant-source:hover { background: theme('colors.primary.50'); color: theme('colors.primary.700'); }
-.assistant-footer { flex-shrink: 0; padding: 10px 12px 12px; background: white; }
-.assistant-footer.has-support-launcher { padding-right: 96px; }
+.assistant-footer { flex-shrink: 0; padding: 10px 16px 12px; background: white; }
+.assistant-footer.has-support-launcher { padding-bottom: 96px; }
 .assistant-dock-reopen:hover { background: #f8faf9; }
 .assistant-composer { padding: 8px; border: 1px solid #e6ece8; border-radius: 17px; background: #f9fbfa; transition: border-color .15s, box-shadow .15s; }
 .assistant-composer:focus-within { border-color: #a8d7b9; background: white; box-shadow: 0 0 0 3px #16a34a08; }
