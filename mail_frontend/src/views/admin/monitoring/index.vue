@@ -292,7 +292,7 @@
       </template>
     </div>
 
-    <div v-if="loading" class="fixed inset-0 z-50 flex items-center justify-center bg-white/75">
+    <div v-if="loading" class="pointer-events-none fixed right-6 top-20 z-40 rounded-xl border border-gray-100 bg-white px-3 py-2 shadow-sm">
       <div class="flex items-center gap-2 text-sm text-gray-700" role="status">
         <svg class="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24">
           <circle

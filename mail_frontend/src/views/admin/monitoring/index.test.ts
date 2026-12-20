@@ -62,6 +62,25 @@ it('does not load retired reports or render duplicate metrics', async () => {
   wrapper.unmount()
 })
 
+it('shows completed metrics while a slow report is pending without a page blocker', async () => {
+  route.meta.monitoringSection = 'overview'
+  let finishUsers!: (value: unknown) => void
+  api.getUserStats.mockImplementationOnce(() => new Promise(resolve => { finishUsers = resolve }))
+  api.getOverview.mockResolvedValue({ code: 0, data: { totals: { total_users: 828 } } })
+  const wrapper = mount(Monitoring, { global: { stubs: { CustomSelect: true, DailyTrendChart: true } } })
+  try {
+    await flushPromises()
+    expect(wrapper.get('.monitoring-metrics').text()).toContain('总用户数828')
+    expect(wrapper.get('[role="status"]').text()).toContain('加载中')
+    expect(wrapper.get('[role="status"]').element.parentElement?.classList.contains('pointer-events-none')).toBe(true)
+    finishUsers({ code: 0, data: {} })
+    await flushPromises()
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 describe('independent mailbox monitoring dimensions', () => {
   it('separates actual WeChat operations from mailbox ownership and other clients', async () => {
     route.meta.monitoringSection = 'business'
