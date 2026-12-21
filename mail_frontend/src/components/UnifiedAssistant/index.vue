@@ -61,6 +61,10 @@
                           class="assistant-source">{{ source.title }}<ArrowUpRightIcon class="h-3 w-3" /></RouterLink>
             </div>
             <button v-if="item.action?.type === 'login'" type="button" class="assistant-text-button mt-2" @click="router.push('/login')">{{ t('unifiedAssistant.login') }}</button>
+            <button v-if="item.action?.type === 'suggest_handoff' && item.id === lastMessage?.id && mode === 'ai'"
+                    type="button" class="assistant-text-button mt-2" data-testid="assistant-handoff" :disabled="busy || uploading" @click="requestHumanSupport">
+              {{ t('unifiedAssistant.transfer') }}
+            </button>
             <button v-if="item.action?.workflow_id" type="button" class="assistant-text-button mt-2" @click="openWorkflow(item.action)">{{ t('unifiedAssistant.openWorkflow') }}</button>
             <AccountActionCard v-for="card in item.cards || []" :key="card.id || card.path" :card="card" @changed="updateAccountCard(item, $event)" />
             <MailDraftCard v-if="item.action?.type === 'email_draft' && mailDraft(item.action)" :draft="mailDraft(item.action)!" :disabled="busy"
@@ -178,6 +182,7 @@ let generation = 0
 let loadAgain = false
 let request: Promise<void> | undefined
 let pending: { id: string; content: string; attachments: string } | null = null
+let handoffRequest: { id: string; messageId: string } | null = null
 let unsubscribe: (() => void) | undefined
 let unsubscribeScope: (() => void) | undefined
 let readThrough = 0
@@ -332,6 +337,29 @@ async function send() {
     }
   } finally { sending.value = false }
 }
+async function requestHumanSupport() {
+  const message = lastMessage.value
+  if (mode.value !== 'ai' || busy.value || uploading.value || message?.action?.type !== 'suggest_handoff') return
+  launcher.interact()
+  if (!handoffRequest || handoffRequest.messageId !== message.id) {
+    handoffRequest = { id: crypto.randomUUID(), messageId: message.id }
+  }
+  sending.value = true; error.value = ''
+  const current = generation
+  try {
+    const response: any = await api.post('/assistant/mode', { mode: 'human', request_id: handoffRequest.id }, options())
+    if (response.code !== 0) throw new Error(response.message)
+    if (current !== generation || disposed) return
+    handoffRequest = null
+    mode.value = response.data.mode
+    await load()
+    await follow()
+  } catch (cause) {
+    if (current === generation && !disposed) error.value = messageError(cause)
+  } finally {
+    if (current === generation && !disposed) sending.value = false
+  }
+}
 async function useMailDraft(draft: MailDraft) {
   const ownerId = Number(userStore.user?.id)
   if (!userStore.isAuthenticated || !ownerId) { await router.push('/login'); return }
@@ -391,6 +419,7 @@ watch(() => userStore.user?.id, () => {
   refineTarget.value = null
   clearTimeout(humanIdleTimer)
   generation++; messages.value = []; outgoing.value = []; attachments.value = []; error.value = ''; draft.value = ''; pending = null
+  sending.value = false; handoffRequest = null
   ownedWorkflow.value = null; activeWorkflowRequests.clear(); unread.value = 0; readThrough = 0
   unsubscribeScope?.()
   unsubscribeScope = !userStore.isAuthenticated ? registerRealtimeScope('unified-assistant', { guest_chat_token: getGuestVisitorId() }) : undefined

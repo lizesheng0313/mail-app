@@ -182,6 +182,76 @@ describe('one assistant entry', () => {
     expect(mocks.post).toHaveBeenCalledWith('/live-chat/read', { last_read_message_id: 12 }, expect.anything())
   })
 
+  it.each([true, false])('offers a handoff after an unresolved answer and preserves the draft for authenticated=%s', async (authenticated) => {
+    mocks.user.isAuthenticated = authenticated
+    state.items = [{ id: 'unresolved', role: 'assistant', content: '暂时无法确认，建议转人工客服核查。',
+      action: { type: 'suggest_handoff' }, created_at_ms: 1 }]
+    try {
+      const wrapper = mountAssistant(); assistantVisible.value = true; await flushPromises()
+      expect(wrapper.get('[data-testid="assistant-handoff"]').text()).toBe('unifiedAssistant.transfer')
+      expect(mocks.post).not.toHaveBeenCalled()
+      await wrapper.get('textarea').setValue('补充的问题描述')
+      const images = authenticated ? [{ type: 'image', url: '/synthetic.png', filename: 'synthetic.png' }] : []
+      ;(wrapper.vm as any).$.setupState.attachments = images
+      let finish!: (value: unknown) => void
+      mocks.post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      await wrapper.get('[data-testid="assistant-handoff"]').trigger('click')
+      expect(wrapper.get('[data-testid="assistant-handoff"]').attributes('disabled')).toBeDefined()
+      await wrapper.get('[data-testid="assistant-handoff"]').trigger('click')
+      expect(mocks.post).toHaveBeenCalledTimes(1)
+      const [path, body, options] = mocks.post.mock.calls[0]
+      expect(path).toBe('/assistant/mode')
+      expect(body).toEqual({ mode: 'human', request_id: expect.any(String) })
+      if (!authenticated) expect(options.headers['X-Guest-Chat-Token']).toBeTruthy()
+      state.mode = 'human'
+      finish({ code: 0, data: { mode: 'human' } }); await flushPromises()
+      expect(wrapper.find('[data-testid="assistant-handoff"]').exists()).toBe(false)
+      expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('补充的问题描述')
+      expect((wrapper.vm as any).$.setupState.attachments).toEqual(images)
+      expect(wrapper.get('header').text()).toContain('unifiedAssistant.human')
+    } finally { mocks.user.isAuthenticated = true }
+  })
+
+  it('keeps a failed handoff available and retries with the original request id', async () => {
+    state.items = [{ id: 'unresolved', role: 'assistant', content: '建议转人工。',
+      action: { type: 'suggest_handoff' }, created_at_ms: 1 }]
+    const wrapper = mountAssistant(); assistantVisible.value = true; await flushPromises()
+    mocks.post.mockRejectedValueOnce(new Error('断线'))
+    await wrapper.get('[data-testid="assistant-handoff"]').trigger('click'); await flushPromises()
+    expect(wrapper.text()).toContain('断线')
+    expect(wrapper.get('[data-testid="assistant-handoff"]').attributes('disabled')).toBeUndefined()
+    await wrapper.get('[data-testid="assistant-handoff"]').trigger('click'); await flushPromises()
+    const requests = mocks.post.mock.calls.filter(([path]) => path === '/assistant/mode')
+    expect(requests).toHaveLength(2)
+    expect(requests[0][1].request_id).toBe(requests[1][1].request_id)
+    expect(wrapper.find('[data-testid="assistant-handoff"]').exists()).toBe(false)
+  })
+
+  it('hides an older handoff suggestion when a new conversation message arrives', async () => {
+    state.items = [{ id: 'unresolved', role: 'assistant', content: '建议转人工。',
+      action: { type: 'suggest_handoff' }, created_at_ms: 1 }]
+    const wrapper = mountAssistant(); assistantVisible.value = true; await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-handoff"]').exists()).toBe(true)
+    state.items.push({ id: 'resolved', role: 'assistant', content: '已解决。', created_at_ms: 2 })
+    await mocks.realtime?.(); await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-handoff"]').exists()).toBe(false)
+  })
+
+  it('creates a new handoff request when a later suggestion replaces a failed attempt', async () => {
+    state.items = [{ id: 'unresolved', role: 'assistant', content: '建议转人工。',
+      action: { type: 'suggest_handoff' }, created_at_ms: 1 }]
+    const wrapper = mountAssistant(); assistantVisible.value = true; await flushPromises()
+    mocks.post.mockRejectedValueOnce(new Error('断线'))
+    await wrapper.get('[data-testid="assistant-handoff"]').trigger('click'); await flushPromises()
+    state.items.push({ id: 'new-unresolved', role: 'assistant', content: '仍然失败，建议转人工。',
+      action: { type: 'suggest_handoff' }, created_at_ms: 2 })
+    await mocks.realtime?.(); await flushPromises()
+    await wrapper.get('[data-testid="assistant-handoff"]').trigger('click'); await flushPromises()
+    const requests = mocks.post.mock.calls.filter(([path]) => path === '/assistant/mode')
+    expect(requests).toHaveLength(2)
+    expect(requests[0][1].request_id).not.toBe(requests[1][1].request_id)
+  })
+
   it('opens a new canvas from a short request using the existing generator', async () => {
     mocks.post.mockResolvedValue({ code: 0, data: { mode: 'ai', action: {
       type: 'workflow', message: '收到广告邮件就通知我', request_id: 'request_workflow_1',
