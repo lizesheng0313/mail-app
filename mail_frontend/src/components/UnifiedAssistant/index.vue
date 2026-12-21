@@ -1,6 +1,6 @@
 <template>
   <WorkflowCanvasEditor v-if="ownedWorkflow" :key="ownedWorkflow.requestId" :workflow="ownedWorkflow.workflow" :initial-prompt="ownedWorkflow.prompt"
-                        unified auto-save @saved="workflowSaved" @close="ownedWorkflow = null" />
+                        :initial-turn="ownedWorkflow.turn" unified auto-save @saved="workflowSaved" @close="ownedWorkflow = null" />
   <Teleport :to="docked ? assistantDock!.element : portalTarget">
     <div v-show="!docked" class="unified-assistant fixed z-[3600]" :style="launcher.style.value">
       <div v-if="launcher.greeting.value && !visible" class="assistant-greeting" :style="greetingStyle" role="status">
@@ -125,7 +125,7 @@ import { ArrowUpIcon, ArrowUpRightIcon, MinusIcon, PhotoIcon } from '@heroicons/
 import { useUserStore } from '@/stores/user'
 import api, { extractApiErrorMessage } from '@/services/api'
 import { workflowApi } from '@/api/workflow'
-import { assistantVisible as visible, workflowAssistant as workflow, assistantDock, assistantSupportHost, executionAssistantContext, type AssistantActivity } from '@/services/unifiedAssistant'
+import { assistantVisible as visible, workflowAssistant as workflow, assistantDock, assistantSupportHost, executionAssistantContext, workflowHistory, type WorkflowTurn, type AssistantActivity } from '@/services/unifiedAssistant'
 import { getGuestVisitorId } from '@/utils/guestIdentity'
 import { registerRealtimeScope, subscribeRealtime } from '@/services/realtimeClient'
 import { mailComposer, mailDraft, queueMailDraft, clearMailDraft, type MailDraft } from '@/services/mailComposeAssistant'
@@ -137,7 +137,7 @@ const MailDraftCard = defineAsyncComponent(() => import('./MailDraftCard.vue'))
 
 type Message = {
   id: string; role: string; content: string; created_at_ms: number; request_id?: string; human_id?: number; is_read?: boolean
-  human_after_id?: number
+  human_after_id?: number; clarification?: boolean; canvas_session_id?: string
   tools?: AssistantActivity[]; sources?: { key: string; title: string }[]; action?: any; attachments?: any[]
   cards?: any[]
 }
@@ -175,7 +175,7 @@ const imageInput = ref<HTMLInputElement>()
 const scrollArea = ref<HTMLElement>()
 const attachments = ref<any[]>([])
 const portalTarget = ref<Element | string>('body')
-const ownedWorkflow = ref<{ workflow: any; prompt: string; requestId: string } | null>(null)
+const ownedWorkflow = ref<{ workflow: any; prompt: string; requestId: string; turn?: WorkflowTurn } | null>(null)
 const busy = computed(() => sending.value || !!workflow.value?.busy.value || !!workflow.value?.loadingTools?.value)
 let disposed = false
 let generation = 0
@@ -189,6 +189,7 @@ let readThrough = 0
 let markingRead = false
 let humanIdleTimer: ReturnType<typeof setTimeout> | undefined
 const activeWorkflowRequests = new Set<string>()
+const canvasSessions = new WeakMap<object, string>()
 const greetingStyle = computed(() => ({
   ...(launcher.position.value && launcher.position.value.x < 240 ? { left: '0', right: 'auto' } : {}),
   ...(launcher.position.value && launcher.position.value.y < 100 ? { top: '76px', bottom: 'auto' } : {}),
@@ -196,8 +197,9 @@ const greetingStyle = computed(() => ({
 
 const timeline = computed<Message[]>(() => {
   const authoring = workflow.value?.messages.value || []
+  const represented = new Set(authoring.flatMap(item => item.source_request_id ? [item.source_request_id] : []))
   const workflowRequests = new Set(messages.value.filter(item =>
-    item.action?.type === 'workflow' && (activeWorkflowRequests.has(item.request_id || '') ||
+    item.action?.type === 'workflow' && (represented.has(item.request_id || '') || activeWorkflowRequests.has(item.request_id || '') ||
       authoring.length && item.request_id === ownedWorkflow.value?.requestId)).map(item => item.request_id))
   const confirmed = new Set(messages.value.filter(item => item.role === 'user').map(item => item.request_id))
   const own = [...messages.value, ...outgoing.value.filter(item => !confirmed.has(item.request_id))].filter(item => !(workflowRequests.has(item.request_id) &&
@@ -296,6 +298,14 @@ async function send() {
   sending.value = true; error.value = ''
   const current = generation
   const id = pending.id
+  const canvas = workflow.value
+  const authoring = canvas?.messages.value
+  const beforeSend = messages.value
+  // Each blank, nested or restored editor has its own message collection.
+  const canvasSession = authoring && (canvasSessions.get(authoring) || crypto.randomUUID())
+  if (authoring && canvasSession) canvasSessions.set(authoring, canvasSession)
+  const canvasHistory = authoring && workflowHistory(beforeSend, authoring).slice(-8)
+    .map(({ role, text }) => ({ role, text: Array.from(text).slice(0, 1200).join('') }))
   const sentImages = JSON.parse(images)
   const composer = mailComposer.value?.ownerId === Number(userStore.user?.id) ? mailComposer.value : null
   if (!outgoing.value.some(item => item.request_id === id)) {
@@ -311,7 +321,9 @@ async function send() {
       throw new Error(t('mailWriting.tooLong'))
     }
     const response: any = await api.post('/assistant/messages', {
-      content, request_id: id, locale: locale.value, canvas_open: !!workflow.value, attachments: sentImages,
+      content, request_id: id, locale: locale.value, canvas_open: !!canvas, attachments: sentImages,
+      ...(canvasSession ? { canvas_session_id: canvasSession } : {}),
+      ...(canvasHistory?.length ? { canvas_history: canvasHistory } : {}),
       page: { path: router.currentRoute?.value.path || '', ...assistantDock.value?.context },
       ...(currentDraft ? { mail_draft: currentDraft } : {}),
     }, options())
@@ -321,13 +333,19 @@ async function send() {
     refineTarget.value = null
     mode.value = response.data.mode
     await load()
+    if (current !== generation || disposed) return
     const action = response.data.action
     const emailDraft = action?.type === 'email_draft' && mailDraft(action)
     if (emailDraft && composer && mailComposer.value === composer) composer.apply(emailDraft, true)
     if (action?.type === 'workflow') {
+      if (canvas !== workflow.value || authoring !== canvas?.messages.value) return
+      const items = messages.value.some(item => item.request_id === id && item.role === 'user')
+        ? messages.value
+        : [...beforeSend, { role: 'user', content, request_id: id, canvas_session_id: canvasSession, created_at_ms: Date.now() }]
+      const turn = { requestId: id, history: workflowHistory(items, authoring || [], id) }
       activeWorkflowRequests.add(id)
-      if (workflow.value) await workflow.value.submit(action.message)
-      else ownedWorkflow.value = { workflow: null, prompt: action.message, requestId: id }
+      if (canvas) await canvas.submit(action.message, turn)
+      else ownedWorkflow.value = { workflow: null, prompt: action.message, requestId: id, turn }
     }
     await follow()
   } catch (cause) {

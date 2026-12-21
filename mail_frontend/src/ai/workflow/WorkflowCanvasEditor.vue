@@ -225,7 +225,7 @@
           <div v-if="errors.length" role="alert" class="max-h-24 shrink-0 overflow-y-auto border-t border-red-100 px-4 py-2 text-xs text-red-600">
             <div v-for="error in errors" :key="error">{{ error }}</div>
           </div>
-          <form class="shrink-0 border-t border-gray-100 p-3" @submit.prevent="sendMessage">
+          <form class="shrink-0 border-t border-gray-100 p-3" @submit.prevent="sendMessage()">
             <textarea ref="promptInput" v-model="prompt" rows="3" class="w-full resize-none rounded-lg border border-gray-200 p-3 text-sm outline-none focus:border-primary-400"
                       :aria-label="t('workflowCanvas.message')" :placeholder="t('workflowCanvas.message')" :disabled="busy || !agentReady"
                       @keydown.enter.exact="onPromptEnter" />
@@ -284,13 +284,11 @@ import WorkflowSubflowRun from './WorkflowSubflowRun.vue'
 import { frameTree, frameRuns, moveInFrame, makeRoom, keepLayout, freeRootPosition, scopedId, groupTool, blankFrame, appendable, isFrame, isLoop } from './frameCanvas'
 import { ArrowsRightLeftIcon, ArrowsUpDownIcon } from '@heroicons/vue/24/outline'
 import { notifyAuxiliaryBindingCompleted } from '@/services/mailboxChanges'
-import { assistantVisible, registerWorkflowAssistant } from '@/services/unifiedAssistant'
+import { assistantVisible, registerWorkflowAssistant, type AuthoringMessage as ChatMessage, type WorkflowTurn } from '@/services/unifiedAssistant'
 
 const hasInteractionHost = inject('workflow-interaction-host', false)
-const props = defineProps<{ workflow?: Record<string, any> | null; unified?: boolean; initialPrompt?: string; autoSave?: boolean; initialPreset?: 'links' | 'auxiliary' }>()
+const props = defineProps<{ workflow?: Record<string, any> | null; unified?: boolean; initialPrompt?: string; initialTurn?: WorkflowTurn; autoSave?: boolean; initialPreset?: 'links' | 'auxiliary' }>()
 const emit = defineEmits<{ close: []; saved: [workflow: Draft] }>()
-type ToolActivity = { id: string; tool: string; status: 'running' | 'completed' | 'failed' | 'stopped'; error?: string }
-type ChatMessage = { role: string; text: string; tools?: ToolActivity[]; created_at_ms?: number }
 const { t, te } = useI18n()
 const draft = ref<Draft>(normalizeDraft(props.workflow || {}))
 const initial = ref(JSON.stringify(draft.value))
@@ -1190,14 +1188,15 @@ const stopRun = async () => {
     }
   } catch (error) { reportError(error) }
 }
-const sendMessage = async () => {
+const sendMessage = async (turn?: WorkflowTurn) => {
   const message = prompt.value.trim()
   if (!message || locked.value) return
   if (!agentReady.value) { errors.value = [t('workflowCanvas.agentUnavailable')]; return }
   if (!checkConfiguration()) return
   const before = JSON.stringify(draft.value)
-  const history = messages.value.slice(-20).map(({ role, text }) => ({ role, text }))
-  messages.value.push({ role: 'user', text: message, created_at_ms: Date.now() },
+  const history = turn?.history ?? messages.value.slice(-20).map(({ role, text }) => ({ role, text }))
+  messages.value.push({ role: 'user', text: message, created_at_ms: Date.now(),
+    ...(turn && { source_request_id: turn.requestId }) },
     { role: 'assistant', text: '', created_at_ms: Date.now() + 1 })
   const reply = messages.value[messages.value.length - 1]
   prompt.value = ''; busy.value = true; errors.value = []
@@ -1366,7 +1365,7 @@ onMounted(async () => {
     unregisterAssistant = registerWorkflowAssistant({
       name: computed(() => draft.value.name), messages, blankCanvas, paletteRight, loadingTools, ready: agentReady, errors, busy: locked,
       propertiesSide: computed(() => !appearanceOpen.value ? '' : panelLeft.value ? 'left' : 'right'),
-      submit: async (message: string) => { prompt.value = message; await sendMessage() },
+      submit: async (message, turn) => { prompt.value = message; await sendMessage(turn) },
       stop: () => controller?.abort(),
     })
   }
@@ -1379,7 +1378,7 @@ onMounted(async () => {
   if (props.unified && !disposed && props.initialPrompt) {
     assistantVisible.value = true
     prompt.value = props.initialPrompt
-    await sendMessage()
+    await sendMessage(props.initialTurn)
   }
 })
 onBeforeUnmount(() => {

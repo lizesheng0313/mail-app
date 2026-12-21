@@ -12,7 +12,7 @@ import WorkflowRunLog from './WorkflowRunLog.vue'
 import WorkflowRunLogPanel from './WorkflowRunLogPanel.vue'
 import { normalizeDraft, savePayload } from './model'
 import { blankFrame, frameTree } from './frameCanvas'
-import { workflowAssistant } from '@/services/unifiedAssistant'
+import { workflowAssistant, workflowHistory } from '@/services/unifiedAssistant'
 
 const mocks = vi.hoisted(() => ({
   catalog: vi.fn(), apply: vi.fn(), validate: vi.fn(), preview: vi.fn(), run: vi.fn(), versions: vi.fn(), version: vi.fn(),
@@ -383,6 +383,44 @@ describe('canvas workflow migration', () => {
     expect(mocks.streamChat).not.toHaveBeenCalled()
     expect(mocks.createWorkflow).not.toHaveBeenCalled()
     wrapper.unmount()
+  })
+
+  it('forwards private context to the editor and restores it by request id without copying it into saved steps', async () => {
+    const goal = '处理 https://example.invalid/order 的订单通知'
+    const items = [
+      { role: 'user', content: goal, request_id: 'ask_goal', created_at_ms: 1 },
+      { role: 'assistant', content: '请选择邮箱类型', request_id: 'ask_goal', clarification: true, created_at_ms: 2 },
+      { role: 'user', content: '本站临时邮箱', request_id: 'use_mail', created_at_ms: 3 },
+      { role: 'assistant', content: '好，我来创建流程。', request_id: 'use_mail', action: { type: 'workflow' }, created_at_ms: 4 },
+    ]
+    const initialTurn = { requestId: 'use_mail', history: workflowHistory(items, [], 'use_mail') }
+    const generated = normalizeDraft({ name: '订单通知', steps: [legacy.steps[0]] })
+    mocks.streamChat.mockImplementation(async (_draft, _message, _history, _signal, event) => {
+      event({ type: 'draft', draft: generated })
+      event({ type: 'text', text: '还有哪些条件？' })
+    })
+    mocks.createWorkflow.mockResolvedValue({ code: 0, data: { workflow_id: 'created' } })
+    mocks.getWorkflow.mockResolvedValue({ code: 0, data: { ...generated, workflow_id: 'created', updated_at: 1 } })
+    const wrapper = shallowMount(Editor, { props: { unified: true, autoSave: true, initialPrompt: '本站临时邮箱', initialTurn } })
+    await flushPromises()
+    const history = [{ role: 'user', text: goal }, { role: 'assistant', text: '请选择邮箱类型' }]
+    expect(mocks.streamChat.mock.calls[0].slice(1, 3)).toEqual(['本站临时邮箱', history])
+    const saved = mocks.createWorkflow.mock.calls[0][0]
+    expect(JSON.stringify(saved)).not.toContain(goal)
+    expect(saved.settings.workflow_assistant.messages).toHaveLength(2)
+    expect(saved.settings.workflow_assistant.messages[0].source_request_id).toBe('use_mail')
+    wrapper.unmount()
+
+    const reopened = shallowMount(Editor, { props: { workflow: saved, unified: true } })
+    await flushPromises()
+    const active = workflowAssistant.value!
+    const turn = { requestId: 'follow_up', history: workflowHistory(items, active.messages.value, 'follow_up') }
+    await active.submit('只处理今天的', turn)
+    expect(mocks.streamChat.mock.calls[1].slice(1, 3)).toEqual(['只处理今天的', [
+      ...history, { role: 'user', text: '本站临时邮箱' }, { role: 'assistant', text: '还有哪些条件？' },
+    ]])
+    expect(mocks.executeWorkflow).not.toHaveBeenCalled()
+    reopened.unmount()
   })
 
   it('shares one assistant with the global panel and automatically saves an AI-generated flow with triggers paused', async () => {

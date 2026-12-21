@@ -23,7 +23,7 @@ vi.mock('@/services/realtimeClient', () => ({
   subscribeRealtime: (_events: unknown, callback: () => unknown) => { mocks.realtime = callback; return vi.fn() },
 }))
 vi.mock('@/ai/workflow/WorkflowCanvasEditor.vue', () => ({
-  default: { name: 'WorkflowCanvasEditor', props: { workflow: Object, initialPrompt: String, unified: Boolean, autoSave: Boolean }, emits: ['saved', 'close'], template: '<div data-testid="created-canvas" />' },
+  default: { name: 'WorkflowCanvasEditor', props: { workflow: Object, initialPrompt: String, initialTurn: Object, unified: Boolean, autoSave: Boolean }, emits: ['saved', 'close'], template: '<div data-testid="created-canvas" />' },
 }))
 
 const wrappers: ReturnType<typeof mount>[] = []
@@ -291,12 +291,76 @@ describe('one assistant entry', () => {
     await wrapper.get('textarea').setValue('再加一个归档')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(submit).toHaveBeenCalledWith('再加一个归档')
+    expect(submit).toHaveBeenCalledWith('再加一个归档', { requestId: mocks.post.mock.calls[0][1].request_id, history: [] })
     expect(wrapper.findAll('[data-message-role="user"]')).toHaveLength(1)
     expect(wrapper.get('details').text()).toContain('workflowCanvas.activity_workflow_apply')
     expect(wrapper.text()).toContain('已修改。')
     expect(wrapper.find('[data-testid="created-canvas"]').exists()).toBe(false)
     expect(mocks.post.mock.calls[0][1].canvas_open).toBe(true)
+  })
+
+  it.each([true, false])('carries a clarification and its original goal into the next two editor requests (open=%s)', async open => {
+    const goal = '帮我编排网站流程，目标是 https://example.invalid/form'
+    const question = '要使用哪种邮箱接收通知？'
+    const choice = '本站临时邮箱'
+    const reply = '还需要填写哪些字段？'
+    const history = [{ role: 'user', text: goal }, { role: 'assistant', text: question }]
+    const authoring = ref<any[]>([])
+    const submit = vi.fn(async (text: string, turn: any) => {
+      authoring.value.push({ role: 'user', text, source_request_id: turn.requestId, created_at_ms: 5 },
+        { role: 'assistant', text: reply, tools: [{ id: 'private', tool: 'workflow_read', status: 'completed' }], created_at_ms: 6 })
+    })
+    const editor = () => registerWorkflowAssistant({ name: ref('流程'), messages: authoring, busy: ref(false),
+      ready: ref(true), errors: ref([]), submit, stop: vi.fn() })
+    if (open) editor()
+    mocks.post.mockImplementation(async (_path: string, body: any) => {
+      const action = body.content === goal ? null : { type: 'workflow', message: body.content, request_id: body.request_id }
+      const n = state.items.length
+      state.items.push(
+        { id: 'u' + n, request_id: body.request_id, role: 'user', content: body.content, canvas_session_id: body.canvas_session_id, created_at_ms: n + 1 },
+        { id: 'a' + n, request_id: body.request_id, role: 'assistant', content: action ? '好，我来编排。' : question,
+          action, clarification: !action, created_at_ms: n + 2 })
+      return { code: 0, data: { mode: 'ai', action } }
+    })
+    const wrapper = mountAssistant(); assistantVisible.value = true; await flushPromises()
+    const send = async (text: string) => {
+      await wrapper.get('textarea').setValue(text)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    }
+    await send(goal)
+    expect(submit).not.toHaveBeenCalled()
+    await send(choice)
+    const requestId = mocks.post.mock.calls[1][1].request_id
+    if (!open) {
+      await vi.dynamicImportSettled()
+      const props = wrapper.getComponent({ name: 'WorkflowCanvasEditor' }).props()
+      expect(props).toMatchObject({ initialPrompt: choice, initialTurn: { requestId, history } })
+      editor()
+      await submit(props.initialPrompt, props.initialTurn)
+    }
+    expect(submit).toHaveBeenCalledWith(choice, { requestId, history })
+    expect(wrapper.findAll('[data-message-role="user"]').map(item => item.text().includes(choice)).filter(Boolean)).toHaveLength(1)
+    await send('还要继续完成原来的流程')
+    const previous = [{ role: 'user', text: choice }, { role: 'assistant', text: reply }]
+    expect(mocks.post.mock.calls[2][1].canvas_history).toEqual([...history, ...previous])
+    expect(submit.mock.calls[1][1].history).toEqual([...history, ...previous])
+  })
+
+  it('does not send a delayed request to a replacement canvas', async () => {
+    let finish!: (value: unknown) => void
+    mocks.post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const submit = vi.fn()
+    const editor = () => registerWorkflowAssistant({ name: ref('任务'), messages: ref([]), busy: ref(false),
+      ready: ref(true), errors: ref([]), submit, stop: vi.fn() })
+    editor()
+    const wrapper = mountAssistant(); assistantVisible.value = true; await flushPromises()
+    await wrapper.get('textarea').setValue('更新当前任务')
+    await wrapper.get('form').trigger('submit')
+    editor()
+    finish({ code: 0, data: { mode: 'ai', action: { type: 'workflow', message: '更新当前任务' } } })
+    await flushPromises()
+    expect(submit).not.toHaveBeenCalled()
   })
 
   it('keeps the same request id when retrying a failed submission', async () => {
