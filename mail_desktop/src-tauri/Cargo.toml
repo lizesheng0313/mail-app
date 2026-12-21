@@ -42,11 +42,13 @@ log = "0.4"
 tokio = { version = "1", features = ["full"] }
 
 # IMAP 邮件客户端（同步版本，在线程池中执行）
-imap = "2"
+imap = "=3.0.0-alpha.15"
+imap-proto = "0.16.7"
 
 
 # 邮件解析
 mailparse = "0.15"
+encoding_rs = "0.8"
 
 # HTTP 客户端（用于同步到远程服务器）
 reqwest = { version = "0.12", features = ["json", "native-tls"] }

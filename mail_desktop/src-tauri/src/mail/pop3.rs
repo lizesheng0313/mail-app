@@ -25,6 +25,7 @@ fn find_header_value_ci(parsed: &mailparse::ParsedMail, key: &str) -> Option<Str
 
 // ── 连接错误分类 ──────────────────────────────────────────────
 
+#[derive(Debug)]
 enum ConnectError {
     Connection(String),
     Tls(String),
@@ -122,8 +123,8 @@ fn try_pop3_connect(
 }
 
 /// POP3 登录（在已连接的 TLS 流上发送 USER / PASS）
-fn pop3_do_login(
-    tls: &mut TlsStream<TcpStream>,
+fn pop3_do_login<S: Read + Write>(
+    tls: &mut S,
     email: &str,
     password: &str,
 ) -> Result<(), ConnectError> {
@@ -132,9 +133,8 @@ fn pop3_do_login(
         .map_err(|e| ConnectError::Connection(format!("发送 USER 失败: {}", e)))?;
     let response = read_line(tls)
         .map_err(|e| ConnectError::Connection(format!("读取 USER 响应失败: {}", e)))?;
-    info!("POP3 USER 响应: {}", response.trim());
     if !response.starts_with("+OK") {
-        return Err(ConnectError::Auth("用户名错误".to_string()));
+        return Err(ConnectError::Auth(pop3_rejection(&response)));
     }
 
     // PASS
@@ -142,14 +142,33 @@ fn pop3_do_login(
         .map_err(|e| ConnectError::Connection(format!("发送 PASS 失败: {}", e)))?;
     let response = read_line(tls)
         .map_err(|e| ConnectError::Connection(format!("读取 PASS 响应失败: {}", e)))?;
-    info!("POP3 PASS 响应: {}", response.trim());
     if !response.starts_with("+OK") {
-        return Err(ConnectError::Auth(
-            "邮箱或授权码错误，请检查后重试".to_string(),
-        ));
+        return Err(ConnectError::Auth(pop3_rejection(&response)));
     }
 
     Ok(())
+}
+
+// Never echo a server's USER/PASS response into logs or error reports.
+fn pop3_rejection(response: &str) -> String {
+    let reason = response.to_ascii_lowercase();
+    if ["unsafe login", "安全限制", "不安全", "登录受限", "登录限制", "风险", "异常登录"]
+        .iter().any(|marker| reason.contains(marker))
+    {
+        return "邮箱服务商因安全限制拒绝 POP3 登录，请在邮箱网页版确认第三方客户端访问权限。".into();
+    }
+    if ["未开启", "未开通", "未启用", "服务已关闭", "pop3 disabled"]
+        .iter().any(|marker| reason.contains(marker))
+    {
+        return "邮箱未开启 POP3 服务，请在邮箱网页版确认收信设置。".into();
+    }
+    if ["授权码", "密码错误", "用户名错误", "authentication failed", "invalid credentials",
+        "invalid password", "login failed", "wrong password", "[auth]"]
+        .iter().any(|marker| reason.contains(marker))
+    {
+        return "邮箱或授权码错误，请检查后重试".into();
+    }
+    "POP3 服务器拒绝登录，请检查收信服务和客户端授权码。".into()
 }
 
 /// 多策略连接并登录：主端口 → 放宽证书 → 备用端口 → 放宽证书
@@ -251,14 +270,14 @@ fn pop3_login_sync(
     port: u16,
     proxy_config: Option<&RuntimeProxy>,
 ) -> Result<LoginResult, String> {
-    match connect_and_login(host, port, email, password, proxy_config) {
-        Ok((mut tls, actual_port)) => {
-            info!("POP3 认证成功，开始读取邮箱状态: {}:{}", host, actual_port);
-            if let Err(err) = verify_pop3_can_read_mailbox(&mut tls) {
-                error!("POP3 读取邮箱状态失败 {}:{}: {}", host, actual_port, err);
-                return Err(err);
-            }
+    let result = connect_and_login(host, port, email, password, proxy_config)
+        .and_then(|(mut tls, actual_port)| {
+            let count = read_mailbox_count(&mut tls);
             let _ = tls.write_all(b"QUIT\r\n");
+            count.map(|_| actual_port)
+        });
+    match result {
+        Ok(actual_port) => {
             info!("POP3 最终验证成功: {}:{}", host, actual_port);
             Ok(LoginResult {
                 success: true,
@@ -293,18 +312,17 @@ fn pop3_login_sync(
     }
 }
 
-fn verify_pop3_can_read_mailbox(tls: &mut TlsStream<TcpStream>) -> Result<(), String> {
+fn read_mailbox_count<S: Read + Write>(tls: &mut S) -> Result<usize, String> {
     tls.write_all(b"STAT\r\n")
         .map_err(|e| format!("POP3 发送 STAT 失败: {}", e))?;
     let response = read_line(tls)
         .map_err(|e| format!("POP3 读取 STAT 响应失败: {}", e))?;
-    info!("POP3 STAT 响应: {}", response.trim());
-
-    if response.starts_with("+OK") {
-        return Ok(());
+    let mut fields = response.split_ascii_whitespace();
+    if fields.next() != Some("+OK") {
+        return Err("POP3 登录成功但无法读取邮箱状态".into());
     }
-
-    Err(format!("POP3 登录成功但无法读取邮箱状态: {}", response.trim()))
+    fields.next().and_then(|count| count.parse().ok())
+        .ok_or_else(|| "POP3 无法读取邮箱状态，邮件数量无效".into())
 }
 
 /// POP3 收取邮件
@@ -352,15 +370,17 @@ fn pop3_fetch_sync(
     proxy_config: Option<&RuntimeProxy>,
     sync_cursor: Option<&Value>,
 ) -> Result<FetchResult, String> {
-    let (mut tls, _) = connect_and_login(host, port, email, password, proxy_config)?;
+    let (tls, _) = connect_and_login(host, port, email, password, proxy_config)?;
+    fetch_pop3_session(tls, limit, fetch_oldest, sync_cursor)
+}
 
-    // 获取邮件数量
-    tls.write_all(b"STAT\r\n")
-        .map_err(|e| format!("发送失败: {}", e))?;
-    let response = read_line(&mut tls)?;
-
-    let parts: Vec<&str> = response.split_whitespace().collect();
-    let total: usize = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+fn fetch_pop3_session<S: Read + Write>(
+    mut tls: S,
+    limit: usize,
+    fetch_oldest: bool,
+    sync_cursor: Option<&Value>,
+) -> Result<FetchResult, String> {
+    let total = read_mailbox_count(&mut tls)?;
 
     let mut emails: Vec<EmailData> = Vec::new();
     let current_uidls = match read_uidl_list(&mut tls) {
@@ -403,6 +423,7 @@ fn pop3_fetch_sync(
     }
 
     let mut successful_uidls = HashSet::new();
+    let mut read_failed = false;
     for i in requested_indices {
         match fetch_single_pop3(&mut tls, i) {
             Ok(email_data) => {
@@ -415,12 +436,15 @@ fn pop3_fetch_sync(
             }
             Err(e) => {
                 error!("获取邮件 {} 失败: {}", i, e);
-                continue;
+                read_failed = true;
             }
         }
     }
 
     let _ = tls.write_all(b"QUIT\r\n");
+    if read_failed && emails.is_empty() {
+        return Err("POP3 无法读取邮件，请稍后重试".into());
+    }
 
     // An initialized but previously empty mailbox also needs to drain bursts.
     let has_more = sync_cursor.is_some_and(|cursor|
@@ -508,13 +532,13 @@ fn read_uidl_list<S: Read + Write>(stream: &mut S) -> Result<Vec<(usize, String)
 // ── IO 辅助 ───────────────────────────────────────────────────
 
 /// 从流中读取一行（直到 \r\n）
-fn read_line<R: Read>(stream: &mut R) -> Result<String, String> {
+fn read_raw_line<R: Read>(stream: &mut R) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
     let mut byte = [0u8; 1];
 
     loop {
         match stream.read(&mut byte) {
-            Ok(0) => break,
+            Ok(0) => return Err("POP3 响应未结束，连接已断开".into()),
             Ok(_) => {
                 buf.push(byte[0]);
                 if buf.ends_with(b"\r\n") {
@@ -525,7 +549,15 @@ fn read_line<R: Read>(stream: &mut R) -> Result<String, String> {
         }
     }
 
-    String::from_utf8(buf).map_err(|e| format!("UTF-8 解码失败: {}", e))
+    Ok(buf)
+}
+
+// Status codes are ASCII. Some servers append a GBK explanation after the code.
+fn read_line<R: Read>(stream: &mut R) -> Result<String, String> {
+    let bytes = read_raw_line(stream)?;
+    Ok(String::from_utf8(bytes).unwrap_or_else(|err| {
+        encoding_rs::GBK.decode_without_bom_handling(err.as_bytes()).0.into_owned()
+    }))
 }
 
 /// 读取多行响应直到遇到单独的 '.'
@@ -533,17 +565,16 @@ fn read_multiline<R: Read>(stream: &mut R) -> Result<Vec<u8>, String> {
     let mut content = Vec::new();
 
     loop {
-        let line = read_line(stream)?;
-
-        if line.trim() == "." {
+        let line = read_raw_line(stream)?;
+        if line == b".\r\n" {
             break;
         }
 
         // 处理字节填充（以 .. 开头的行）
-        if line.starts_with("..") {
-            content.extend(line[1..].as_bytes());
+        if line.starts_with(b"..") {
+            content.extend_from_slice(&line[1..]);
         } else {
-            content.extend(line.as_bytes());
+            content.extend_from_slice(&line);
         }
     }
 
@@ -749,10 +780,7 @@ pub async fn download_attachment(
         let (mut tls, _) = connect_and_login(&host, port, &email, &password, None)?;
 
         // 获取邮件数量
-        tls.write_all(b"STAT\r\n").map_err(|e| format!("发送失败: {}", e))?;
-        let response = read_line(&mut tls)?;
-        let parts: Vec<&str> = response.split_whitespace().collect();
-        let total: usize = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+        let total = read_mailbox_count(&mut tls)?;
 
         let expected_uidl = message_id.strip_prefix("pop3-uidl:").map(|value| value.to_string());
 
@@ -928,8 +956,48 @@ fn matches_fallback_email_metadata(
 
 #[cfg(test)]
 mod tests {
-    use super::select_new_uidls;
+    use super::{pop3_do_login, read_mailbox_count, read_multiline, select_new_uidls, ConnectError};
+    use crate::mail::ProtocolFixture;
     use std::collections::HashSet;
+
+    #[test]
+    fn gbk_pass_rejection_is_terminal_and_does_not_echo_server_text() {
+        let bytes = encoding_rs::GBK.encode("+OK user\r\n-ERR 登录受限 secret-echo\r\n").0;
+        let mut stream = ProtocolFixture::new(bytes.into_owned());
+        let err = pop3_do_login(&mut stream, "user@example.test", "fixture").unwrap_err();
+        assert!(matches!(&err, ConnectError::Auth(_)));
+        assert!(err.to_string().contains("安全限制"));
+        assert!(!err.to_string().contains("secret-echo"));
+        assert_eq!(super::classify_external_mailbox_failure(&err.to_string()), "mailbox");
+    }
+
+    #[test]
+    fn non_utf8_status_and_raw_message_are_read_separately() {
+        let bytes = encoding_rs::GBK.encode("+OK user\r\n+OK 登录成功\r\n+OK 1 64\r\n").0;
+        let mut stream = ProtocolFixture::new(bytes.into_owned());
+        pop3_do_login(&mut stream, "user@example.test", "fixture").unwrap();
+        assert_eq!(read_mailbox_count(&mut stream).unwrap(), 1);
+        let mut data = &b"subject\r\n\r\n..\xff\xfe\r\n . \r\n.\r\n"[..];
+        assert_eq!(read_multiline(&mut data).unwrap(), b"subject\r\n\r\n.\xff\xfe\r\n . \r\n");
+        assert!(read_multiline(&mut &b"truncated\r\n"[..]).is_err());
+    }
+
+    #[test]
+    fn truncated_retr_is_not_reported_as_successful_empty_sync() {
+        let stream = ProtocolFixture::new(concat!(
+            "+OK 1 30\r\n+OK list\r\n1 uid1\r\n.\r\n+OK 1 uid1\r\n",
+            "+OK mail\r\nSubject: fixture\r\n\r\nincomplete"
+        ));
+        assert!(super::fetch_pop3_session(stream, 20, false, None).is_err());
+    }
+
+    #[test]
+    fn invalid_or_rejected_stat_is_not_an_empty_mailbox() {
+        for status in ["-ERR denied\r\n", "+OK invalid size\r\n", "+OK 0"] {
+            assert!(read_mailbox_count(&mut ProtocolFixture::new(status)).is_err());
+        }
+        assert_eq!(read_mailbox_count(&mut ProtocolFixture::new("+OK 0 0\r\n")).unwrap(), 0);
+    }
 
     #[test]
     fn pop3_cursor_only_returns_unseen_uidls() {

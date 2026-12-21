@@ -230,6 +230,9 @@ where
         }
     }
 
+    if error_messages.iter().any(|error| error.contains(mail::imap::UNSAFE_LOGIN)) {
+        return Err(mail::imap::UNSAFE_LOGIN.into());
+    }
     Err(error_messages.join("；"))
 }
 
@@ -640,6 +643,9 @@ async fn add_external_mailbox_inner(
         }
 
         // 两个都失败
+        if imap_result.message == mail::imap::UNSAFE_LOGIN {
+            return Ok(imap_result);
+        }
         Ok(LoginResult {
             success: false,
             message: format!("IMAP 和 POP3 均登录失败。IMAP: {}; POP3: {}", imap_result.message, pop3_result.message),
@@ -2101,6 +2107,24 @@ mod tests {
 
         assert_eq!(result.count, 1);
         assert_eq!(*attempted.lock().unwrap(), vec!["imap"]);
+    }
+
+    #[tokio::test]
+    async fn reports_the_provider_restriction_after_both_protocols_fail() {
+        let candidates = [
+            FetchCandidate { protocol: "pop3".into(), host: "pop.example.test".into(), port: 995 },
+            FetchCandidate { protocol: "imap".into(), host: "imap.example.test".into(), port: 993 },
+        ];
+        let result = fetch_first_successful_candidate(&candidates, |candidate| async move {
+            if candidate.protocol == "imap" {
+                Err(super::mail::imap::UNSAFE_LOGIN.into())
+            } else {
+                Err("邮箱或授权码错误，请检查后重试".into())
+            }
+        }).await;
+        let error = super::ExternalMailboxCommandError::from(result.unwrap_err());
+        assert_eq!(error.failure_kind, "mailbox");
+        assert_eq!(error.message, super::mail::imap::UNSAFE_LOGIN);
     }
 
     #[tokio::test]

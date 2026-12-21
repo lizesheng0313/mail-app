@@ -4,12 +4,13 @@ use crate::mail::types::{
     RuntimeProxy,
 };
 use chrono::Utc;
-use imap::{extensions::idle::{SetReadTimeout, WaitOutcome}, types::NameAttribute, Authenticator};
+use imap::{extensions::idle::{stop_on_any, SetReadTimeout, WaitOutcome}, Authenticator};
+use imap_proto::{NameAttribute, Response, Status};
 use log::{error, info, warn};
 use native_tls::TlsStream;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -24,8 +25,46 @@ fn is_outlook_disconnected(response: &str) -> bool {
     response.to_ascii_lowercase().contains("authenticated but not connected")
 }
 
+fn is_netease_imap(host: &str) -> bool {
+    matches!(
+        host.trim_end_matches('.').to_ascii_lowercase().as_str(),
+        "imap.163.com" | "imap.126.com" | "imap.yeah.net" | "imap.vip.163.com" | "imap.vip.126.com"
+    )
+}
+
+fn identify_mail_client<T: Read + Write>(
+    session: &mut imap::Session<T>,
+    host: &str,
+) -> Result<(), ConnectError> {
+    if !is_netease_imap(host) {
+        return Ok(());
+    }
+    // RFC 2971. The desktop release build sets tauri.conf.json, not Cargo's package version.
+    let config: Value = serde_json::from_str(include_str!("../../tauri.conf.json"))
+        .map_err(|_| ConnectError::Other("无法读取客户端版本".into()))?;
+    let version = config["version"].as_str().unwrap_or(env!("CARGO_PKG_VERSION"));
+    let command = format!(
+        r#"ID ("name" "FeiMaoMao Mail" "version" "{version}" "vendor" "FeiMaoMao")"#
+    );
+    match session.run_command_and_check_ok(command) {
+        Ok(()) => Ok(()),
+        Err(e) if is_unsafe_login(&e.to_string()) => Err(ConnectError::Auth(UNSAFE_LOGIN.into())),
+        // A completed rejection leaves the stream usable. SELECT still decides readability.
+        Err(imap::Error::Bad(_) | imap::Error::No(_)) => Ok(()),
+        Err(_) => Err(ConnectError::Connection("IMAP 客户端身份响应异常".into())),
+    }
+}
+
+pub(crate) const UNSAFE_LOGIN: &str =
+    "邮箱服务商因安全限制拒绝收信（Unsafe Login），请在邮箱网页版确认第三方客户端访问权限。";
+
+fn is_unsafe_login(message: &str) -> bool {
+    message.to_ascii_lowercase().contains("unsafe login")
+}
+
 // ── 连接错误分类（决定是否回退到其他策略）──────────────────────
 
+#[derive(Debug)]
 enum ConnectError {
     /// TCP 连接失败（端口不通、DNS 错误）→ 跳到下一个端口
     Connection(String),
@@ -48,6 +87,52 @@ impl std::fmt::Display for ConnectError {
 }
 
 // ── 单次连接尝试 ──────────────────────────────────────────────
+
+// The IMAP builder opens a new socket. Keep the existing proxy and timeout settings.
+fn request_starttls<T: Read + Write>(stream: &mut T) -> Result<(), ConnectError> {
+    let mut reader = BufReader::new(stream);
+    let mut line = Vec::new();
+    let mut read_line = |reader: &mut BufReader<&mut T>| {
+        line.clear();
+        reader.take(8192).read_until(b'\n', &mut line)
+            .map_err(|_| ConnectError::Connection("读取 IMAP STARTTLS 响应失败".into()))?;
+        Response::from_bytes(&line)
+            .map(|(_, response)| response.into_owned())
+            .map_err(|_| ConnectError::Other("IMAP STARTTLS 响应无效".into()))
+    };
+    if !matches!(read_line(&mut reader)?, Response::Data { status: Status::Ok, .. }) {
+        return Err(ConnectError::Other("IMAP 服务器未就绪".into()));
+    }
+    reader.get_mut().write_all(b"tls1 STARTTLS\r\n")
+        .map_err(|_| ConnectError::Connection("发送 IMAP STARTTLS 失败".into()))?;
+    for _ in 0..16 {
+        match read_line(&mut reader)? {
+            Response::Done { tag, status: Status::Ok, .. } if tag.0 == "tls1" => return Ok(()),
+            Response::Data { status: Status::Bye, .. } | Response::Done { .. } => break,
+            _ => continue,
+        }
+    }
+    Err(ConnectError::Other("服务器未接受 IMAP STARTTLS".into()))
+}
+
+fn tls_client(
+    mut tcp: TcpStream,
+    host: &str,
+    connector: &native_tls::TlsConnector,
+    use_starttls: bool,
+) -> Result<imap::Client<TlsStream<TcpStream>>, ConnectError> {
+    if use_starttls {
+        request_starttls(&mut tcp)?;
+    }
+    let tls = connector.connect(host, tcp)
+        .map_err(|e| ConnectError::Tls(format!("TLS 握手失败: {}", e)))?;
+    let mut client = imap::Client::new(tls);
+    if !use_starttls {
+        client.read_greeting()
+            .map_err(|_| ConnectError::Connection("读取 IMAP 问候失败".into()))?;
+    }
+    Ok(client)
+}
 
 fn try_connect_and_login(
     host: &str,
@@ -80,34 +165,29 @@ fn try_connect_and_login(
         .map_err(ConnectError::Connection)?;
 
     // 建立 IMAP TLS 客户端
-    let client = if use_starttls {
-        // 明文连接 → STARTTLS 升级
-        let plain_client = imap::Client::new(tcp);
-        plain_client.secure(host, &connector).map_err(|e| match &e {
-            imap::Error::TlsHandshake(_) | imap::Error::Tls(_) => {
-                ConnectError::Tls(format!("STARTTLS 握手失败: {}", e))
-            }
-            imap::Error::Io(_) | imap::Error::ConnectionLost => {
-                ConnectError::Connection(format!("STARTTLS 连接错误: {}", e))
-            }
-            _ => ConnectError::Other(format!("STARTTLS 失败: {}", e)),
-        })?
-    } else {
-        // 隐式 TLS（993）
-        let tls = connector
-            .connect(host, tcp)
-            .map_err(|e| ConnectError::Tls(format!("TLS 握手失败: {}", e)))?;
-        imap::Client::new(tls)
-    };
+    let client = tls_client(tcp, host, &connector, use_starttls)?;
 
-    // 登录
+    let session = login_password(client, host, email, password)?;
+    info!("✅ IMAP {}:{} 登录成功", host, port);
+    Ok((session, port))
+}
+
+fn login_password<T: Read + Write>(
+    client: imap::Client<T>,
+    host: &str,
+    email: &str,
+    password: &str,
+) -> Result<imap::Session<T>, ConnectError> {
     match client.login(email, password) {
-        Ok(session) => {
-            info!("✅ IMAP {}:{} 登录成功", host, port);
-            Ok((session, port))
+        Ok(mut session) => {
+            identify_mail_client(&mut session, host)?;
+            Ok(session)
+        }
+        Err((e, _)) if is_unsafe_login(&e.to_string()) => {
+            Err(ConnectError::Auth(UNSAFE_LOGIN.into()))
         }
         Err((e, _)) => {
-            error!("IMAP 登录失败 {}:{}: {}", host, port, e);
+            error!("IMAP 登录失败 {}", host);
             Err(match &e {
                 imap::Error::No(_) | imap::Error::Bad(_) => {
                     ConnectError::Auth("邮箱或授权码错误，请检查后重试".to_string())
@@ -218,23 +298,7 @@ fn try_connect_and_xoauth2(
     let tcp = proxy::connect_tcp(host, port, proxy_config, TCP_CONNECT_TIMEOUT, IO_TIMEOUT)
         .map_err(ConnectError::Connection)?;
 
-    let client = if use_starttls {
-        let plain_client = imap::Client::new(tcp);
-        plain_client.secure(host, &connector).map_err(|e| match &e {
-            imap::Error::TlsHandshake(_) | imap::Error::Tls(_) => {
-                ConnectError::Tls(format!("STARTTLS 握手失败: {}", e))
-            }
-            imap::Error::Io(_) | imap::Error::ConnectionLost => {
-                ConnectError::Connection(format!("STARTTLS 连接错误: {}", e))
-            }
-            _ => ConnectError::Other(format!("STARTTLS 失败: {}", e)),
-        })?
-    } else {
-        let tls = connector
-            .connect(host, tcp)
-            .map_err(|e| ConnectError::Tls(format!("TLS 握手失败: {}", e)))?;
-        imap::Client::new(tls)
-    };
+    let client = tls_client(tcp, host, &connector, use_starttls)?;
 
     let auth = OAuth2Authenticator {
         user: email.to_string(),
@@ -359,8 +423,9 @@ fn watch_inbox_session<T: Read + Write + SetReadTimeout>(
     while !cancelled.load(Ordering::Relaxed) {
         let outcome = session
             .idle()
-            .map_err(|e| format!("启动 IMAP IDLE 失败: {}", e))?
-            .wait_with_timeout(IDLE_WAIT_INTERVAL)
+            .timeout(IDLE_WAIT_INTERVAL)
+            .keepalive(false)
+            .wait_while(stop_on_any)
             .map_err(|e| format!("IMAP IDLE 中断: {}", e))?;
         if cancelled.load(Ordering::Relaxed) {
             break;
@@ -400,18 +465,28 @@ mod idle_tests {
 
     #[test]
     fn only_new_uids_trigger_a_fetch() {
-        let before = Mailbox { exists: 3, uid_next: Some(7), uid_validity: Some(1), ..Default::default() };
-        let flags_only = Mailbox { unseen: Some(2), ..before.clone() };
-        let new_mail = Mailbox { exists: 4, uid_next: Some(8), ..before.clone() };
+        let mut before = Mailbox::default();
+        before.exists = 3;
+        before.uid_next = Some(7);
+        before.uid_validity = Some(1);
+        let mut flags_only = before.clone();
+        flags_only.unseen = Some(2);
+        let mut new_mail = before.clone();
+        new_mail.exists = 4;
+        new_mail.uid_next = Some(8);
         assert!(!inbox_has_new_mail(&before, &flags_only));
         assert!(inbox_has_new_mail(&before, &new_mail));
     }
 
     #[test]
     fn falls_back_to_exists_and_resyncs_after_uid_reset() {
-        let before = Mailbox { exists: 2, uid_validity: Some(1), ..Default::default() };
-        let new_mail = Mailbox { exists: 3, ..before.clone() };
-        let reset = Mailbox { uid_validity: Some(2), ..before.clone() };
+        let mut before = Mailbox::default();
+        before.exists = 2;
+        before.uid_validity = Some(1);
+        let mut new_mail = before.clone();
+        new_mail.exists = 3;
+        let mut reset = before.clone();
+        reset.uid_validity = Some(2);
         assert!(inbox_has_new_mail(&before, &new_mail));
         assert!(inbox_has_new_mail(&before, &reset));
     }
@@ -559,10 +634,9 @@ fn verify_imap_can_read_mailbox<T: Read + Write>(session: &mut imap::Session<T>)
 
     for mailbox in mailboxes {
         match session.select(&mailbox) {
-            Ok(_) => {
-                let _ = session.close();
-                return Ok(());
-            }
+            // The caller logs out immediately. CLOSE could expunge messages marked Deleted.
+            Ok(_) => return Ok(()),
+            Err(e) if is_unsafe_login(&e.to_string()) => return Err(UNSAFE_LOGIN.into()),
             Err(e) => errors.push(format!("{}: {}", mailbox, e)),
         }
     }
@@ -741,6 +815,7 @@ fn imap_download_attachment_sync<T: Read + Write>(
     for mailbox in selectable_mailboxes {
         match session.select(&mailbox) {
             Ok(_) => {}
+            Err(e) if is_unsafe_login(&e.to_string()) => return Err(UNSAFE_LOGIN.into()),
             Err(e) => {
                 warn!("选择文件夹失败: {} ({})", mailbox, e);
                 continue;
@@ -1147,6 +1222,7 @@ fn fetch_from_candidate_mailboxes<T: Read + Write>(
                     );
                 }
             }
+            Err(e) if is_unsafe_login(&e) => return Err(UNSAFE_LOGIN.into()),
             Err(e) if is_outlook_disconnected(&e) => return Err(OUTLOOK_DISCONNECTED.to_string()),
             Err(e) => {
                 warn!("{}", e);
@@ -1390,6 +1466,107 @@ fn extract_content(mail: &mailparse::ParsedMail) -> (String, String, Vec<Attachm
 #[cfg(test)]
 mod tests {
     use super::select_incremental_uids;
+    use crate::mail::ProtocolFixture;
+
+    #[test]
+    fn netease_login_consumes_the_complete_id_response_before_reading_inbox() {
+        let body = "Subject: Test mail\r\nMessage-ID: <test@example.test>\r\n\r\nfixture message";
+        let mut stream = ProtocolFixture::new(format!(concat!(
+            "* OK Coremail ready\r\na1 OK LOGIN completed\r\n",
+            "* ID (\"name\" \"Coremail Imap\" \"vendor\" \"Mailtech\" \"TransID\" \"fixture\")\r\n",
+            "a2 OK ID completed\r\na3 OK LIST completed\r\n",
+            "* 1 EXISTS\r\n* OK [UIDVALIDITY 10] valid\r\na4 OK SELECT completed\r\n",
+            "* SEARCH 44\r\na5 OK SEARCH completed\r\n",
+            "* 1 FETCH (UID 44 RFC822 {{{}}}\r\n{})\r\na6 OK FETCH completed\r\n"
+        ), body.len(), body));
+        let mut client = imap::Client::new(&mut stream);
+        client.read_greeting().unwrap();
+        let mut session = super::login_password(client, "IMAP.163.com", "user@example.test", "fixture").unwrap();
+        let (emails, cursor, _) = super::fetch_from_candidate_mailboxes(&mut session, 20, false, None).unwrap();
+        assert_eq!(emails.len(), 1);
+        assert_eq!(emails[0].subject, "Test mail");
+        assert_eq!(cursor["folders"]["INBOX"]["last_uid"], 44);
+        drop(session);
+        let commands = std::str::from_utf8(&stream.sent).unwrap().lines().collect::<Vec<_>>();
+        assert!(commands[0].starts_with("a1 LOGIN "));
+        assert!(commands[1].starts_with("a2 ID (\"name\" \"FeiMaoMao Mail\""));
+        assert!(!commands[1].contains("user@example.test") && !commands[1].contains("fixture"));
+        assert!(commands[2].starts_with("a3 LIST "));
+        assert!(commands[3].contains("SELECT \"INBOX\""));
+    }
+
+    #[test]
+    fn xoauth2_supports_an_empty_inbox_without_sending_netease_id() {
+        let mut stream = ProtocolFixture::new(concat!(
+            "* OK ready\r\n+ \r\na1 OK AUTHENTICATE done\r\n",
+            "a2 OK LIST completed\r\n* 0 EXISTS\r\na3 OK SELECT completed\r\n",
+            "* SEARCH\r\na4 OK SEARCH completed\r\n"
+        ));
+        let mut client = imap::Client::new(&mut stream);
+        client.read_greeting().unwrap();
+        let auth = super::OAuth2Authenticator {
+            user: "user@example.test".into(),
+            access_token: "fixture".into(),
+        };
+        let mut session = client.authenticate("XOAUTH2", &auth).unwrap();
+        let (emails, _, _) = super::fetch_from_candidate_mailboxes(&mut session, 20, false, None).unwrap();
+        assert!(emails.is_empty());
+        drop(session);
+        let commands = String::from_utf8_lossy(&stream.sent);
+        assert!(commands.contains("AUTHENTICATE XOAUTH2"));
+        assert!(!commands.contains(" ID "));
+    }
+
+    #[test]
+    fn unsafe_login_stops_folder_scanning_and_is_not_a_bad_password() {
+        for verify in [true, false] {
+            let mut stream = ProtocolFixture::new(concat!(
+                "a1 OK LOGIN done\r\n* ID NIL\r\na2 OK ID completed\r\n",
+                "* LIST () \"/\" \"&dcVr0mWHTvZZOQ-\"\r\na3 OK LIST completed\r\n",
+                "a4 NO SELECT Unsafe Login. Please contact support for help\r\n"
+            ));
+            let client = imap::Client::new(&mut stream);
+            let mut session = super::login_password(client, "imap.163.com", "user@example.test", "fixture").unwrap();
+            let error = if verify {
+                super::verify_imap_can_read_mailbox(&mut session).unwrap_err()
+            } else {
+                super::fetch_from_candidate_mailboxes(&mut session, 20, false, None).unwrap_err()
+            };
+            assert_eq!(error, super::UNSAFE_LOGIN);
+            assert_eq!(super::classify_external_mailbox_failure(&error), "mailbox");
+            drop(session);
+            assert_eq!(String::from_utf8_lossy(&stream.sent).matches(" SELECT ").count(), 1);
+        }
+    }
+
+    #[test]
+    fn other_servers_do_not_get_id_and_optional_id_rejection_keeps_session_in_sync() {
+        for (host, id_reply, tag) in [
+            ("imap.163.com.example.test", "", "a2"),
+            ("imap.126.com", "a2 BAD ID not supported\r\n", "a3"),
+        ] {
+            let mut stream = ProtocolFixture::new(format!("a1 OK LOGIN done\r\n{id_reply}{tag} OK NOOP done\r\n"));
+            let client = imap::Client::new(&mut stream);
+            let mut session = super::login_password(client, host, "user@example.test", "fixture").unwrap();
+            session.noop().unwrap();
+            drop(session);
+            assert_eq!(String::from_utf8_lossy(&stream.sent).contains(" ID "), !id_reply.is_empty());
+        }
+    }
+
+    #[test]
+    fn starttls_requires_the_matching_success_before_any_credentials() {
+        for (reply, accepted) in [
+            ("* OK ready\r\ntls1 OK begin TLS\r\n", true),
+            ("* OK ready\r\ntls1 NO unavailable\r\n", false),
+            ("* OK ready\r\nother OK not a match\r\n", false),
+            ("* OK ready\r\n", false),
+        ] {
+            let mut stream = ProtocolFixture::new(reply);
+            assert_eq!(super::request_starttls(&mut stream).is_ok(), accepted);
+            assert_eq!(stream.sent, b"tls1 STARTTLS\r\n");
+        }
+    }
 
     #[test]
     fn outlook_disconnected_is_a_mailbox_error_not_an_invalid_login() {

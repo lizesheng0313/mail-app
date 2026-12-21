@@ -297,6 +297,19 @@ describe('desktop external mail sync', () => {
     releases.slice(1).forEach((release) => release({ count: 0 }))
   })
 
+  it('waits for the normal check after a provider security rejection', async () => {
+    vi.useFakeTimers()
+    mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [
+      { id: 1, email: 'fixture@163.com', protocol: 'pop3', status: 'active' }
+    ] } })
+    mocks.invoke.mockRejectedValueOnce({ message: 'SELECT Unsafe Login.', failure_kind: 'mailbox' })
+    await desktopExternalMailSync.start(42)
+    await vi.advanceTimersByTimeAsync(59999)
+    expect(mocks.invoke).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.invoke).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps the regular schedule without rapid retries when Outlook cannot connect the inbox', async () => {
     vi.useFakeTimers()
     mocks.getAllAccounts.mockResolvedValue({ code: 0, data: { accounts: [

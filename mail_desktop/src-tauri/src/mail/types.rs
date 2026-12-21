@@ -220,6 +220,10 @@ pub struct LoginResult {
 pub fn classify_external_mailbox_failure(message: &str) -> String {
     let normalized = message.to_lowercase();
 
+    if normalized.contains("unsafe login") || normalized.contains("邮箱服务商因安全限制") {
+        return "mailbox".to_string();
+    }
+
     let auth_markers = [
         "邮箱或授权码错误",
         "邮箱或密码错误",
@@ -240,6 +244,8 @@ pub fn classify_external_mailbox_failure(message: &str) -> String {
         "登录成功但无法读取",
         "无法读取邮箱文件夹",
         "无法读取邮箱状态",
+        "未开启 pop3 服务",
+        "pop3 服务器拒绝登录",
         "select 返回",
     ];
     if mailbox_markers.iter().any(|marker| normalized.contains(*marker)) {

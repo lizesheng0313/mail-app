@@ -435,13 +435,13 @@ class DesktopExternalMailSync {
         this.pendingFetch.add(id)
       }
     } catch (error) {
-      if (isOutlookImapDisconnected(error)) {
+      const message = String((error as any)?.message || error)
+      if (isOutlookImapDisconnected(error) || /unsafe login|邮箱服务商因安全限制/i.test(message)) {
         // 仍按正常收信周期检查，跳过故障重试和本轮堆积的重复收信。
         if (this.sessionVersion === version) this.pendingFetch.delete(id)
         return
       }
       console.warn(`桌面邮箱 ${id} 自动收取失败，稍后重试:`, error)
-      const message = String((error as any)?.message || error)
       if (!message.includes('同步') && (error as any)?.failure_kind === 'network') invalidateDesktopRuntimeProxy(id)
       if ((error as any)?.failure_kind !== 'auth' && this.running && this.sessionVersion === version && !this.retries.has(id)) {
         const failures = (this.failures.get(id) || 0) + 1

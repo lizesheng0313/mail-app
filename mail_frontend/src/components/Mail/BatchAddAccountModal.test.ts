@@ -89,6 +89,16 @@ describe('Batch add external mailbox input', () => {
     wrapper.unmount()
   })
 
+  it('uses the third field as the NetEase client authorization code', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('textarea').setValue('owner@163.com----web-only----client-code')
+    await wrapper.get('.batch-add-actions button').trigger('click')
+    expect(wrapper.emitted('submit')?.[0]?.[0]).toEqual([
+      expect.objectContaining({ email: 'owner@163.com', password: 'client-code', protocol: 'auto' })
+    ])
+    wrapper.unmount()
+  })
+
   it('still requires an authorization code for a regular mailbox', async () => {
     const wrapper = mountModal()
     await wrapper.get('textarea').setValue('owner@163.com')
