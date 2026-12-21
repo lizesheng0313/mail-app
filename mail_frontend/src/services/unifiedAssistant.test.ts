@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { workflowHistory } from './unifiedAssistant'
+import { workflowHistory } from '@/components/UnifiedAssistant/workflowHistory'
 
 const goal = { role: 'user', content: '将订单邮件归档', request_id: 'start', created_at_ms: 1, canvas_session_id: 'a' }
 const question = { role: 'assistant', content: '请选择收件箱', request_id: 'start', created_at_ms: 2, clarification: true }

@@ -12,7 +12,8 @@ import WorkflowRunLog from './WorkflowRunLog.vue'
 import WorkflowRunLogPanel from './WorkflowRunLogPanel.vue'
 import { normalizeDraft, savePayload } from './model'
 import { blankFrame, frameTree } from './frameCanvas'
-import { workflowAssistant, workflowHistory } from '@/services/unifiedAssistant'
+import { workflowAssistant } from '@/services/unifiedAssistant'
+import { workflowHistory } from '@/components/UnifiedAssistant/workflowHistory'
 
 const mocks = vi.hoisted(() => ({
   catalog: vi.fn(), apply: vi.fn(), validate: vi.fn(), preview: vi.fn(), run: vi.fn(), versions: vi.fn(), version: vi.fn(),

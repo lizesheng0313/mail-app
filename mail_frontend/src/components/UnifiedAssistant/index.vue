@@ -125,13 +125,14 @@ import { ArrowUpIcon, ArrowUpRightIcon, MinusIcon, PhotoIcon } from '@heroicons/
 import { useUserStore } from '@/stores/user'
 import api, { extractApiErrorMessage } from '@/services/api'
 import { workflowApi } from '@/api/workflow'
-import { assistantVisible as visible, workflowAssistant as workflow, assistantDock, assistantSupportHost, executionAssistantContext, workflowHistory, type WorkflowTurn, type AssistantActivity } from '@/services/unifiedAssistant'
+import { assistantVisible as visible, workflowAssistant as workflow, assistantDock, assistantSupportHost, executionAssistantContext, type WorkflowTurn, type AssistantActivity } from '@/services/unifiedAssistant'
 import { getGuestVisitorId } from '@/utils/guestIdentity'
 import { registerRealtimeScope, subscribeRealtime } from '@/services/realtimeClient'
 import { mailComposer, mailDraft, queueMailDraft, clearMailDraft, type MailDraft } from '@/services/mailComposeAssistant'
 import { uploadImageFile } from '@/utils/imageUpload'
 import CatAvatar from './CatAvatar.vue'
 import { useAssistantLauncher } from './launcher'
+import { workflowHistory } from './workflowHistory'
 const AccountActionCard = defineAsyncComponent(() => import('./AccountActionCard.vue'))
 const MailDraftCard = defineAsyncComponent(() => import('./MailDraftCard.vue'))
 
