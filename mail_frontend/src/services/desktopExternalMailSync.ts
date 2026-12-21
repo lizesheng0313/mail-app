@@ -436,7 +436,7 @@ class DesktopExternalMailSync {
       }
     } catch (error) {
       const message = String((error as any)?.message || error)
-      if (isOutlookImapDisconnected(error) || /unsafe login|邮箱服务商因安全限制/i.test(message)) {
+      if (isOutlookImapDisconnected(error) || /unsafe login|邮箱服务商因安全限制|未开启 (?:IMAP|POP3) 服务/i.test(message)) {
         // 仍按正常收信周期检查，跳过故障重试和本轮堆积的重复收信。
         if (this.sessionVersion === version) this.pendingFetch.delete(id)
         return

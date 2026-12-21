@@ -73,67 +73,39 @@ pub fn probe_tcp_sync(host: &str, port: u16) -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_secs(3)).is_ok()
 }
 
+// nslookup prints either "mail exchanger = 10 mx.example." (Unix) or
+// "MX preference = 10, mail exchanger = mx.example" (Windows).
+fn primary_mx(output: &str, dig: bool) -> Option<String> {
+    output.lines().filter_map(|line| {
+        let line = line.to_ascii_lowercase();
+        let (prefix, record) = if dig {
+            ("", line.as_str())
+        } else {
+            let (prefix, record) = line.split_once("mail exchanger")?;
+            (prefix, record.trim_start().strip_prefix('=')?)
+        };
+        let mut fields = record.split_whitespace();
+        let priority = if let Some((_, pref)) = prefix.split_once("preference") {
+            pref.trim().strip_prefix('=')?.trim_end().trim_end_matches(',').trim()
+        } else {
+            fields.next()?
+        }.parse::<u16>().ok()?;
+        let host = fields.next()?.trim_end_matches('.');
+        if fields.next().is_some() || host.is_empty() {
+            return None;
+        }
+        Some((priority, host.to_owned()))
+    }).min_by_key(|(priority, _)| *priority).map(|(_, host)| host)
+}
+
 pub fn query_primary_mx(domain: &str) -> Option<String> {
-    let domain_owned = domain.to_string();
-    let output = Command::new("nslookup")
-        .args(["-type=mx", &domain_owned])
-        .output()
-        .ok();
-
-    let mut best_host = String::new();
-    let mut best_priority = i32::MAX;
-
-    if let Some(nslookup) = output.as_ref() {
-        let stdout = String::from_utf8_lossy(&nslookup.stdout);
-        for line in stdout.lines() {
-            let lower = line.to_ascii_lowercase();
-            if !lower.contains("mail exchanger") {
-                continue;
-            }
-            let parts: Vec<&str> = line.split("mail exchanger =").collect();
-            if parts.len() < 2 {
-                continue;
-            }
-            let priority = parts[0]
-                .split("preference =")
-                .nth(1)
-                .and_then(|item| item.trim().trim_matches(',').parse::<i32>().ok())
-                .unwrap_or(100);
-            let host = parts[1].trim().trim_end_matches('.').to_string();
-            if !host.is_empty() && priority < best_priority {
-                best_priority = priority;
-                best_host = host;
-            }
+    if let Ok(output) = Command::new("nslookup").args(["-type=mx", domain]).output() {
+        if let Some(host) = primary_mx(&String::from_utf8_lossy(&output.stdout), false) {
+            return Some(host);
         }
     }
-
-    if !best_host.is_empty() {
-        return Some(best_host);
-    }
-
-    let dig = Command::new("dig")
-        .args(["+short", "MX", &domain_owned])
-        .output()
-        .ok()?;
-    let stdout = String::from_utf8_lossy(&dig.stdout);
-    for line in stdout.lines() {
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() < 2 {
-            continue;
-        }
-        let priority = parts[0].parse::<i32>().unwrap_or(100);
-        let host = parts[1].trim_end_matches('.').to_string();
-        if !host.is_empty() && priority < best_priority {
-            best_priority = priority;
-            best_host = host;
-        }
-    }
-
-    if best_host.is_empty() {
-        None
-    } else {
-        Some(best_host)
-    }
+    let output = Command::new("dig").args(["+short", "MX", domain]).output().ok()?;
+    primary_mx(&String::from_utf8_lossy(&output.stdout), true)
 }
 
 pub fn query_srv_records(service: &str, domain: &str) -> Vec<(String, u16)> {
@@ -254,4 +226,30 @@ fn parse_srv_dig(lookup_name: &str) -> Vec<SrvRecord> {
         }
     }
     records
+}
+
+#[cfg(test)]
+mod mx_tests {
+    use super::primary_mx;
+    use crate::mail::provider_constants::find_hosted_provider_by_mx;
+
+    #[test]
+    fn lowest_priority_number_wins_without_becoming_part_of_the_host() {
+        for (output, dig) in [
+            ("corp.test mail exchanger = 50 backup.test.\ncorp.test mail exchanger = 10 MXBIZ1.QQ.COM.", false),
+            ("corp.test MX preference = 20, mail exchanger = backup.test\ncorp.test MX preference = 0, mail exchanger = mxbiz1.qq.com", false),
+            ("50 backup.test.\n1 mxbiz1.qq.com.", true),
+        ] {
+            let mx = primary_mx(output, dig).unwrap();
+            assert_eq!(mx, "mxbiz1.qq.com");
+            assert_eq!(find_hosted_provider_by_mx(&mx).unwrap().profile.imap_host, "imap.exmail.qq.com");
+        }
+    }
+
+    #[test]
+    fn skips_null_mx_and_invalid_or_incomplete_results() {
+        assert_eq!(primary_mx("corp.test mail exchanger = 0 .", false), None);
+        assert_eq!(primary_mx("mail exchanger = 8\nmail exchanger = none mx.test", false), None);
+        assert_eq!(primary_mx("mail exchanger = 5 mx.custom.test.", false).as_deref(), Some("mx.custom.test"));
+    }
 }

@@ -217,6 +217,22 @@ pub struct LoginResult {
     pub smtp_error: Option<String>,
 }
 
+pub(crate) fn is_security_restriction(message: &str) -> bool {
+    let text = message.to_ascii_lowercase();
+    ["unsafe login", "login restricted", "security restriction", "安全限制", "不安全",
+     "登录受限", "登录限制", "风险", "异常登录"].iter().any(|s| text.contains(s))
+}
+
+pub(crate) fn service_disabled(message: &str, protocol: &str) -> bool {
+    let text = message.to_ascii_lowercase();
+    let disabled = ["未开启", "未开通", "未启用", "服务已关闭", "服务已禁用",
+        "service disabled", "service is disabled"];
+    disabled.iter().any(|s| text.contains(s))
+        || [" disabled", " is disabled", " access disabled", " access is disabled",
+            " not enabled", " is not enabled", " access is not enabled"]
+            .iter().any(|suffix| text.contains(&format!("{protocol}{suffix}")))
+}
+
 pub fn classify_external_mailbox_failure(message: &str) -> String {
     let normalized = message.to_lowercase();
 
@@ -245,6 +261,8 @@ pub fn classify_external_mailbox_failure(message: &str) -> String {
         "无法读取邮箱文件夹",
         "无法读取邮箱状态",
         "未开启 pop3 服务",
+        "未开启 imap 服务",
+        "imap 服务器拒绝登录",
         "pop3 服务器拒绝登录",
         "select 返回",
     ];

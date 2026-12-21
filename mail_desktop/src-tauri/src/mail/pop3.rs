@@ -152,14 +152,10 @@ fn pop3_do_login<S: Read + Write>(
 // Never echo a server's USER/PASS response into logs or error reports.
 fn pop3_rejection(response: &str) -> String {
     let reason = response.to_ascii_lowercase();
-    if ["unsafe login", "安全限制", "不安全", "登录受限", "登录限制", "风险", "异常登录"]
-        .iter().any(|marker| reason.contains(marker))
-    {
+    if super::types::is_security_restriction(response) {
         return "邮箱服务商因安全限制拒绝 POP3 登录，请在邮箱网页版确认第三方客户端访问权限。".into();
     }
-    if ["未开启", "未开通", "未启用", "服务已关闭", "pop3 disabled"]
-        .iter().any(|marker| reason.contains(marker))
-    {
+    if super::types::service_disabled(response, "pop3") {
         return "邮箱未开启 POP3 服务，请在邮箱网页版确认收信设置。".into();
     }
     if ["授权码", "密码错误", "用户名错误", "authentication failed", "invalid credentials",
@@ -969,6 +965,17 @@ mod tests {
         assert!(err.to_string().contains("安全限制"));
         assert!(!err.to_string().contains("secret-echo"));
         assert_eq!(super::classify_external_mailbox_failure(&err.to_string()), "mailbox");
+    }
+
+    #[test]
+    fn service_disabled_is_distinct_from_wrong_password() {
+        for reason in ["POP3 access is disabled", "未开启 POP3 服务"] {
+            let message = super::pop3_rejection(reason);
+            assert!(message.contains("未开启 POP3"));
+            assert_eq!(super::classify_external_mailbox_failure(&message), "mailbox");
+        }
+        let message = super::pop3_rejection("invalid password");
+        assert_eq!(super::classify_external_mailbox_failure(&message), "auth");
     }
 
     #[test]

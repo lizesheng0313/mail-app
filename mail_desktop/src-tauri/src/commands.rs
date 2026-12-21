@@ -643,8 +643,14 @@ async fn add_external_mailbox_inner(
         }
 
         // 两个都失败
-        if imap_result.message == mail::imap::UNSAFE_LOGIN {
-            return Ok(imap_result);
+        // Prefer a concrete service policy over a later generic authentication or network error.
+        for marker in ["邮箱服务商因安全限制", "邮箱未开启"] {
+            if imap_result.message.starts_with(marker) {
+                return Ok(imap_result);
+            }
+            if pop3_result.message.starts_with(marker) {
+                return Ok(pop3_result);
+            }
         }
         Ok(LoginResult {
             success: false,

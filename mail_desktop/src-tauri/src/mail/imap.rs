@@ -5,7 +5,7 @@ use crate::mail::types::{
 };
 use chrono::Utc;
 use imap::{extensions::idle::{stop_on_any, SetReadTimeout, WaitOutcome}, Authenticator};
-use imap_proto::{NameAttribute, Response, Status};
+use imap_proto::{Capability, NameAttribute, Response, Status};
 use log::{error, info, warn};
 use native_tls::TlsStream;
 use serde_json::{json, Value};
@@ -36,8 +36,20 @@ fn identify_mail_client<T: Read + Write>(
     session: &mut imap::Session<T>,
     host: &str,
 ) -> Result<(), ConnectError> {
+    // Keep the established NetEase handshake. For other providers, only use
+    // extensions advertised after authentication (IDLE is not ID).
     if !is_netease_imap(host) {
-        return Ok(());
+        match session.capabilities() {
+            Ok(caps) => {
+                let supports_id = caps.iter().any(|cap| {
+                    matches!(cap, Capability::Atom(name) if name.eq_ignore_ascii_case("ID"))
+                });
+                if !supports_id {
+                    return Ok(());
+                }
+            }
+            Err(e) => return optional_id_failure(e),
+        }
     }
     // RFC 2971. The desktop release build sets tauri.conf.json, not Cargo's package version.
     let config: Value = serde_json::from_str(include_str!("../../tauri.conf.json"))
@@ -46,20 +58,61 @@ fn identify_mail_client<T: Read + Write>(
     let command = format!(
         r#"ID ("name" "FeiMaoMao Mail" "version" "{version}" "vendor" "FeiMaoMao")"#
     );
-    match session.run_command_and_check_ok(command) {
-        Ok(()) => Ok(()),
-        Err(e) if is_unsafe_login(&e.to_string()) => Err(ConnectError::Auth(UNSAFE_LOGIN.into())),
-        // A completed rejection leaves the stream usable. SELECT still decides readability.
-        Err(imap::Error::Bad(_) | imap::Error::No(_)) => Ok(()),
-        Err(_) => Err(ConnectError::Connection("IMAP 客户端身份响应异常".into())),
+    session.run_command_and_check_ok(command).or_else(optional_id_failure)
+}
+
+fn optional_id_failure(error: imap::Error) -> Result<(), ConnectError> {
+    let text = error.to_string();
+    if super::types::is_security_restriction(&text) {
+        return Err(ConnectError::Auth(UNSAFE_LOGIN.into()));
+    }
+    if text.to_ascii_lowercase().contains("imap") && super::types::service_disabled(&text, "imap") {
+        return Err(ConnectError::Auth(IMAP_DISABLED.into()));
+    }
+    // Only a completed rejection leaves the stream usable. SELECT still decides readability.
+    match error {
+        imap::Error::Bad(_) | imap::Error::No(_) => Ok(()),
+        _ => Err(ConnectError::Connection("IMAP 客户端身份响应异常，连接失败".into())),
     }
 }
 
 pub(crate) const UNSAFE_LOGIN: &str =
     "邮箱服务商因安全限制拒绝收信（Unsafe Login），请在邮箱网页版确认第三方客户端访问权限。";
 
-fn is_unsafe_login(message: &str) -> bool {
-    message.to_ascii_lowercase().contains("unsafe login")
+const IMAP_DISABLED: &str = "邮箱未开启 IMAP 服务，请在邮箱网页版确认收信设置。";
+
+fn mailbox_denial(message: &str) -> Option<&'static str> {
+    if super::types::is_security_restriction(message) {
+        Some(UNSAFE_LOGIN)
+    } else if super::types::service_disabled(message, "imap") {
+        Some(IMAP_DISABLED)
+    } else if is_outlook_disconnected(message) {
+        Some(OUTLOOK_DISCONNECTED)
+    } else {
+        None
+    }
+}
+
+fn login_rejection(error: &imap::Error) -> ConnectError {
+    let text = error.to_string().to_ascii_lowercase();
+    if let Some(reason) = mailbox_denial(&text) {
+        return ConnectError::Auth(reason.into());
+    }
+    if matches!(error, imap::Error::Io(_) | imap::Error::ConnectionLost) {
+        return ConnectError::Connection("IMAP 登录连接失败".into());
+    }
+    if ["authenticationfailed", "authentication failed", "auth failed", "invalid credentials",
+        "invalid password", "wrong password", "login failed", "密码错误", "授权码错误", "用户名错误"]
+        .iter().any(|marker| text.contains(marker))
+    {
+        return ConnectError::Auth("邮箱或授权码错误，请检查后重试".into());
+    }
+    match error {
+        imap::Error::No(_) | imap::Error::Bad(_) => {
+            ConnectError::Auth("IMAP 服务器拒绝登录，请检查收信服务和客户端授权码。".into())
+        }
+        _ => ConnectError::Other("IMAP 登录响应异常".into()),
+    }
 }
 
 // ── 连接错误分类（决定是否回退到其他策略）──────────────────────
@@ -183,25 +236,7 @@ fn login_password<T: Read + Write>(
             identify_mail_client(&mut session, host)?;
             Ok(session)
         }
-        Err((e, _)) if is_unsafe_login(&e.to_string()) => {
-            Err(ConnectError::Auth(UNSAFE_LOGIN.into()))
-        }
-        Err((e, _)) => {
-            error!("IMAP 登录失败 {}", host);
-            Err(match &e {
-                imap::Error::No(_) | imap::Error::Bad(_) => {
-                    ConnectError::Auth("邮箱或授权码错误，请检查后重试".to_string())
-                }
-                _ => {
-                    let s = e.to_string().to_lowercase();
-                    if s.contains("auth") || s.contains("credential") || s.contains("login") {
-                        ConnectError::Auth("邮箱或授权码错误，请检查后重试".to_string())
-                    } else {
-                        ConnectError::Other(format!("登录失败: {}", e))
-                    }
-                }
-            })
-        }
+        Err((e, _)) => Err(login_rejection(&e)),
     }
 }
 
@@ -310,10 +345,10 @@ fn try_connect_and_xoauth2(
             info!("✅ IMAP XOAUTH2 {}:{} 认证成功", host, port);
             Ok((session, port))
         }
-        Err((e, _)) if is_outlook_disconnected(&e.to_string()) => {
-            Err(ConnectError::Auth(OUTLOOK_DISCONNECTED.to_string()))
-        }
         Err((e, _)) => {
+            if let Some(reason) = mailbox_denial(&e.to_string()) {
+                return Err(ConnectError::Auth(reason.into()));
+            }
             error!("IMAP XOAUTH2 认证失败 {}:{}", host, port);
             Err(match &e {
                 imap::Error::No(_) | imap::Error::Bad(_) => {
@@ -417,7 +452,7 @@ fn watch_inbox_session<T: Read + Write + SetReadTimeout>(
 
     let mut previous = session
         .select("INBOX")
-        .map_err(|e| format!("选择收件箱失败: {}", e))?;
+        .map_err(|e| mailbox_denial(&e.to_string()).unwrap_or("选择收件箱失败").to_string())?;
     on_ready();
 
     while !cancelled.load(Ordering::Relaxed) {
@@ -433,7 +468,7 @@ fn watch_inbox_session<T: Read + Write + SetReadTimeout>(
         if outcome == WaitOutcome::MailboxChanged {
             let current = session
                 .select("INBOX")
-                .map_err(|e| format!("重新选择收件箱失败: {}", e))?;
+                .map_err(|e| mailbox_denial(&e.to_string()).unwrap_or("重新选择收件箱失败").to_string())?;
             if inbox_has_new_mail(&previous, &current) {
                 on_new_mail();
             }
@@ -636,8 +671,12 @@ fn verify_imap_can_read_mailbox<T: Read + Write>(session: &mut imap::Session<T>)
         match session.select(&mailbox) {
             // The caller logs out immediately. CLOSE could expunge messages marked Deleted.
             Ok(_) => return Ok(()),
-            Err(e) if is_unsafe_login(&e.to_string()) => return Err(UNSAFE_LOGIN.into()),
-            Err(e) => errors.push(format!("{}: {}", mailbox, e)),
+            Err(e) => {
+                if let Some(reason) = mailbox_denial(&e.to_string()) {
+                    return Err(reason.into());
+                }
+                errors.push(format!("{}: {}", mailbox, e));
+            }
         }
     }
 
@@ -815,8 +854,10 @@ fn imap_download_attachment_sync<T: Read + Write>(
     for mailbox in selectable_mailboxes {
         match session.select(&mailbox) {
             Ok(_) => {}
-            Err(e) if is_unsafe_login(&e.to_string()) => return Err(UNSAFE_LOGIN.into()),
             Err(e) => {
+                if let Some(reason) = mailbox_denial(&e.to_string()) {
+                    return Err(reason.into());
+                }
                 warn!("选择文件夹失败: {} ({})", mailbox, e);
                 continue;
             }
@@ -1222,9 +1263,10 @@ fn fetch_from_candidate_mailboxes<T: Read + Write>(
                     );
                 }
             }
-            Err(e) if is_unsafe_login(&e) => return Err(UNSAFE_LOGIN.into()),
-            Err(e) if is_outlook_disconnected(&e) => return Err(OUTLOOK_DISCONNECTED.to_string()),
             Err(e) => {
+                if let Some(reason) = mailbox_denial(&e) {
+                    return Err(reason.into());
+                }
                 warn!("{}", e);
                 last_error = Some(e);
             }
@@ -1540,17 +1582,64 @@ mod tests {
     }
 
     #[test]
-    fn other_servers_do_not_get_id_and_optional_id_rejection_keeps_session_in_sync() {
-        for (host, id_reply, tag) in [
-            ("imap.163.com.example.test", "", "a2"),
-            ("imap.126.com", "a2 BAD ID not supported\r\n", "a3"),
+    fn unadvertised_id_is_skipped_and_optional_rejection_keeps_session_in_sync() {
+        for (host, id_reply, tag, expect_id) in [
+            ("imap.163.com.example.test", "* CAPABILITY IMAP4rev1 IDLE\r\na2 OK capabilities\r\n", "a3", false),
+            ("imap.example.test", "a2 BAD no capability\r\n", "a3", false),
+            ("imap.126.com", "a2 BAD ID not supported\r\n", "a3", true),
         ] {
             let mut stream = ProtocolFixture::new(format!("a1 OK LOGIN done\r\n{id_reply}{tag} OK NOOP done\r\n"));
             let client = imap::Client::new(&mut stream);
             let mut session = super::login_password(client, host, "user@example.test", "fixture").unwrap();
             session.noop().unwrap();
             drop(session);
-            assert_eq!(String::from_utf8_lossy(&stream.sent).contains(" ID "), !id_reply.is_empty());
+            assert_eq!(String::from_utf8_lossy(&stream.sent).contains(" ID "), expect_id);
+        }
+    }
+
+    #[test]
+    fn hosted_and_custom_mailboxes_negotiate_id_and_can_read_after_optional_rejection() {
+        for (host, reply) in [
+            ("imap.qiye.163.com", "* ID NIL\r\na3 OK ID done"),
+            ("imap.company.test", "a3 NO ID disabled"),
+            ("mail.test", "a3 BAD ID unsupported"),
+        ] {
+            let mut stream = ProtocolFixture::new(format!(
+                "a1 OK login\r\n* CAPABILITY IMAP4rev1 id\r\na2 OK capabilities\r\n{reply}\r\na4 OK list\r\n* 0 EXISTS\r\na5 OK selected\r\n"
+            ));
+            let mut session = super::login_password(imap::Client::new(&mut stream), host, "user@unit.test", "fixture").unwrap();
+            super::verify_imap_can_read_mailbox(&mut session).unwrap();
+            drop(session);
+            let sent = String::from_utf8_lossy(&stream.sent);
+            assert!(sent.contains("a2 CAPABILITY\r\na3 ID ("));
+            assert!(sent.contains("a5 SELECT"));
+            assert_eq!(sent.matches(" LOGIN ").count(), 1);
+        }
+    }
+
+    #[test]
+    fn identity_must_not_hide_a_block_or_broken_stream() {
+        for (reply, kind) in [("a3 NO Unsafe Login\r\n", "mailbox"), ("", "network")] {
+            let mut stream = ProtocolFixture::new(format!(
+                "a1 OK login\r\n* CAPABILITY IMAP4rev1 ID\r\na2 OK capabilities\r\n{reply}"
+            ));
+            let error = super::login_password(imap::Client::new(&mut stream), "mail.test", "a", "b").err().unwrap();
+            assert_eq!(super::classify_external_mailbox_failure(&error.to_string()), kind);
+        }
+    }
+
+    #[test]
+    fn login_errors_distinguish_policy_credentials_and_generic_denial() {
+        for (reply, kind, marker) in [
+            ("IMAP access is disabled", "mailbox", "未开启 IMAP"),
+            ("Unsafe Login", "mailbox", "安全限制"),
+            ("Authentication failed", "auth", "授权码错误"),
+            ("Access denied", "mailbox", "服务器拒绝"),
+        ] {
+            let mut stream = ProtocolFixture::new(format!("a1 NO {reply} private-detail\r\n"));
+            let error = super::login_password(imap::Client::new(&mut stream), "mail.test", "a", "b").err().unwrap().to_string();
+            assert!(error.contains(marker) && !error.contains("private-detail"), "{error}");
+            assert_eq!(super::classify_external_mailbox_failure(&error), kind);
         }
     }
 
