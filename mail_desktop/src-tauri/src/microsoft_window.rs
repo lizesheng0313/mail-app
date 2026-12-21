@@ -129,7 +129,14 @@ fn script(request: &Request) -> Option<String> {
 }
 
 #[tauri::command]
-pub async fn microsoft_window_step(app: AppHandle, request: Request) -> Result<Value, String> {
+pub async fn microsoft_window_step(
+    app: AppHandle,
+    caller: WebviewWindow,
+    request: Request,
+) -> Result<Value, String> {
+    if caller.label() != "main" {
+        return Err(ERROR.into());
+    }
     validate(&request)?;
     if request.operation == "open" {
         return open(&app, &request).await;
@@ -141,7 +148,10 @@ pub async fn microsoft_window_step(app: AppHandle, request: Request) -> Result<V
 }
 
 #[tauri::command]
-pub fn microsoft_window_close(app: AppHandle, session: String) {
+pub fn microsoft_window_close(app: AppHandle, caller: WebviewWindow, session: String) {
+    if caller.label() != "main" {
+        return;
+    }
     if let Some(window) = app.get_webview_window(&label(&session)) {
         let _ = window.destroy();
     }
@@ -149,13 +159,23 @@ pub fn microsoft_window_close(app: AppHandle, session: String) {
 
 async fn open(app: &AppHandle, request: &Request) -> Result<Value, String> {
     let label = label(&request.session);
-    if let Some(previous) = app.get_webview_window(&label) {
-        let _ = previous.destroy();
+    if app.get_webview_window(&label).is_some() {
+        return Err(ERROR.into());
     }
     // A fresh window is a fresh in-private store, so every binding round starts
     // without the previous account's cookies.
     let (events, mut phases) = tokio::sync::mpsc::unbounded_channel::<&'static str>();
-    let window = WebviewWindowBuilder::new(
+    #[cfg(windows)]
+    let profile = std::sync::Mutex::new(Some(tempfile::tempdir().map_err(|_| ERROR.to_string())?));
+    #[cfg(windows)]
+    let profile_path = profile
+        .lock()
+        .map_err(|_| ERROR.to_string())?
+        .as_ref()
+        .unwrap()
+        .path()
+        .to_path_buf();
+    let builder = WebviewWindowBuilder::new(
         app,
         &label,
         WebviewUrl::External(request.url.parse().map_err(|_| ERROR.to_string())?),
@@ -178,9 +198,26 @@ async fn open(app: &AppHandle, request: &Request) -> Result<Value, String> {
             };
             let _ = events.send(phase);
         }
-    })
-    .build()
-    .map_err(|_| ERROR.to_string())?;
+    });
+    #[cfg(windows)]
+    let builder = builder.data_directory(profile_path);
+    let window = builder.build().map_err(|_| ERROR.to_string())?;
+    #[cfg(windows)]
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            if let Some(profile) = profile.lock().ok().and_then(|mut profile| profile.take()) {
+                let path = profile.keep();
+                tauri::async_runtime::spawn(async move {
+                    for _ in 0..20 {
+                        if tokio::fs::remove_dir_all(&path).await.is_ok() || !path.exists() {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                    }
+                });
+            }
+        }
+    });
     let ready = tokio::time::timeout(LOAD_TIMEOUT, async move {
         while let Some(phase) = phases.recv().await {
             if phase == "ready" {
@@ -225,7 +262,7 @@ async fn run(window: &WebviewWindow, request: &Request) -> Result<Value, String>
 }
 
 #[cfg(any(target_os = "macos", windows))]
-async fn evaluate(window: &WebviewWindow, script: String) -> Result<String, String> {
+pub(crate) async fn evaluate(window: &WebviewWindow, script: String) -> Result<String, String> {
     let (tx, rx) = tokio::sync::oneshot::channel::<String>();
     window
         .as_ref()
@@ -238,7 +275,7 @@ async fn evaluate(window: &WebviewWindow, script: String) -> Result<String, Stri
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-async fn evaluate(_window: &WebviewWindow, _script: String) -> Result<String, String> {
+pub(crate) async fn evaluate(_window: &WebviewWindow, _script: String) -> Result<String, String> {
     Err(ERROR.to_string())
 }
 

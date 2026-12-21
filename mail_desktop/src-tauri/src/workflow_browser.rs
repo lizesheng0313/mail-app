@@ -25,15 +25,17 @@ pub struct Browsers(Mutex<HashMap<Key, Session>>);
 
 #[derive(Deserialize)]
 pub struct Step {
-    owner: String,
-    session: String,
-    start: bool,
-    action: String,
-    parameters: Value,
+    pub(crate) owner: String,
+    pub(crate) session: String,
+    pub(crate) start: bool,
+    pub(crate) action: String,
+    pub(crate) parameters: Value,
+    #[serde(default)]
+    display: Option<String>,
     #[serde(default)]
     task_id: String,
     #[serde(default)]
-    expires_at: u64,
+    pub(crate) expires_at: u64,
 }
 
 fn channel_for(value: &str) -> Result<&'static str, String> {
@@ -81,7 +83,13 @@ pub(crate) async fn default_channel() -> Result<&'static str, String> {
 }
 
 #[tauri::command]
-pub async fn workflow_browser_status() -> Result<String, String> {
+pub async fn workflow_browser_status(display: Option<String>) -> Result<String, String> {
+    if display.as_deref().unwrap_or("embedded") == "embedded" {
+        return Ok("WebView".into());
+    }
+    if display.as_deref() != Some("external") {
+        return Err("浏览器打开方式无效".into());
+    }
     Ok(if default_channel().await? == "chrome" {
         "Chrome"
     } else {
@@ -228,8 +236,50 @@ fn dispatch(
 pub async fn workflow_browser_step(
     app: AppHandle,
     state: State<'_, Browsers>,
+    caller: tauri::WebviewWindow,
     mut request: Step,
 ) -> Answer {
+    if caller.label() != "main" {
+        return Err("网页无权执行桌面工作流".into());
+    }
+    let key = (request.owner.clone(), request.session.clone());
+    let external = state
+        .0
+        .lock()
+        .map_err(|_| "浏览器会话不可用")?
+        .contains_key(&key);
+    let embedded = crate::workflow_webview::contains(&app, &request.owner, &request.session);
+    let requested = request
+        .display
+        .as_deref()
+        .or_else(|| request.parameters.get("display").and_then(Value::as_str));
+    let mode = requested.unwrap_or(if external { "external" } else { "embedded" });
+    if !["embedded", "external"].contains(&mode)
+        || external && mode != "external"
+        || embedded && mode != "embedded"
+    {
+        return Err("浏览器打开方式与本次会话不一致".into());
+    }
+    if mode == "embedded" {
+        let download = if request.action == "download_file" {
+            Some(BrowserDownload::authorize(
+                &request.owner,
+                &request.task_id,
+                request.expires_at,
+                &request.parameters,
+            )?)
+        } else {
+            None
+        };
+        let mut result = crate::workflow_webview::execute(app.clone(), request).await?;
+        if let Some(target) = download {
+            if !crate::workflow_webview::contains(&app, &key.0, &key.1) {
+                return Err("下载任务已停止".into());
+            }
+            return target.save(result["download"].take()).await;
+        }
+        return Ok(result);
+    }
     let download = if request.action == "download_file" {
         let target = BrowserDownload::authorize(
             &request.owner,
@@ -262,7 +312,17 @@ pub async fn workflow_browser_step(
 }
 
 #[tauri::command]
-pub fn close_workflow_browser(state: State<'_, Browsers>, owner: String, session: String) {
+pub fn close_workflow_browser(
+    app: AppHandle,
+    state: State<'_, Browsers>,
+    caller: tauri::WebviewWindow,
+    owner: String,
+    session: String,
+) {
+    if caller.label() != "main" {
+        return;
+    }
+    crate::workflow_webview::close(&app, &owner, &session);
     if let Ok(mut sessions) = state.0.lock() {
         sessions.remove(&(owner, session));
     }

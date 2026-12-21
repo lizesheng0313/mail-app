@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ io: vi.fn(), bridge: vi.fn(), bind: vi.fn(), unbind: vi.fn(), unauthorized: vi.fn() }))
+const mocks = vi.hoisted(() => ({ io: vi.fn(), bridge: vi.fn(), modes: vi.fn(), bind: vi.fn(), unbind: vi.fn(), unauthorized: vi.fn() }))
 vi.mock('socket.io-client', () => ({ io: mocks.io }))
-vi.mock('./desktopWorkflowBrowser', () => ({ bindDesktopBrowser: mocks.bind, hasDesktopBridge: mocks.bridge }))
+vi.mock('./desktopWorkflowBrowser', () => ({ bindDesktopBrowser: mocks.bind, hasDesktopBridge: mocks.bridge, desktopBrowserModes: mocks.modes }))
 vi.mock('./desktopWorkflowFiles', () => ({ bindDesktopFiles: vi.fn() }))
 vi.mock('@/services/api', () => ({ getApiBaseURL: () => '/mail-api/v1', handleSessionUnauthorized: mocks.unauthorized }))
 import { ensureDesktopBrowser, registerRealtimeScope, setRealtimeIdentity, stopRealtime, subscribeRealtime } from './realtimeClient'
@@ -21,6 +21,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   mocks.io.mockReset()
   mocks.bridge.mockReset().mockResolvedValue(true)
+  mocks.modes.mockReset().mockResolvedValue(['embedded', 'external'])
   mocks.bind.mockReset().mockReturnValue(mocks.unbind)
   sockets = []
   response = { ok: true, epoch: 'boot', reset: true, heads: head(), events: [] }
@@ -71,7 +72,7 @@ describe('shared application realtime transport', () => {
     localStorage.setItem('workflow_browser_device', 'b'.repeat(32))
     expect(await ensureDesktopBrowser()).toBe('ready')
     expect(firstActive()).toBe(false)
-    expect(first.emitWithAck).toHaveBeenLastCalledWith('desktop_browser_register', { device: 'b'.repeat(32) })
+    expect(first.emitWithAck).toHaveBeenLastCalledWith('desktop_browser_register', { device: 'b'.repeat(32), browser_modes: ['embedded', 'external'] })
     setRealtimeIdentity('another-login', 1)
     expect(await ensureDesktopBrowser()).toBe('offline')
     expect(first.disconnect).toHaveBeenCalledOnce()
@@ -90,7 +91,7 @@ describe('shared application realtime transport', () => {
     const waiting = ensureDesktopBrowser()
     await vi.dynamicImportSettled()
     expect(socket.emitWithAck).toHaveBeenCalledTimes(2)
-    expect(socket.emitWithAck).toHaveBeenLastCalledWith('desktop_browser_register', { device: expect.stringMatching(/^[a-f0-9]{32}$/) })
+    expect(socket.emitWithAck).toHaveBeenLastCalledWith('desktop_browser_register', { device: expect.stringMatching(/^[a-f0-9]{32}$/), browser_modes: ['embedded', 'external'] })
     fail()
     expect(await waiting).toBe('offline')
     socket.emitWithAck.mockResolvedValueOnce({ ok: true })

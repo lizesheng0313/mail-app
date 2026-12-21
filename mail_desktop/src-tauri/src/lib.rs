@@ -7,6 +7,8 @@ mod mail;
 mod oauth_callback_server;
 mod workflow_files;
 mod workflow_browser;
+mod workflow_webview;
+mod webview_capture;
 mod auxiliary_browser;
 mod microsoft_window;
 mod browser_component;
@@ -23,8 +25,12 @@ pub fn run() {
     tauri::Builder::default()
         .manage(DesktopMailWatchState::default())
         .manage(workflow_browser::Browsers::default())
+        .manage(workflow_webview::Webviews::default())
         .manage(auxiliary_browser::Bindings::default())
-        .on_window_event(|window, event| microsoft_window::on_window_event(window, event))
+        .on_window_event(|window, event| {
+            microsoft_window::on_window_event(window, event);
+            workflow_webview::on_window_event(window, event);
+        })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())

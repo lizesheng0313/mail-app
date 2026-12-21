@@ -114,8 +114,10 @@ export async function ensureDesktopBrowser(): Promise<BrowserStatus> {
   if (!browserRegistration) {
     browserRegistration = import('./desktopWorkflowBrowser').then(async (module): Promise<BrowserStatus> => {
       if (!active() || !await module.hasDesktopBridge() || !active()) return 'offline'
+      const browser_modes = await module.desktopBrowserModes()
+      if (!active()) return 'offline'
       unbindBrowser ??= module.bindDesktopBrowser(current, userId, active)
-      const reply = await current.timeout(8000).emitWithAck('desktop_browser_register', { device })
+      const reply = await current.timeout(8000).emitWithAck('desktop_browser_register', { device, browser_modes })
       if (reply?.ok === true) return 'ready'
       return reply?.code === 'DESKTOP_LOGIN_REQUIRED' || reply?.error === '需要登录桌面端' ? 'loginRequired' : 'offline'
     }).catch(() => 'offline' as const)

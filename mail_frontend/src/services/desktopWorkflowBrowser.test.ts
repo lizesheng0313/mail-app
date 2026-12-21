@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { bindDesktopBrowser, hasDesktopBridge } from './desktopWorkflowBrowser'
+import { bindDesktopBrowser, hasDesktopBridge, desktopBrowserModes } from './desktopWorkflowBrowser'
 
 const invoke = vi.hoisted(() => vi.fn())
 const events = vi.hoisted(() => ({ listen: vi.fn().mockResolvedValue(undefined), show: vi.fn() }))
@@ -16,6 +16,15 @@ it('checks native availability without opening a browser or installing component
   expect(await hasDesktopBridge()).toBe(false)
   expect(await hasDesktopBridge()).toBe(true)
   expect(invoke.mock.calls).toEqual([['is_tauri'], ['is_tauri']])
+  invoke.mockClear()
+})
+
+it('only advertises WebView when the native desktop actually supports it', async () => {
+  invoke.mockReset().mockResolvedValueOnce('WebView').mockResolvedValueOnce('Chrome').mockRejectedValueOnce('old desktop')
+  expect(await desktopBrowserModes()).toEqual(['embedded', 'external'])
+  expect(await desktopBrowserModes()).toEqual(['external'])
+  expect(await desktopBrowserModes()).toEqual(['external'])
+  expect(invoke.mock.calls).toEqual(Array.from({ length: 3 }, () => ['workflow_browser_status', { display: 'embedded' }]))
   invoke.mockClear()
 })
 
@@ -83,7 +92,7 @@ it('forwards native download metadata only and rejects an unconfirmed save', asy
   invoke.mockResolvedValueOnce({ ...result, path: '/secret', download: { content_base64: 'private' } })
   await step(task, ack)
   expect(invoke).toHaveBeenLastCalledWith('workflow_browser_step', { request: {
-    owner: 'owner|17', session: task.session_id, start: true, action: task.action,
+    owner: 'owner|17', session: task.session_id, start: true, action: task.action, display: 'embedded',
     task_id: task.task_id, expires_at: task.expires_at, parameters: task.parameters
   } })
   expect(ack).toHaveBeenCalledWith({ ok: true, task_id: task.task_id, session_id: task.session_id, result })
@@ -98,5 +107,29 @@ it('forwards native download metadata only and rejects an unconfirmed save', asy
   finish(result)
   await pending
   expect(ack.mock.lastCall![0].ok).toBe(false)
+  release()
+})
+
+it('defaults to WebView and refuses to change an active workflow to an external browser', async () => {
+  invoke.mockReset().mockResolvedValue({ success: true })
+  const handlers: Record<string, Function> = {}
+  const socket = { on: (name: string, fn: Function) => { handlers[name] = fn }, off: vi.fn() }
+  const release = bindDesktopBrowser(socket as any, 17, () => true)
+  const task = { user_id: 17, device: 'd'.repeat(32), task_id: 'a'.repeat(32), session_id: 'b'.repeat(32),
+    start: true, action: 'open_browser', parameters: { url: 'https://example.com/' }, expires_at: Date.now() + 30000 }
+  const ack = vi.fn()
+  await handlers.desktop_browser_step(task, ack)
+  expect(invoke.mock.lastCall![1].request.display).toBe('embedded')
+  const before = invoke.mock.calls.length
+  await handlers.desktop_browser_step({ ...task, task_id: 'c'.repeat(32), start: false,
+    action: 'get_text', display: 'external', parameters: { selector: 'h1' } }, ack)
+  expect(ack.mock.lastCall![0].ok).toBe(false)
+  expect(invoke.mock.calls.length).toBe(before)
+  await handlers.desktop_browser_step({ ...task, task_id: 'e'.repeat(32), session_id: 'f'.repeat(32), display: 'external' }, ack)
+  expect(invoke.mock.lastCall![1].request.display).toBe('external')
+  await handlers.desktop_browser_step({ ...task, task_id: '4'.repeat(32), session_id: 'f'.repeat(32),
+    start: false, action: 'get_text', parameters: { selector: 'h1' } }, ack)
+  expect(ack.mock.lastCall![0].ok).toBe(true)
+  expect(invoke.mock.lastCall![1].request.display).toBe('external')
   release()
 })

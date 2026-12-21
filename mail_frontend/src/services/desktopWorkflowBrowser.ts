@@ -11,15 +11,22 @@ import { bindDesktopAuxiliary } from './desktopAuxiliaryBrowser'
 type Task = {
   task_id: string; session_id: string; device: string; user_id: number; start: boolean
   action: string; parameters: Record<string, any>; expires_at: number
+  display?: 'embedded' | 'external'
 }
 type Session = {
   pending: boolean; cancel: AbortController; expiry: ReturnType<typeof setTimeout>
+  display: 'embedded' | 'external'
   image?: { task: string; data: string }
 }
 const id = /^[0-9a-f]{32}$/
 
 export async function hasDesktopBridge() {
   return await invoke<boolean>('is_tauri') === true
+}
+
+export async function desktopBrowserModes(): Promise<Array<'embedded' | 'external'>> {
+  const browser = await invoke<string>('workflow_browser_status', { display: 'embedded' }).catch(() => '')
+  return browser === 'WebView' ? ['embedded', 'external'] : ['external']
 }
 
 async function fileInput(params: Task['parameters'], signal: AbortSignal) {
@@ -62,16 +69,18 @@ export function bindDesktopBrowser(socket: Socket, userId: number, active: () =>
     const key = task?.session_id
     const receipt = { task_id: task?.task_id, session_id: key }
     const reject = (error: string) => ack({ ...receipt, ok: false, error })
+    let entry = sessions.get(key)
+    const display = task?.display ?? task?.parameters?.display ?? entry?.display ?? 'embedded'
     if (!active() || !id.test(key) || !id.test(task.task_id) || task.user_id !== userId ||
         task.device !== device || seen.has(task.task_id) || !Number.isFinite(task.expires_at) ||
-        task.expires_at <= Date.now() || !task.parameters || typeof task.parameters !== 'object') {
+        task.expires_at <= Date.now() || !['embedded', 'external'].includes(display) ||
+        !task.parameters || typeof task.parameters !== 'object') {
       reject('本地浏览器任务无效或已过期'); return
     }
-    let entry = sessions.get(key)
     if (task.start === true && !entry && sessions.size < 4) {
-      entry = { pending: false, cancel: new AbortController(), expiry: setTimeout(() => close(key), 310000) }
+      entry = { pending: false, display, cancel: new AbortController(), expiry: setTimeout(() => close(key), 310000) }
       sessions.set(key, entry)
-    } else if (!entry || task.start || entry.pending) {
+    } else if (!entry || task.start || entry.pending || entry.display !== display) {
       reject('本地浏览器会话不可用'); return
     }
     seen.add(task.task_id)
@@ -85,6 +94,7 @@ export function bindDesktopBrowser(socket: Socket, userId: number, active: () =>
       if (!active() || entry.cancel.signal.aborted) throw new Error()
       const result = await invoke<Record<string, any>>('workflow_browser_step', {
         request: { owner, session: key, start: task.start, action: task.action, parameters,
+          display,
           task_id: task.task_id, expires_at: task.expires_at }
       })
       if (!active() || entry.cancel.signal.aborted || Date.now() >= task.expires_at) throw new Error()

@@ -82,8 +82,9 @@ mime = "0.3"
 # 应用内绑定窗口：读取本机 WebView 的固定页面操作结果
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSString", "NSData", "NSError", "NSJSONSerialization"] }
-objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "WKWebView", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSString", "NSData", "NSError", "NSDictionary", "NSGeometry", "NSJSONSerialization"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "WKWebView", "WKWebViewConfiguration", "WKSnapshotConfiguration", "objc2-app-kit", "block2"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSImage", "NSImageRep", "NSBitmapImageRep"] }
 block2 = "0.6"
 
 [target.'cfg(target_os = "windows")'.dependencies]
