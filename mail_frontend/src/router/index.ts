@@ -78,16 +78,15 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: '/:topic(mail-client|temp-mail|domain-mail|external-mail|189|163|outlook|email-automation)/:file(index\\.html)?',
+      name: 'mail-landing',
+      sensitive: true,
+      component: () => import('@/views/portal/landing/index.vue')
+    },
+    {
       path: '/login',
       name: 'login',
-      component: Login,
-      meta: {
-        seo: {
-          title: '登录肥猫猫',
-          description: '登录肥猫猫，统一管理邮箱、第三方邮箱接入和邮件自动化工作流。',
-          canonicalPath: '/login'
-        }
-      }
+      component: Login
     },
     {
       path: '/auth/google/success',
@@ -108,17 +107,7 @@ const router = createRouter({
           name: 'dashboard',
           component: Dashboard,
           props: { initialMailboxType: 'system' },
-          meta: {
-            mailboxType: 'system',
-            seo: {
-              title: '肥猫猫 - 邮箱管理、第三方邮箱接入与邮件自动化平台',
-              description:
-                '肥猫猫提供邮箱管理、第三方邮箱接入、批量收发和邮件自动化工具，帮助个人和团队更高效地处理多邮箱任务。',
-              keywords:
-                '邮箱管理,第三方邮箱,邮件自动化,多邮箱管理,邮件工具',
-              canonicalPath: '/'
-            }
-          }
+          meta: { mailboxType: 'system' }
         },
         {
           path: 'share-links',
@@ -136,13 +125,7 @@ const router = createRouter({
       path: '/open-platform/:section?',
       name: 'open-platform',
       component: OpenPlatformPage,
-      meta: {
-        seo: {
-          title: '开放平台 - API 文档',
-          description: '查看邮箱、邮件、域名与 Webhook 接口文档。',
-          canonicalPath: '/open-platform'
-        }
-      }
+      meta: { seo: { canonicalPath: '/open-platform' } }
     },
     {
       path: '/automation',
@@ -196,44 +179,17 @@ const router = createRouter({
     {
       path: '/about',
       name: 'about',
-      component: AboutPage,
-      meta: {
-        seo: {
-          title: '帮助中心 - 肥猫猫邮箱服务',
-          description:
-            '查看肥猫猫邮箱服务的帮助中心，了解临时邮箱、域名邮箱、第三方邮箱的使用方式与常见操作。',
-          keywords: '帮助中心, 临时邮箱, 域名邮箱, 第三方邮箱, 验号, 收件, DNS, 肥猫猫',
-          canonicalPath: '/about'
-        }
-      }
+      component: AboutPage
     },
     {
       path: '/privacy-policy',
       name: 'privacy-policy',
-      component: PrivacyPolicyPage,
-      meta: {
-        seo: {
-          title: '隐私权政策 - 肥猫猫',
-          description:
-            '查看肥猫猫平台隐私权政策，了解个人信息收集、使用、存储和保护方式。',
-          keywords: '隐私权政策, 隐私政策, 邮箱管理, 肥猫猫',
-          canonicalPath: '/privacy-policy'
-        }
-      }
+      component: PrivacyPolicyPage
     },
     {
       path: '/terms-of-service',
       name: 'terms-of-service',
-      component: TermsOfServicePage,
-      meta: {
-        seo: {
-          title: '服务条款 - 肥猫猫',
-          description:
-            '查看肥猫猫平台服务条款，了解账号使用规范、服务边界与责任说明。',
-          keywords: '服务条款, 用户协议, 邮箱管理, 肥猫猫',
-          canonicalPath: '/terms-of-service'
-        }
-      }
+      component: TermsOfServicePage
     },
     {
       path: '/tools',
@@ -262,16 +218,7 @@ const router = createRouter({
     {
       path: '/download',
       name: 'download',
-      component: DownloadPage,
-      meta: {
-        seo: {
-          title: '下载邮箱管理客户端 - macOS 与 Windows',
-          description:
-            '下载肥猫猫邮箱管理客户端，支持 macOS 和 Windows，方便进行第三方邮箱接入、多邮箱管理、邮件收取和自动化处理。',
-          keywords: '邮箱管理客户端, macOS 邮件客户端, Windows 邮件客户端, 第三方邮箱, 肥猫猫下载',
-          canonicalPath: '/download'
-        }
-      }
+      component: DownloadPage
     },
 
     // 用户中心
@@ -587,6 +534,11 @@ router.beforeEach(async (to, _from, next) => {
   // 检查本地存储的认证状态（只在初始加载时检查一次）
   if (!userStore.isAuthenticated && !userStore.user) {
     await userStore.checkAuth()
+  }
+
+  if (to.name === 'mail-landing') {
+    const { prepareLandingRoute } = await import('@/views/portal/landing/source')
+    prepareLandingRoute(to, Boolean(_from.name))
   }
 
   // 如果要访问登录页面且用户已认证，重定向到首页

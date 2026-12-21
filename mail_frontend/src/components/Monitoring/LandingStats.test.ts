@@ -1,0 +1,63 @@
+import { mount, flushPromises } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
+import CustomSelect from '@/components/CustomSelect/index.vue'
+import LandingStats from './LandingStats.vue'
+
+const getLandingStats = vi.hoisted(() => vi.fn())
+const toDataURL = vi.hoisted(() => vi.fn())
+vi.mock('qrcode', () => ({ default: { toDataURL } }))
+vi.mock('@/api/monitoring', () => ({ monitoringAPI: { getLandingStats } }))
+afterEach(() => { vi.unstubAllGlobals(); getLandingStats.mockReset() })
+
+it('defers stats until opened and lets admins retry or change periods', async () => {
+  const view = mount(LandingStats)
+  await flushPromises()
+  expect(getLandingStats).not.toHaveBeenCalled()
+  getLandingStats.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ code: 0, data: { rows: [] } })
+  await view.get('button[aria-controls="landing-stats"]').trigger('click')
+  await flushPromises()
+  expect(getLandingStats).toHaveBeenCalledWith(7)
+  expect(view.get('[role=alert]').text()).toContain('加载失败')
+  await view.findAll('button').find(b => b.text() === '重试')!.trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('暂无推广访问')
+  getLandingStats.mockResolvedValueOnce({ code: 0, data: { rows: [{
+    entry_page: '/temp-mail', source: 'bilibili', visitors: 8, workspace: 4, download: 2, registered: 1
+  }] } })
+  view.findAllComponents(CustomSelect)[2].vm.$emit('update:modelValue', '30')
+  await flushPromises()
+  expect(getLandingStats).toHaveBeenLastCalledWith(30)
+  expect(view.findAll('td').map(cell => cell.text())).toEqual(['临时邮箱', '哔哩哔哩', '8', '4', '2', '1'])
+  await view.get('button[aria-controls="landing-stats"]').trigger('click')
+  expect(getLandingStats).toHaveBeenCalledTimes(3)
+  view.unmount()
+})
+
+it('copies only the selected public route and channel without reloading the report', async () => {
+  const writeText = vi.fn()
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  getLandingStats.mockResolvedValueOnce({ code: 0, data: { rows: [] } })
+  const view = mount(LandingStats)
+  await view.get('button[aria-controls="landing-stats"]').trigger('click')
+  const [topic, source] = view.findAllComponents(CustomSelect)
+  expect(view.get<HTMLInputElement>('input').element.value).toBe('https://zjkdongao.cn/mail-client/?utm_source=wechat')
+  topic.vm.$emit('update:modelValue', 'domain-mail')
+  source.vm.$emit('update:modelValue', 'zhihu')
+  await flushPromises()
+  await view.get('.btn-primary').trigger('click')
+  expect(writeText).toHaveBeenCalledWith('https://zjkdongao.cn/domain-mail/?utm_source=zhihu')
+  expect(view.get('.btn-primary').text()).toBe('链接已复制')
+  expect(toDataURL).not.toHaveBeenCalled()
+  toDataURL.mockResolvedValueOnce('data:image/png;base64,AAAA')
+  await view.findAll('button').find(b => b.text() === '生成二维码')!.trigger('click')
+  await vi.waitFor(() => expect(view.find('a[download]').exists()).toBe(true))
+  expect(toDataURL).toHaveBeenCalledWith(writeText.mock.calls[0][0], { width: 512, margin: 4 })
+  expect(view.get('a[download]').attributes('download')).toBe('domain-mail-zhihu.png')
+  expect(view.get('img').attributes('src')).toBe(view.get('a[download]').attributes('href'))
+  source.vm.$emit('update:modelValue', 'wechat')
+  await flushPromises()
+  expect(view.find('a[download]').exists()).toBe(false)
+  expect(view.find('img').exists()).toBe(false)
+  expect(getLandingStats).toHaveBeenCalledOnce()
+  view.unmount()
+})

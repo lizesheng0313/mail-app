@@ -1,0 +1,172 @@
+.mail-landing {
+  --blue: #2059dd;
+  --tone: var(--blue);
+  --wash: #e7efff;
+  --line: #dfe7f4;
+  --muted: #536582;
+  min-height: 100vh;
+  color: #142747;
+  background: white;
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.mail-landing [data-product="temp-mail"] { --tone: var(--blue); --wash: #e7efff; }
+.mail-landing[data-product="domain-mail"],
+.mail-landing [data-product="domain-mail"] { --tone: #007664; --wash: #def7ef; }
+.mail-landing[data-product="external-mail"],
+.mail-landing [data-product="external-mail"] { --tone: #6842bd; --wash: #f0eaff; }
+
+.mail-landing :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.mail-landing button { cursor: pointer; }
+.mail-landing a:hover, .landing-share:hover { color: var(--blue); }
+.landing-frame { width: min(94%, 970px); margin-inline: auto; }
+.landing-nav { border-bottom: 1px solid var(--line); }
+.landing-nav .landing-frame, .landing-label, .landing-bottom, .landing-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.landing-nav .landing-frame { max-width: 1240px; width: 92%; min-height: 72px; }
+.landing-brand, .mail-landing nav, .mail-landing nav a, .landing-share, .landing-highlights,
+.landing-action, .landing-label h2 { display: flex; align-items: center; gap: 8px; }
+.landing-brand { font-size: 19px; font-weight: 750; white-space: nowrap; }
+.mail-landing nav { gap: 24px; }
+.mail-landing nav a { min-height: 44px; font-weight: 500; }
+.landing-workspace, .landing-context { color: var(--blue); }
+.landing-workspace svg, .landing-share svg, .landing-action svg, .landing-row svg { width: 17px; }
+
+.landing-hero {
+  padding: clamp(36px, 6vh, 78px) 0 36px;
+  background: radial-gradient(ellipse at top, #f9fcff 12%, transparent 75%), linear-gradient(165deg, #e5efff, #f6f9ff 54%, #fff 86%);
+}
+.landing-intro { position: relative; isolation: isolate; text-align: center; margin-bottom: 34px; }
+.landing-illustration { position: absolute; width: 100%; top: 50%; transform: translateY(-50%); z-index: -1; pointer-events: none; }
+.landing-intro h1 { font-size: clamp(32px, 4.8vw, 50px); line-height: 1.32; letter-spacing: -.04em; font-weight: 780; }
+.landing-intro h1 span { display: inline-block; }
+.landing-intro h1 span:last-child { color: var(--blue); }
+.landing-highlights { margin-top: 12px; justify-content: center; gap: 0; color: var(--muted); font-size: 15px; }
+.landing-highlights > * + *::before { content: ""; display: inline-block; height: 12px; margin: 0 18px; border-left: 1px solid #b4c6e1; }
+
+.landing-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.landing-choices button {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 15px;
+  padding: 28px 20px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  text-align: left;
+  box-shadow: 0 3px 12px #1d457409;
+}
+.landing-choices button:hover { border-color: var(--tone); }
+.landing-choices button[aria-pressed="true"] {
+  border-color: var(--tone);
+  box-shadow: inset 0 0 0 1px var(--tone), 0 6px 22px #1d457414;
+}
+.landing-symbol, .landing-check { display: grid; place-items: center; }
+.landing-symbol { grid-row: 1 / 3; width: 50px; height: 50px; color: var(--tone); background: var(--wash); border-radius: 15px; }
+.landing-symbol svg { width: 28px; }
+.landing-choices strong { font-size: 19px; }
+.landing-detail, .landing-caption { color: var(--muted); }
+.landing-check { position: absolute; top: 12px; right: 12px; border-radius: 50%; width: 18px; height: 18px; }
+.landing-check:not(:empty) { background: var(--tone); color: white; }
+.landing-check svg { width: 13px; stroke-width: 3; }
+
+#landing-preview {
+  margin-top: 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 12px 44px #1d45740e;
+}
+.landing-label { padding: 21px 26px; }
+.landing-label h2 { font-size: 18px; font-weight: 700; }
+.landing-label svg { color: var(--tone); width: 23px; }
+.landing-caption { display: block; margin-top: 4px; font-size: 13px; }
+.landing-label .landing-action {
+  justify-content: center;
+  min-height: 46px;
+  border-radius: 11px;
+  padding: 0 22px;
+  color: white;
+  background: var(--tone);
+  font-size: 15px;
+  font-weight: 600;
+}
+.landing-action:hover { filter: brightness(.92); }
+.landing-action svg { width: 18px; color: inherit; }
+.landing-row, .landing-context { border-top: 1px solid var(--line); }
+.landing-row button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 26% minmax(0, 1fr) auto auto;
+  align-items: center;
+  text-align: left;
+  padding: 19px 26px;
+  gap: 20px;
+}
+.landing-row button:hover, .landing-row button[aria-expanded="true"] { color: var(--tone); }
+.landing-address { font-weight: 600; overflow-wrap: anywhere; }
+.landing-address::before { display: inline-block; content: ""; background: var(--tone); height: 7px; width: 7px; border-radius: 50%; margin: 0 11px 2px 0; }
+.landing-row time, .landing-row svg { font-size: 13px; color: var(--muted); }
+.landing-row button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.landing-letter { margin: 0 26px 18px; padding: 14px 18px; background: var(--wash); border-radius: 10px; }
+.landing-context { padding: 18px 26px; }
+.mail-landing footer { padding-bottom: 94px; }
+.landing-bottom { flex-wrap: wrap; gap: 4px 16px; }
+.mail-landing footer nav { flex-wrap: wrap; gap: 0 20px; }
+.landing-manual { width: 100%; padding: 10px; border: 1px solid var(--line); }
+.landing-share { min-height: 42px; font-weight: 600; color: var(--blue); }
+.landing-legal { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+
+@media (min-width: 721px) and (max-width: 930px) {
+  .landing-choices { gap: 12px; }
+  .landing-choices button { padding: 23px 12px; column-gap: 10px; }
+  .landing-symbol { width: 40px; height: 40px; border-radius: 12px; }
+  .landing-detail { font-size: 13px; }
+}
+@media (max-width: 720px) {
+  .landing-frame { width: calc(100% - 32px); }
+  .landing-nav .landing-frame { min-height: 60px; gap: 8px; padding-right: 54px; }
+  .landing-brand { font-size: 16px; gap: 5px; }
+  .landing-brand svg { width: 30px; }
+  .landing-nav nav { gap: 14px; font-size: 13px; }
+  .landing-nav nav a:first-child { display: none; }
+  .landing-nav .landing-workspace { gap: 3px; }
+  .landing-hero { padding: 30px 0 20px; }
+  .landing-intro { margin-bottom: 22px; }
+  .landing-intro h1 { font-size: clamp(25px, 7.5vw, 34px); }
+  .landing-intro h1 span { display: block; }
+  .landing-illustration { top: 35%; }
+  .landing-highlights { margin-top: 10px; font-size: 13px; }
+  .landing-highlights > * + *::before { margin: 0 10px; }
+  .landing-choices { gap: 8px; }
+  .landing-choices button { display: flex; flex-direction: column; padding: 15px 2px 12px; border-radius: 13px; gap: 8px; }
+  .landing-choices strong { font-size: 14px; }
+  .landing-symbol { width: 38px; height: 38px; border-radius: 11px; }
+  .landing-symbol svg { width: 23px; }
+  .landing-detail { display: none; }
+  .landing-check { top: 6px; right: 6px; width: 15px; height: 15px; }
+  #landing-preview { margin-top: 14px; border-radius: 14px; }
+  .landing-label { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; }
+  .landing-label h2 { font-size: 16px; }
+  .landing-label .landing-action { min-height: 43px; }
+  .landing-row button { grid-template-columns: minmax(0, 1fr) auto auto; padding: 14px 16px; gap: 3px 10px; }
+  .landing-subject { grid-row: 2; grid-column: 1/4; margin-left: 18px; color: var(--muted); }
+  .landing-letter { margin: 0 14px 14px; }
+  .landing-context { padding: 14px 12px; gap: 8px; font-size: 13px; flex-wrap: wrap; }
+  .mail-landing footer nav { gap: 0 16px; }
+}
+@media (max-width: 420px) {
+  .landing-nav .landing-wide { display: none; }
+}
+@media (max-width: 375px) {
+  .landing-nav nav { gap: 9px; }
+  .landing-nav .landing-workspace svg { display: none; }
+  .landing-highlights { font-size: 12px; }
+  .landing-highlights > * + *::before { margin: 0 7px; }
+}

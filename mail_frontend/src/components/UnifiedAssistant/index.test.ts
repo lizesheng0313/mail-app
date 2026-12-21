@@ -15,7 +15,8 @@ vi.mock('@/services/api', () => ({
   extractApiErrorMessage: (_data: unknown, fallback: string) => fallback,
 }))
 vi.mock('@/stores/user', () => ({ useUserStore: () => mocks.user }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }), RouterLink: { props: ['to'], template: '<a><slot /></a>' } }))
+const route = vi.hoisted(() => ({ value: { name: '', path: '' } }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push, currentRoute: route }), RouterLink: { props: ['to'], template: '<a><slot /></a>' } }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, te: () => true, locale: { value: 'zh-CN' } }) }))
 vi.mock('@/utils/message', () => ({ showMessage: vi.fn() }))
 vi.mock('@/services/realtimeClient', () => ({
@@ -39,6 +40,7 @@ const mountAssistant = () => {
 }
 let state: any
 beforeEach(() => {
+  route.value = { name: '', path: '' }
   mailComposer.value = null; clearMailDraft()
   vi.clearAllMocks()
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 })
@@ -63,6 +65,18 @@ beforeEach(() => {
   })
   mocks.put.mockResolvedValue({ code: 0 })
 })
+it('keeps the assistant in the narrow landing header without covering product links', async () => {
+  vi.useFakeTimers()
+  route.value = { name: 'mail-landing', path: '/mail-client/' }
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+  const wrapper = mountAssistant()
+  await vi.advanceTimersByTimeAsync(21000)
+  expect(wrapper.get('.unified-assistant').classes()).toContain('assistant-on-landing')
+  expect(wrapper.find('.assistant-greeting').exists()).toBe(false)
+  await wrapper.get('[data-testid="assistant-launcher"]').trigger('click')
+  expect(assistantVisible.value).toBe(true)
+})
+
 afterEach(() => {
   mailComposer.value = null; clearMailDraft()
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()

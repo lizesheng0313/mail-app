@@ -47,6 +47,11 @@ async function bootstrap() {
 
   app.use(router)
   setupSeo(router, i18n)
+  // Keep the pre-rendered marketing page visible until its lazy route is ready.
+  if (document.querySelector('#app > .mail-landing')) {
+    // Leave the public links usable if the route chunk cannot load.
+    if (!await router.isReady().then(() => true, () => false)) return
+  }
   app.mount('#app')
 }
 

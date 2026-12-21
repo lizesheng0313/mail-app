@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const auth = vi.hoisted(() => ({ isAuthenticated: false, user: { email_reach_visible: false } }))
 
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+const locale = vi.hoisted(() => ({ value: 'zh-CN' }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale, t: (key: string) => key }) }))
 vi.mock('@/stores/user', () => ({ useUserStore: () => auth }))
 vi.mock('@/services/api', () => ({ isTauri: () => false }))
 vi.mock('@/components/AccountActions/index.vue', () => ({ default: { template: '<div />' } }))
@@ -22,6 +23,7 @@ const mountHeader = async () => {
       { path: '/user/mailboxes/external', component: { template: '<div />' } },
       { path: '/user/automation/workflows', component: { template: '<div />' } },
       { path: '/share-links', component: { template: '<div />' } },
+      { path: '/mail-client/', component: { template: '<div />' } },
       { path: '/download', component: { template: '<div />' } },
       { path: '/open-platform', component: { template: '<div />' } },
       { path: '/about', component: { template: '<div />' } }
@@ -35,6 +37,7 @@ const mountHeader = async () => {
 
 describe('public page workbench entry', () => {
   beforeEach(() => {
+    locale.value = 'zh-CN'
     auth.isAuthenticated = false
     auth.user.email_reach_visible = false
   })
@@ -78,8 +81,15 @@ describe('public page workbench entry', () => {
     expect(nav.classes()).toContain('md:flex')
     expect(nav.element.parentElement?.classList.contains('overflow-x-auto')).toBe(false)
     expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(
-      signedIn ? ['/open-platform', '/download', '/about'] : ['/download', '/about']
+      signedIn ? ['/mail-client/', '/open-platform', '/download', '/about'] : ['/mail-client/', '/download', '/about']
     )
+    wrapper.unmount()
+  })
+
+  it('keeps the Chinese product page out of the English navigation', async () => {
+    locale.value = 'en'
+    const { wrapper } = await mountHeader()
+    expect(wrapper.find('a[href="/mail-client/"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -95,6 +105,7 @@ describe('public page workbench entry', () => {
     expect(wrapper.find('[role="dialog"] a[href="/user/mailboxes/system"]').exists()).toBe(true)
     expect(wrapper.get('[role="dialog"] a[href="/share-links"]').text()).toBe('shareMailbox.managedTitle')
     expect(wrapper.get('[role="dialog"] a[href="/about"]').text()).toBe('pageHeader.about')
+    expect(wrapper.get('[role="dialog"] a[href="/mail-client/"]').text()).toBe('产品介绍')
 
     await wrapper.get('[role="dialog"] a[href="/about"]').trigger('click')
     expect(menuButton.attributes('aria-expanded')).toBe('false')

@@ -10,7 +10,7 @@ const userStoreState = vi.hoisted(() => ({
   isAuthenticated: true
 }))
 
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale: { value: 'zh-CN' }, t: (key: string) => key }) }))
 vi.mock('@/services/api', () => ({
   isTauri,
   default: {
@@ -213,7 +213,7 @@ describe('User workspace navigation', () => {
     expect(header.get('button[aria-label="展开菜单"]').classes()).toContain('md:hidden')
     const nav = header.get('nav')
     expect(nav.classes()).toEqual(expect.arrayContaining(['hidden', 'md:flex']))
-    expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(['/open-platform', '/download', '/about'])
+    expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(['/mail-client/', '/open-platform', '/download', '/about'])
     expect(header.get('a[aria-current="page"]').attributes('href')).toBe(provider === 'guest' ? '/' : '/user')
   })
 
@@ -223,6 +223,7 @@ describe('User workspace navigation', () => {
     await wrapper.get('header button[aria-label="展开菜单"]').trigger('click')
     for (const area of [wrapper.get('header'), wrapper.get('[role="dialog"]')]) {
       expect(area.find('a[href="/download"]').exists()).toBe(false)
+      expect(area.find('a[href="/mail-client/"]').exists()).toBe(false)
       expect(area.find('a[href="/open-platform"]').exists()).toBe(true)
       expect(area.find('a[href="/about"]').exists()).toBe(true)
     }
@@ -242,7 +243,7 @@ describe('User workspace navigation', () => {
     const drawer = wrapper.get('[role="dialog"]')
     expect(drawer.find('a[href="/user/mailboxes/external"]').exists()).toBe(true)
     expect(drawer.find('a[href="/market"]').exists()).toBe(false)
-    for (const path of ['/open-platform', '/download', '/about']) {
+    for (const path of ['/mail-client/', '/open-platform', '/download', '/about']) {
       expect(drawer.find(`a[href="${path}"]`).exists()).toBe(true)
     }
 

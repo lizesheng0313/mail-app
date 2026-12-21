@@ -1,6 +1,6 @@
 import { onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { monitoringAPI } from '@/api/monitoring'
+import { postPageView } from '@/api/pageView'
 import { getBrowserInstanceId, getClientPlatform, getTabSessionId } from '@/services/sessionIdentity'
 
 /**
@@ -15,10 +15,12 @@ export function usePageTracking() {
   // 记录页面访问
   const recordPageView = async (customPage?: string) => {
     try {
-      const page = customPage || route.path
+      const source = clientPlatform === 'web' && typeof route.meta.landingSource === 'string' && route.meta.landingSource
+      const page = customPage || (source ? '/' + route.params.topic + '/' : route.path)
       const userAgent = navigator.userAgent
-      await monitoringAPI.recordPageView({
+      await postPageView({
         page,
+        ...(source ? { landing_source: source } : {}),
         user_agent: userAgent,
         session_id: sessionId,
         visitor_id: getBrowserInstanceId(),
@@ -38,6 +40,10 @@ export function usePageTracking() {
       window.clearTimeout(debounceTimer)
     }
 
+    if (route.meta.landingSource) {
+      void recordPageView(customPage)
+      return
+    }
     debounceTimer = window.setTimeout(() => {
       recordPageView(customPage)
     }, 1000) // 1秒防抖

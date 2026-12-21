@@ -24,4 +24,12 @@
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
+  <url><loc>https://zjkdongao.cn/mail-client/</loc></url>
+  <url><loc>https://zjkdongao.cn/temp-mail/</loc></url>
+  <url><loc>https://zjkdongao.cn/domain-mail/</loc></url>
+  <url><loc>https://zjkdongao.cn/external-mail/</loc></url>
+  <url><loc>https://zjkdongao.cn/189/</loc></url>
+  <url><loc>https://zjkdongao.cn/163/</loc></url>
+  <url><loc>https://zjkdongao.cn/outlook/</loc></url>
+  <url><loc>https://zjkdongao.cn/email-automation/</loc></url>
 </urlset>

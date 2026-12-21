@@ -1,5 +1,6 @@
 import api from '@/services/api'
 import { getServerUrl } from '@/services/api'
+import { postPageView } from './pageView'
 
 export const monitoringAPI = {
   // 获取监控概览
@@ -23,7 +24,7 @@ export const monitoringAPI = {
   getSystemHealth: () => api.get('/monitoring/system-health'),
 
   // 记录页面访问
-  recordPageView: (payload) => api.post('/monitoring/page-view', payload),
+  recordPageView: postPageView,
 
   // 离开在线会话
   leaveOnlineSession: (payload) => api.post('/monitoring/online-session/leave', payload),
@@ -48,6 +49,8 @@ export const monitoringAPI = {
 
   // 获取页面访问统计
   getPageAnalytics: (days = 7) => api.get('/monitoring/page-analytics', { params: { days } }),
+
+  getLandingStats: (days = 7) => api.get('/monitoring/landing-stats', { params: { days }, suppressErrorMessage: true }),
 
   // 获取地理分布统计
   getGeoDistribution: (mode = 'global', days = 30) => 

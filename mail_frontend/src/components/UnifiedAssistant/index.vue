@@ -2,8 +2,9 @@
   <WorkflowCanvasEditor v-if="ownedWorkflow" :key="ownedWorkflow.requestId" :workflow="ownedWorkflow.workflow" :initial-prompt="ownedWorkflow.prompt"
                         :initial-turn="ownedWorkflow.turn" unified auto-save @saved="workflowSaved" @close="ownedWorkflow = null" />
   <Teleport :to="docked ? assistantDock!.element : portalTarget">
-    <div v-show="!docked" class="unified-assistant fixed z-[3600]" :style="launcher.style.value">
-      <div v-if="launcher.greeting.value && !visible" class="assistant-greeting" :style="greetingStyle" role="status">
+    <div v-show="!docked" class="unified-assistant fixed z-[3600]"
+         :class="{ 'assistant-on-landing': landingHeader }" :style="landingHeader ? undefined : launcher.style.value">
+      <div v-if="launcher.greeting.value && !visible && !onLanding" class="assistant-greeting" :style="greetingStyle" role="status">
         {{ t('unifiedAssistant.greeting') }}
         <button type="button" :aria-label="t('common.close')" @click.stop="launcher.interact">×</button>
       </div>
@@ -148,6 +149,8 @@ const router = useRouter()
 const userStore = useUserStore()
 const isAdmin = computed(() => !!userStore.user?.is_admin)
 const launcher = useAssistantLauncher(visible, opened => rememberMinimized(!opened))
+const onLanding = computed(() => router.currentRoute?.value.name === 'mail-landing')
+const landingHeader = computed(() => onLanding.value && !launcher.position.value && launcher.viewport.value.width <= 720)
 const docked = computed(() => !!assistantDock.value && !assistantDock.value.detailOpen && !workflow.value)
 const MINIMIZED_KEY = 'unified_assistant_minimized'
 const minimized = ref(false)
@@ -523,6 +526,8 @@ onBeforeUnmount(() => {
 .assistant-typing i:nth-child(3) { animation-delay: .3s; }
 .assistant-cat-button { position: relative; display: block; width: 64px; height: 64px; border: 2px solid white; border-radius: 50%; box-shadow: 0 5px 22px #5a38262b, 0 1px 3px #5a38261a; cursor: grab; touch-action: none; user-select: none; }
 .assistant-cat-button:active { cursor: grabbing; }
+.unified-assistant.assistant-on-landing { position: absolute; right: 4%; top: 9px; }
+.assistant-on-landing .assistant-cat-button { width: 42px; height: 42px; }
 .assistant-cat-button:focus-visible { outline: 3px solid #86efac; outline-offset: 3px; }
 .assistant-unread { position: absolute; top: -3px; right: -3px; display: grid; min-width: 19px; height: 19px; place-items: center; padding: 0 4px; border: 2px solid white; border-radius: 12px; background: #ef4444; color: white; font-size: 10px; }
 .assistant-greeting { position: absolute; bottom: 76px; right: 0; width: max-content; max-width: min(240px, calc(100vw - 30px)); border: 1px solid #ede6dc; border-radius: 16px 16px 4px 16px; padding: 11px 12px; background: white; box-shadow: 0 4px 18px #0f172a0c; color: #57534e; font-size: 12px; }

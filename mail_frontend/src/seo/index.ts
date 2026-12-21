@@ -152,7 +152,7 @@ export const resolveRouteSeo = (route: RouteLocationNormalizedLoaded, i18n?: I18
     robots: route.query.share_token || shouldNoIndex(route)
       ? 'noindex, nofollow'
       : (routeSeo.robots || DEFAULT_SEO.robots),
-    lang
+    lang: routeSeo.lang || lang
   }
 }
 

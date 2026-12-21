@@ -18,23 +18,19 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isTauri } from '@/services/api'
+import { isAndroidApp } from '@/services/clientPlatform'
 
 const props = withDefaults(defineProps<{ guest?: boolean; vertical?: boolean }>(), {
   guest: false,
   vertical: false
 })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const visibleItems = computed(() => {
-  if (props.guest) {
-    return [
-      ...(!isTauri() ? [{ path: '/download', label: t('pageHeader.downloadClient') }] : []),
-      { path: '/about', label: t('pageHeader.about') }
-    ]
-  }
-
   return [
-    { path: '/open-platform', label: t('pageHeader.openPlatform') },
+    ...(!isTauri() && !isAndroidApp() && locale.value.startsWith('zh')
+      ? [{ path: '/mail-client/', label: locale.value === 'zh-TW' ? '產品介紹' : '产品介绍' }] : []),
+    ...(!props.guest ? [{ path: '/open-platform', label: t('pageHeader.openPlatform') }] : []),
     ...(!isTauri() ? [{ path: '/download', label: t('pageHeader.downloadClient') }] : []),
     { path: '/about', label: t('pageHeader.about') }
   ]
