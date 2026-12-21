@@ -674,6 +674,49 @@ describe('cat launcher', () => {
 })
 
 describe('workspace assistant dock', () => {
+  it('waits for a visible pane before reading messages and respects a reader who scrolled up', async () => {
+    let resize!: () => void
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback }
+      observe() {}
+      disconnect = disconnect
+    })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    assistantDock.value = { element: host, detailOpen: false }
+    state = { mode: 'human', unread_count: 1, items: [
+      { id: 'human:22', human_id: 22, role: 'human', content: '客服回复', created_at_ms: 1 }
+    ] }
+    const wrapper = mountAssistant()
+    try {
+      await flushPromises()
+      const list = wrapper.get('.assistant-messages')
+      const area = list.element as HTMLElement
+      let height = 0
+      Object.defineProperties(area, {
+        clientHeight: { get: () => height },
+        scrollHeight: { get: () => height ? 900 : 0 },
+      })
+      resize()
+      expect(mocks.post).not.toHaveBeenCalled()
+      height = 300
+      resize()
+      await flushPromises()
+      expect(area.scrollTop).toBeGreaterThanOrEqual(600)
+      expect(mocks.post).toHaveBeenCalledWith('/live-chat/read', { last_read_message_id: 22 }, expect.anything())
+      area.scrollTop = 110
+      await list.trigger('scroll')
+      height = 200
+      resize()
+      expect(area.scrollTop).toBe(110)
+      await wrapper.get('header button').trigger('click')
+      expect(disconnect).toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('keeps automatic dock visibility from opening a floating panel on another page', async () => {
     const host=document.createElement('div');document.body.appendChild(host)
     assistantDock.value={element:host,detailOpen:false}

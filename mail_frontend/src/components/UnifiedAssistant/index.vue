@@ -221,6 +221,23 @@ const messageError = (cause: any) => extractApiErrorMessage(cause?.response?.dat
 const messageTime = (value: number) => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 const atBottom = () => !scrollArea.value || scrollArea.value.scrollHeight - scrollArea.value.scrollTop - scrollArea.value.clientHeight < 48
 const follow = async () => { await nextTick(); if (scrollArea.value) scrollArea.value.scrollTop = scrollArea.value.scrollHeight }
+// The mobile mail tabs mount the conversation before its pane has a visible height.
+watch([scrollArea, docked], ([area, embedded], _previous, onCleanup) => {
+  if (!area || !embedded || typeof ResizeObserver === 'undefined') return
+  let pinned = true
+  const rememberPosition = () => { if (area.clientHeight) pinned = atBottom() }
+  const observer = new ResizeObserver(() => {
+    if (area !== scrollArea.value || !area.clientHeight || !pinned) return
+    area.scrollTop = area.scrollHeight
+    void markRead()
+  })
+  area.addEventListener('scroll', rememberPosition)
+  observer.observe(area)
+  onCleanup(() => {
+    observer.disconnect()
+    area.removeEventListener('scroll', rememberPosition)
+  })
+})
 function minimize() { rememberMinimized(true); visible.value = false; launcher.interact() }
 function fullscreenChange() { portalTarget.value = document.fullscreenElement || 'body' }
 
@@ -277,6 +294,7 @@ async function load() {
 
 async function markRead() {
   if (disposed || markingRead || !visible.value || document.visibilityState === 'hidden' || !atBottom()) return
+  if (docked.value && !scrollArea.value?.clientHeight) return
   const latest = messages.value.filter(item => item.role === 'human').reduce((max, item) => Math.max(max, item.human_id || 0), 0)
   if (!latest || latest <= readThrough) return
   markingRead = true
@@ -462,7 +480,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .unified-panel { border: 1px solid #e4ebe6; border-radius: 24px; background: white; box-shadow: 0 20px 64px #16382424, 0 3px 12px #1638240a; isolation: isolate; animation: assistant-open .18s ease-out; }
 .assistant-docked { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; box-shadow: none; animation: none; }
-.assistant-docked .assistant-header { cursor: default; touch-action: auto; }
+.assistant-docked .assistant-header { padding: 7px 12px; cursor: default; touch-action: auto; }
+.assistant-docked .assistant-title { font-size: 16px; }
+.assistant-docked .assistant-message { margin-bottom: 14px; }
 .assistant-support-host { display: inline-flex; flex-shrink: 0; }
 .assistant-dock-reopen { display: flex; align-items: center; gap: 12px; padding: 16px; width: 100%; color: #24392b; font-weight: 600; }
 .assistant-header { cursor: grab; touch-action: none; user-select: none; display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 17px 18px; border-bottom: 1px solid #edf1ee; background: linear-gradient(110deg, #f4faf5, white 75%); }

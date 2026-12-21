@@ -106,7 +106,7 @@
             </button>
 
             <div class="mail-pane mail-pane--right min-h-0 min-w-0" :class="{ 'mail-pane--active': mobileActivePane === 'right' }">
-              <div :class="panelContainerClasses">
+              <div :class="rightPanelClasses">
                 <slot name="right"></slot>
               </div>
             </div>
@@ -117,6 +117,7 @@
           v-else
           :class="[
             'mail-three-column-grid grid grid-cols-1 gap-6 flex-1',
+            embedded && !pageScrollable ? 'min-h-0 lg:grid-rows-1' : '',
             useMain && $slots.main ? 'mail-three-column-grid--main' : hideLeft ? 'mail-three-column-grid--dual' : 'mail-three-column-grid--triple',
             workspaceMode ? 'mail-three-column-grid--workspace' : '',
             (pageScrollable || compactPanels) ? '' : 'lg:overflow-hidden',
@@ -124,7 +125,7 @@
           ]"
         >
           <!-- 左栏 -->
-          <div v-if="!hideLeft" class="mail-pane mail-pane--left lg:col-span-1 relative z-0" :class="{ 'mail-pane--active': mobileActivePane === 'left' }">
+          <div v-if="!hideLeft" class="mail-pane mail-pane--left min-h-0 min-w-0 lg:col-span-1 relative z-0" :class="{ 'mail-pane--active': mobileActivePane === 'left' }">
             <div :class="panelContainerClasses">
               <slot name="left"></slot>
             </div>
@@ -139,15 +140,15 @@
 
           <template v-else>
             <!-- 中栏 -->
-            <div class="mail-pane mail-pane--middle lg:col-span-1" :class="{ 'mail-pane--active': mobileActivePane === 'middle' }">
+            <div class="mail-pane mail-pane--middle min-h-0 min-w-0 lg:col-span-1" :class="{ 'mail-pane--active': mobileActivePane === 'middle' }">
               <div :class="panelContainerClasses">
                 <slot name="middle"></slot>
               </div>
             </div>
 
             <!-- 右栏 -->
-            <div class="mail-pane mail-pane--right lg:col-span-1" :class="{ 'mail-pane--active': mobileActivePane === 'right' }">
-              <div :class="panelContainerClasses">
+            <div class="mail-pane mail-pane--right min-h-0 min-w-0 lg:col-span-1" :class="{ 'mail-pane--active': mobileActivePane === 'right' }">
+              <div :class="rightPanelClasses">
                 <slot name="right"></slot>
               </div>
             </div>
@@ -186,6 +187,7 @@ const props = withDefaults(
   defineProps<{
     pageScrollable?: boolean
     compactPanels?: boolean
+    flushRight?: boolean
     useMain?: boolean
     workspaceMode?: boolean
     resizablePanels?: boolean
@@ -264,6 +266,7 @@ const panelContainerClasses = computed(() => [
     'panel-container--workspace': props.workspaceMode,
   },
 ])
+const rightPanelClasses = computed(() => [panelContainerClasses.value, { 'panel-container--flush': props.flushRight }])
 
 const tripleGridStyle = computed(() => {
   if (!props.resizablePanels || props.compactPanels || props.useMain || !isDesktop.value) {
@@ -525,6 +528,11 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+.panel-container--flush {
+  padding: 0;
+  overflow: hidden;
+}
+
 @media (max-width: 1023px) {
   .panel-container:not(.panel-container--compact) {
     height: auto;
@@ -762,7 +770,7 @@ onBeforeUnmount(() => {
 
 .mail-layout--embedded > div {
   min-height: 0;
-  padding-top: 0;
+  padding-block: 0;
 }
 
 .mail-layout--embedded .mail-layout-safe,

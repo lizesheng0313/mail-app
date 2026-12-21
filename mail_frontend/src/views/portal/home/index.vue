@@ -2,6 +2,7 @@
   <ThreeColumnLayout
     embedded
     :compact-panels="!userStore.isAuthenticated"
+    :flush-right="currentView === 'emails' && !mailStore.selectedEmail && !bindingInfo"
     :use-main="currentView === 'send-email'"
     :page-scrollable="currentView === 'send-email'"
     workspace-mode
