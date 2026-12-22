@@ -213,7 +213,7 @@ describe('User workspace navigation', () => {
     expect(header.get('button[aria-label="展开菜单"]').classes()).toContain('md:hidden')
     const nav = header.get('nav')
     expect(nav.classes()).toEqual(expect.arrayContaining(['hidden', 'md:flex']))
-    expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(['/', '/open-platform', '/download', '/about'])
+    expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(['/open-platform', '/download', '/about'])
     expect(header.get('a[aria-current="page"]').attributes('href')).toBe(provider === 'guest' ? '/workspace' : '/user')
   })
 
@@ -243,7 +243,8 @@ describe('User workspace navigation', () => {
     const drawer = wrapper.get('[role="dialog"]')
     expect(drawer.find('a[href="/user/mailboxes/external"]').exists()).toBe(true)
     expect(drawer.find('a[href="/market"]').exists()).toBe(false)
-    for (const path of ['/', '/open-platform', '/download', '/about']) {
+    expect(drawer.find('nav a[href="/"]').exists()).toBe(false)
+    for (const path of ['/open-platform', '/download', '/about']) {
       expect(drawer.find(`a[href="${path}"]`).exists()).toBe(true)
     }
 

@@ -81,15 +81,20 @@ describe('public page workbench entry', () => {
     expect(nav.classes()).toContain('md:flex')
     expect(nav.element.parentElement?.classList.contains('overflow-x-auto')).toBe(false)
     expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(
-      signedIn ? ['/', '/open-platform', '/download', '/about'] : ['/', '/download', '/about']
+      signedIn ? ['/open-platform', '/download', '/about'] : ['/download', '/about']
     )
     wrapper.unmount()
   })
 
-  it('keeps the Chinese product page out of the English navigation', async () => {
-    locale.value = 'en'
-    const { wrapper } = await mountHeader()
-    expect(wrapper.find('.page-header-shell nav a[href="/"]').exists()).toBe(false)
+  it.each(['zh-CN', 'zh-TW', 'en'])('keeps the open platform active without a product link in %s', async language => {
+    locale.value = language
+    auth.isAuthenticated = true
+    const { router, wrapper } = await mountHeader()
+    await router.push('/open-platform')
+    await flushPromises()
+    const nav = wrapper.get('.page-header-shell nav')
+    expect(nav.find('a[href="/"]').exists()).toBe(false)
+    expect(nav.get('a[aria-current="page"]').attributes('href')).toBe('/open-platform')
     wrapper.unmount()
   })
 
@@ -105,7 +110,7 @@ describe('public page workbench entry', () => {
     expect(wrapper.find('[role="dialog"] a[href="/user/mailboxes/system"]').exists()).toBe(true)
     expect(wrapper.get('[role="dialog"] a[href="/share-links"]').text()).toBe('shareMailbox.managedTitle')
     expect(wrapper.get('[role="dialog"] a[href="/about"]').text()).toBe('pageHeader.about')
-    expect(wrapper.get('[role="dialog"] nav a[href="/"]').text()).toBe('产品介绍')
+    expect(wrapper.find('[role="dialog"] nav a[href="/"]').exists()).toBe(false)
 
     await wrapper.get('[role="dialog"] a[href="/about"]').trigger('click')
     expect(menuButton.attributes('aria-expanded')).toBe('false')
