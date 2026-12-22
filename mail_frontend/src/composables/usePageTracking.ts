@@ -16,7 +16,7 @@ export function usePageTracking() {
   const recordPageView = async (customPage?: string) => {
     try {
       const source = clientPlatform === 'web' && typeof route.meta.landingSource === 'string' && route.meta.landingSource
-      const page = customPage || (source ? '/' + route.params.topic + '/' : route.path)
+      const page = customPage || (source ? (route.params.topic ? '/' + route.params.topic + '/' : '/') : route.path)
       const userAgent = navigator.userAgent
       await postPageView({
         page,

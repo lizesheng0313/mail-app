@@ -621,7 +621,7 @@ export default {
     "viewAllAnnouncements": "모든 공지사항 보기",
     "markedAllRead": "모든 공지사항이 읽음으로 표시됨",
     "admin": "관리자",
-    "workspace": "홈",
+    "workspace": "작업공간",
     "logout": "로그아웃",
     "registerBanner": "무료 사서함, 자동화 도구 및 기타 기능을 잠금 해제하려면 가입하세요.",
     "registerNow": "계정 만들기"
@@ -1717,6 +1717,7 @@ export default {
     move: "그룹 이동",
     rename: "그룹 이름 변경",
     delete: "그룹 삭제",
+    createChild: "하위 그룹 만들기",
     name: "그룹 이름",
     targets: "연결 그룹",
     pending: "연결 대기",

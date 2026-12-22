@@ -7,7 +7,8 @@ import { gzipSync } from 'node:zlib'
 const directory = resolve(process.argv[2] || 'dist')
 const manifest = JSON.parse(readFileSync(resolve(directory, '.vite/manifest.json'), 'utf8'))
 const pages = [
-  ['home', 'src/views/portal/home/index.vue', 250],
+  ['home', 'src/views/portal/landing/index.vue', 250],
+  ['workspace', 'src/views/portal/home/index.vue', 250],
   ['login', 'src/views/portal/login/index.vue', 180],
   ['share', 'src/views/portal/share/index.vue', 200]
 ]

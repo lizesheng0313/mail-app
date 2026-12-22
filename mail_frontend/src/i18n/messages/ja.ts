@@ -621,7 +621,7 @@ export default {
     "viewAllAnnouncements": "すべてのお知らせを表示",
     "markedAllRead": "既読としてマークされたすべてのお知らせ",
     "admin": "管理者",
-    "workspace": "ホーム",
+    "workspace": "ワークスペース",
     "logout": "サインアウト",
     "registerBanner": "サインアップして、無料のメールボックス、自動化ツール、その他の機能のロックを解除します",
     "registerNow": "アカウントを作成する"
@@ -1717,6 +1717,7 @@ export default {
     move: "グループに移動",
     rename: "グループ名を変更",
     delete: "グループを削除",
+    createChild: "サブグループを作成",
     name: "グループ名",
     targets: "登録グループ",
     pending: "登録待ち",

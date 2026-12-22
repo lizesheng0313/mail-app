@@ -45,7 +45,7 @@ export const createWorkspaceMenu = (
   {
     name: t('workspace.mailboxes'),
     items: [
-      { path: options.publicHome ? '/' : WORKSPACE_HOME, label: t('home.temporaryMailbox'), icon: EnvelopeIcon },
+      { path: options.publicHome ? '/workspace' : WORKSPACE_HOME, label: t('home.temporaryMailbox'), icon: EnvelopeIcon },
       {
         path: '/user/mailboxes/hosted',
         label: t('home.hostedMailbox'),

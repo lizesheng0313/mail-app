@@ -23,7 +23,7 @@ const mountHeader = async () => {
       { path: '/user/mailboxes/external', component: { template: '<div />' } },
       { path: '/user/automation/workflows', component: { template: '<div />' } },
       { path: '/share-links', component: { template: '<div />' } },
-      { path: '/mail-client/', component: { template: '<div />' } },
+      { path: '/workspace', component: { template: '<div />' } },
       { path: '/download', component: { template: '<div />' } },
       { path: '/open-platform', component: { template: '<div />' } },
       { path: '/about', component: { template: '<div />' } }
@@ -51,9 +51,9 @@ describe('public page workbench entry', () => {
     expect(wrapper.get('nav h1').classes()).toEqual(
       expect.arrayContaining(['text-base', 'font-semibold', 'text-black'])
     )
-    const workbench = wrapper.get('a[href="/"][class*="whitespace-nowrap"]')
+    const workbench = wrapper.get('a[href="/workspace"][class*="whitespace-nowrap"]')
     expect(workbench.text()).toBe('pageHeader.workspace')
-    expect(wrapper.findAll('a[href="/"]')).toHaveLength(3)
+    expect(wrapper.findAll('a[href="/workspace"]')).toHaveLength(2)
     expect(wrapper.get('nav button[aria-label="pageHeader.navigationMenu"]').element.parentElement?.children[0].tagName).toBe('BUTTON')
     expect(wrapper.find('nav a[aria-label="pageHeader.workspace"] svg').exists()).toBe(true)
     expect(wrapper.find('a[href="/market"]').exists()).toBe(false)
@@ -61,7 +61,7 @@ describe('public page workbench entry', () => {
 
     await router.push('/download')
     await flushPromises()
-    expect(wrapper.get('a[href="/"][class*="whitespace-nowrap"]').text()).toBe('pageHeader.workspace')
+    expect(wrapper.get('a[href="/workspace"][class*="whitespace-nowrap"]').text()).toBe('pageHeader.workspace')
     wrapper.unmount()
   })
 
@@ -81,7 +81,7 @@ describe('public page workbench entry', () => {
     expect(nav.classes()).toContain('md:flex')
     expect(nav.element.parentElement?.classList.contains('overflow-x-auto')).toBe(false)
     expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(
-      signedIn ? ['/mail-client/', '/open-platform', '/download', '/about'] : ['/mail-client/', '/download', '/about']
+      signedIn ? ['/', '/open-platform', '/download', '/about'] : ['/', '/download', '/about']
     )
     wrapper.unmount()
   })
@@ -89,7 +89,7 @@ describe('public page workbench entry', () => {
   it('keeps the Chinese product page out of the English navigation', async () => {
     locale.value = 'en'
     const { wrapper } = await mountHeader()
-    expect(wrapper.find('a[href="/mail-client/"]').exists()).toBe(false)
+    expect(wrapper.find('.page-header-shell nav a[href="/"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -105,7 +105,7 @@ describe('public page workbench entry', () => {
     expect(wrapper.find('[role="dialog"] a[href="/user/mailboxes/system"]').exists()).toBe(true)
     expect(wrapper.get('[role="dialog"] a[href="/share-links"]').text()).toBe('shareMailbox.managedTitle')
     expect(wrapper.get('[role="dialog"] a[href="/about"]').text()).toBe('pageHeader.about')
-    expect(wrapper.get('[role="dialog"] a[href="/mail-client/"]').text()).toBe('产品介绍')
+    expect(wrapper.get('[role="dialog"] nav a[href="/"]').text()).toBe('产品介绍')
 
     await wrapper.get('[role="dialog"] a[href="/about"]').trigger('click')
     expect(menuButton.attributes('aria-expanded')).toBe('false')

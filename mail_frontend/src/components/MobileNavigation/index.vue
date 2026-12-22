@@ -23,7 +23,7 @@ const items = computed(() => [
   { path: '/user/mailboxes/external', label: t('home.externalMailbox'), icon: InboxStackIcon },
   { path: '/user/settings', label: t('userLayout.personalSettings'), icon: UserCircleIcon },
 ])
-const active = (path: string) => route.path === path || (path.endsWith('/system') && route.path === '/')
+const active = (path: string) => route.path === path || (path.endsWith('/system') && route.path === '/workspace')
 </script>
 <style>
 .mobile-navigation { position: fixed; z-index: 3500; bottom: 0; left: 0; right: 0; height: 64px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: white; border-top: 1px solid #e5e7eb; }

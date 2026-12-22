@@ -321,7 +321,7 @@ const zhCN = {
     viewAllAnnouncements: '查看全部公告',
     markedAllRead: '已全部标记为已读',
     admin: '管理后台',
-    workspace: '首页',
+    workspace: '工作台',
     logout: '退出登录',
     registerBanner: '注册登录解锁：免费邮箱 + 自动化工具 + 更多功能',
     registerNow: '立即注册'
@@ -1408,6 +1408,7 @@ const zhCN = {
     all: "全部分组",
     none: "未分组",
     create: "新建分组",
+    createChild: "新建子分组",
     move: "移至分组",
     rename: "重命名分组",
     delete: "删除分组",

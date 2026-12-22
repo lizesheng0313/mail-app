@@ -28,7 +28,7 @@
             <div class="flex min-w-0 items-center gap-3 lg:gap-4">
               <!-- 工作台入口对已登录用户和游客均可见 -->
               <router-link
-                :to="userStore.isAuthenticated ? '/user' : '/'"
+                :to="userStore.isAuthenticated ? '/user' : '/workspace'"
                 class="shrink-0 whitespace-nowrap text-xs font-medium text-black transition-colors hover:text-primary-600 lg:text-sm"
                 active-class="text-primary-600 font-semibold"
               >
@@ -41,7 +41,7 @@
           </div>
           <div class="ml-auto flex min-w-0 items-center gap-1 md:hidden">
             <router-link
-              :to="userStore.isAuthenticated ? '/user' : '/'"
+              :to="userStore.isAuthenticated ? '/user' : '/workspace'"
               class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700"
               :aria-label="t('pageHeader.workspace')"
               :title="t('pageHeader.workspace')"

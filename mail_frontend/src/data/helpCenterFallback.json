@@ -51,7 +51,7 @@
     "article_key": "product",
     "parent_key": "help_category_account",
     "title": "快速开始",
-    "content_html": "<p>先选择需要的邮箱类型：临时邮箱适合临时收信；域名邮箱使用您已验证的自有域名；第三方邮箱用于集中管理您已拥有的邮箱。</p><ol><li>只想马上收信：进入<a href=\"/\">我的工作台</a>，选择“临时邮箱”，点击“随机获取”。</li><li>需要长期管理、分享邮箱或添加自己的域名、第三方邮箱：先登录或注册。</li><li>创建邮箱后，复制地址给发件人；在工作台左侧选中邮箱，中间查看来信，右侧查看正文。</li></ol><p>请勿将临时邮箱用于重要账户的长期找回邮箱。</p>",
+    "content_html": "<p>先选择需要的邮箱类型：临时邮箱适合临时收信；域名邮箱使用您已验证的自有域名；第三方邮箱用于集中管理您已拥有的邮箱。</p><ol><li>只想马上收信：进入<a href=\"/workspace\">我的工作台</a>，选择“临时邮箱”，点击“随机获取”。</li><li>需要长期管理、分享邮箱或添加自己的域名、第三方邮箱：先登录或注册。</li><li>创建邮箱后，复制地址给发件人；在工作台左侧选中邮箱，中间查看来信，右侧查看正文。</li></ol><p>请勿将临时邮箱用于重要账户的长期找回邮箱。</p>",
     "sort_order": 10,
     "enabled": true
   },
@@ -115,7 +115,7 @@
     "article_key": "help_temp_create",
     "parent_key": "feature1_1",
     "title": "随机创建邮箱",
-    "content_html": "<ol><li>打开<a href=\"/\">我的工作台</a>，切换到“临时邮箱”。</li><li>点击“随机获取”，系统会生成一个邮箱地址并加入左侧列表。</li><li>选中这个邮箱，等待对方发送邮件；新邮件会显示在收件箱中。</li></ol><p><img src=\"/help-center/get-mailbox.webp\" width=\"810\" alt=\"随机获取按钮和临时邮箱列表\"></p><p>访客页面会显示“今日已用/额度”，达到当日额度后需等待额度恢复或登录后查看可用方式。</p>",
+    "content_html": "<ol><li>打开<a href=\"/workspace\">我的工作台</a>，切换到“临时邮箱”。</li><li>点击“随机获取”，系统会生成一个邮箱地址并加入左侧列表。</li><li>选中这个邮箱，等待对方发送邮件；新邮件会显示在收件箱中。</li></ol><p><img src=\"/help-center/get-mailbox.webp\" width=\"810\" alt=\"随机获取按钮和临时邮箱列表\"></p><p>访客页面会显示“今日已用/额度”，达到当日额度后需等待额度恢复或登录后查看可用方式。</p>",
     "sort_order": 10,
     "enabled": true
   },
@@ -219,7 +219,7 @@
     "article_key": "help_domain_create",
     "parent_key": "feature_1_2",
     "title": "创建域名邮箱",
-    "content_html": "<ol><li>先在<a href=\"/user/domains\">我的域名</a>确认域名显示“已验证”。</li><li>返回<a href=\"/\">我的工作台</a>，切换到“域名邮箱”。</li><li>点击“随机获取”生成地址；若要自己定邮箱名，点击“自定义创建”，按<a href=\"/about?help=help_temp_custom\">指定生成邮箱</a>的步骤选域名和填写名称。</li><li>在左侧列表选中新邮箱，复制完整地址并开始收信。</li></ol><p>如果无法生成，先检查域名状态；生成成功却收不到信，再检查该域名的 MX 记录。</p>",
+    "content_html": "<ol><li>先在<a href=\"/user/domains\">我的域名</a>确认域名显示“已验证”。</li><li>返回<a href=\"/workspace\">我的工作台</a>，切换到“域名邮箱”。</li><li>点击“随机获取”生成地址；若要自己定邮箱名，点击“自定义创建”，按<a href=\"/about?help=help_temp_custom\">指定生成邮箱</a>的步骤选域名和填写名称。</li><li>在左侧列表选中新邮箱，复制完整地址并开始收信。</li></ol><p>如果无法生成，先检查域名状态；生成成功却收不到信，再检查该域名的 MX 记录。</p>",
     "sort_order": 30,
     "enabled": true
   },
@@ -259,7 +259,7 @@
     "article_key": "help_external_add",
     "parent_key": "help_external",
     "title": "添加第三方邮箱",
-    "content_html": "<ol><li>登录后打开<a href=\"/\">我的工作台</a>，选择“第三方邮箱”，点击“添加邮箱”。</li><li>在“输入账号（每行一个）”中，普通邮箱每行填“邮箱----授权码”，如需添加多个账号就换行；Gmail／Outlook 可只填邮箱地址，之后按 OAuth 提示授权。</li><li>普通邮箱可选择登录协议（不确定时选“自动”）及是否“启用 SMTP”；点击添加后，在右侧逐个查看成功或失败原因。</li><li>成功的邮箱出现在左侧列表；失败时先核对原邮箱是否已开启 IMAP／POP3、授权码是否有效，再按错误提示处理。</li></ol><figure><a href=\"/help-center/external-add-entry.png\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/help-center/external-add-entry.png\" width=\"905\" loading=\"lazy\" alt=\"第三方邮箱列表标题右侧的添加邮箱入口\"></a><figcaption>第三方邮箱的添加入口；画面由当前界面组件和本地演示数据生成。</figcaption></figure><figure><a href=\"/help-center/external-add-form.png\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/help-center/external-add-form.png\" width=\"905\" loading=\"lazy\" alt=\"添加第三方邮箱弹窗中的账号输入、添加结果和 OAuth 授权区域\"></a><figcaption>填写账号后可查看结果或继续 OAuth 授权；图中的邮箱和成功状态仅为演示，不代表真实连接结果。</figcaption></figure><p>这里填的是原邮箱服务商提供的客户端授权码，不是本站登录密码；只添加自己有权使用的邮箱。</p>",
+    "content_html": "<ol><li>登录后打开<a href=\"/workspace\">我的工作台</a>，选择“第三方邮箱”，点击“添加邮箱”。</li><li>在“输入账号（每行一个）”中，普通邮箱每行填“邮箱----授权码”，如需添加多个账号就换行；Gmail／Outlook 可只填邮箱地址，之后按 OAuth 提示授权。</li><li>普通邮箱可选择登录协议（不确定时选“自动”）及是否“启用 SMTP”；点击添加后，在右侧逐个查看成功或失败原因。</li><li>成功的邮箱出现在左侧列表；失败时先核对原邮箱是否已开启 IMAP／POP3、授权码是否有效，再按错误提示处理。</li></ol><figure><a href=\"/help-center/external-add-entry.png\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/help-center/external-add-entry.png\" width=\"905\" loading=\"lazy\" alt=\"第三方邮箱列表标题右侧的添加邮箱入口\"></a><figcaption>第三方邮箱的添加入口；画面由当前界面组件和本地演示数据生成。</figcaption></figure><figure><a href=\"/help-center/external-add-form.png\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/help-center/external-add-form.png\" width=\"905\" loading=\"lazy\" alt=\"添加第三方邮箱弹窗中的账号输入、添加结果和 OAuth 授权区域\"></a><figcaption>填写账号后可查看结果或继续 OAuth 授权；图中的邮箱和成功状态仅为演示，不代表真实连接结果。</figcaption></figure><p>这里填的是原邮箱服务商提供的客户端授权码，不是本站登录密码；只添加自己有权使用的邮箱。</p>",
     "sort_order": 10,
     "enabled": true
   },

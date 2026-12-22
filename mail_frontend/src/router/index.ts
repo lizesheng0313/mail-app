@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { getWorkspaceHome } from '@/config/workspaceNavigation'
-import { isAndroidApp } from '@/services/clientPlatform'
+import { isAndroidApp, isTauri } from '@/services/clientPlatform'
 
 // 普通用户页面组件 - 懒加载
 const Dashboard = () => import('@/views/portal/home/index.vue')
@@ -78,7 +78,11 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
-      path: '/:topic(mail-client|temp-mail|domain-mail|external-mail|189|163|outlook|email-automation)/:file(index\\.html)?',
+      path: '/mail-client/:file(index\\.html)?',
+      redirect: '/'
+    },
+    {
+      path: '/:topic(temp-mail|domain-mail|external-mail|189|163|outlook|email-automation)?/:file(index\\.html)?',
       name: 'mail-landing',
       sensitive: true,
       component: () => import('@/views/portal/landing/index.vue')
@@ -99,7 +103,7 @@ const router = createRouter({
       component: GoogleChoose
     },
     {
-      path: '/',
+      path: '/workspace',
       component: UserLayout,
       children: [
         {
@@ -110,7 +114,7 @@ const router = createRouter({
           meta: { mailboxType: 'system' }
         },
         {
-          path: 'share-links',
+          path: '/share-links',
           name: 'share-links',
           component: ShareLinks
         }
@@ -536,11 +540,6 @@ router.beforeEach(async (to, _from, next) => {
     await userStore.checkAuth()
   }
 
-  if (to.name === 'mail-landing') {
-    const { prepareLandingRoute } = await import('@/views/portal/landing/source')
-    prepareLandingRoute(to, Boolean(_from.name))
-  }
-
   // 如果要访问登录页面且用户已认证，重定向到首页
   if (to.path === '/login' && userStore.isAuthenticated && !(isAndroidApp() && to.query.bind === 'app')) {
     const redirectPath = typeof to.query.redirect === 'string' && to.query.redirect.startsWith('/')
@@ -550,12 +549,13 @@ router.beforeEach(async (to, _from, next) => {
     return
   }
 
-  if (to.path === '/' && ['system', 'hosted', 'external'].includes(String(to.query.mailbox))) {
+  const homepage = to.name === 'mail-landing' && !to.params.topic
+  if (homepage && ['system', 'hosted', 'external'].includes(String(to.query.mailbox))) {
     const mailboxType = String(to.query.mailbox)
     const query = { ...to.query, mailbox: undefined }
     next({
       path: mailboxType === 'system' && !userStore.isAuthenticated
-        ? '/'
+        ? '/workspace'
         : `/user/mailboxes/${mailboxType}`,
       query,
       hash: to.hash,
@@ -564,10 +564,16 @@ router.beforeEach(async (to, _from, next) => {
     return
   }
 
-  // 临时邮箱的游客入口统一回到公开首页；域名和第三方邮箱仍须登录。
-  if (to.path === '/user/mailboxes/system' && !userStore.isAuthenticated) {
-    next({ path: '/', query: to.query, hash: to.hash, replace: true })
+  // 原生应用和原有文件夹书签直达邮箱，网站根路径显示专题首页。
+  if ((homepage && (isTauri() || isAndroidApp() || ['inbox', 'spam', 'trash'].includes(String(to.query.folder)))) ||
+      (to.name === 'user-mailboxes-system' && !userStore.isAuthenticated)) {
+    next({ path: '/workspace', query: to.query, hash: to.hash, replace: true })
     return
+  }
+
+  if (to.name === 'mail-landing') {
+    const { prepareLandingRoute } = await import('@/views/portal/landing/source')
+    prepareLandingRoute(to, Boolean(_from.name))
   }
 
   // 检查需要认证的路由

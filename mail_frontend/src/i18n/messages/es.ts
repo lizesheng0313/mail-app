@@ -621,7 +621,7 @@ export default {
     "viewAllAnnouncements": "Ver todos los anuncios",
     "markedAllRead": "Todos los anuncios marcados como leídos.",
     "admin": "administrador",
-    "workspace": "Inicio",
+    "workspace": "Espacio de trabajo",
     "logout": "Cerrar sesión",
     "registerBanner": "Regístrese para desbloquear buzones de correo gratuitos, herramientas de automatización y más funciones",
     "registerNow": "Crear cuenta"
@@ -1717,6 +1717,7 @@ export default {
     move: "Mover a grupo",
     rename: "Renombrar",
     delete: "Eliminar grupo",
+    createChild: "Nuevo subgrupo",
     name: "Nombre de grupo",
     targets: "Grupos de vinculación",
     pending: "Pendientes",

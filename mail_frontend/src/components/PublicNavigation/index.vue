@@ -29,7 +29,7 @@ const { t, locale } = useI18n()
 const visibleItems = computed(() => {
   return [
     ...(!isTauri() && !isAndroidApp() && locale.value.startsWith('zh')
-      ? [{ path: '/mail-client/', label: locale.value === 'zh-TW' ? '產品介紹' : '产品介绍' }] : []),
+      ? [{ path: '/', label: locale.value === 'zh-TW' ? '產品介紹' : '产品介绍' }] : []),
     ...(!props.guest ? [{ path: '/open-platform', label: t('pageHeader.openPlatform') }] : []),
     ...(!isTauri() ? [{ path: '/download', label: t('pageHeader.downloadClient') }] : []),
     { path: '/about', label: t('pageHeader.about') }

@@ -71,7 +71,7 @@ const createWorkbench = async (path: string) => {
         ]
       },
       { path: '/share-links', component: UserLayout, children: [{ path: '', component: page }] },
-      { path: '/', component: UserLayout, children: [{ path: '', component: page, meta: { mailboxType: 'system' } }] },
+      { path: '/workspace', component: UserLayout, children: [{ path: '', component: page, meta: { mailboxType: 'system' } }] },
       { path: '/:pathMatch(.*)*', component: page }
     ]
   })
@@ -120,7 +120,7 @@ describe('User workspace navigation', () => {
       await flushPromises()
       expect(wrapper.findComponent(WorkspaceGuide).exists()).toBe(false)
     }
-    for (const [path, page] of [['/', 'system'], ['/user/mailboxes/hosted', 'hosted'],
+    for (const [path, page] of [['/workspace', 'system'], ['/user/mailboxes/hosted', 'hosted'],
       ['/user/domains', 'domains'], ['/user/mailboxes/external', 'external'], ['/share-links', 'share-links']]) {
       await router.push(path)
       await flushPromises()
@@ -134,7 +134,7 @@ describe('User workspace navigation', () => {
 
   it('leaves guest visits out of account guide history', async () => {
     userStoreState.isAuthenticated = false
-    const { wrapper } = await createWorkbench('/')
+    const { wrapper } = await createWorkbench('/workspace')
     await vi.dynamicImportSettled()
     expect(wrapper.findComponent(WorkspaceGuide).exists()).toBe(false)
   })
@@ -201,7 +201,7 @@ describe('User workspace navigation', () => {
     ['wechat', '/user/mailboxes/system'],
     ['password', '/user/mailboxes/hosted'],
     ['google', '/user/mailboxes/external'],
-    ['guest', '/']
+    ['guest', '/workspace']
   ])('shows the public links where the mobile menu ends for %s', async (provider, path) => {
     userStoreState.isAuthenticated = provider !== 'guest'
     userStoreState.user = provider === 'guest' ? null : {
@@ -213,8 +213,8 @@ describe('User workspace navigation', () => {
     expect(header.get('button[aria-label="展开菜单"]').classes()).toContain('md:hidden')
     const nav = header.get('nav')
     expect(nav.classes()).toEqual(expect.arrayContaining(['hidden', 'md:flex']))
-    expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(['/mail-client/', '/open-platform', '/download', '/about'])
-    expect(header.get('a[aria-current="page"]').attributes('href')).toBe(provider === 'guest' ? '/' : '/user')
+    expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(['/', '/open-platform', '/download', '/about'])
+    expect(header.get('a[aria-current="page"]').attributes('href')).toBe(provider === 'guest' ? '/workspace' : '/user')
   })
 
   it('keeps the desktop header and its mobile menu free of the download link', async () => {
@@ -223,7 +223,7 @@ describe('User workspace navigation', () => {
     await wrapper.get('header button[aria-label="展开菜单"]').trigger('click')
     for (const area of [wrapper.get('header'), wrapper.get('[role="dialog"]')]) {
       expect(area.find('a[href="/download"]').exists()).toBe(false)
-      expect(area.find('a[href="/mail-client/"]').exists()).toBe(false)
+      expect(area.find('nav a[href="/"]').exists()).toBe(false)
       expect(area.find('a[href="/open-platform"]').exists()).toBe(true)
       expect(area.find('a[href="/about"]').exists()).toBe(true)
     }
@@ -243,7 +243,7 @@ describe('User workspace navigation', () => {
     const drawer = wrapper.get('[role="dialog"]')
     expect(drawer.find('a[href="/user/mailboxes/external"]').exists()).toBe(true)
     expect(drawer.find('a[href="/market"]').exists()).toBe(false)
-    for (const path of ['/mail-client/', '/open-platform', '/download', '/about']) {
+    for (const path of ['/', '/open-platform', '/download', '/about']) {
       expect(drawer.find(`a[href="${path}"]`).exists()).toBe(true)
     }
 
@@ -340,14 +340,14 @@ it.each(['system','external','hosted'])('keeps folder tabs distinct for %s while
   await nav.get(`a[href="${path}"]`).trigger('click'); await flushPromises()
   expect(router.currentRoute.value.query.folder).toBeUndefined()
 })
-it('keeps guest temporary folders on the public homepage', async () => {
+it('keeps guest temporary folders on the public workspace', async () => {
   userStoreState.isAuthenticated = false
   userStoreState.user = { email: '' }
-  const { wrapper, router } = await createWorkbench('/')
+  const { wrapper, router } = await createWorkbench('/workspace')
   const nav = wrapper.get('nav[aria-label="workspace.mailboxTools"]')
   expect(nav.get('a[aria-current="page"]').text()).toBe('mail.inbox')
-  await nav.get('a[href="/?folder=trash"]').trigger('click'); await flushPromises()
-  expect(router.currentRoute.value.path).toBe('/')
+  await nav.get('a[href="/workspace?folder=trash"]').trigger('click'); await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/workspace')
   expect(nav.get('a[aria-current="page"]').text()).toBe('mailTrash.title')
 })
 
@@ -396,7 +396,7 @@ it('closes mailbox tools on an outside pointer, focus change, and route change',
   expect(wrapper.get('nav[aria-label="workspace.mailboxTools"] a[aria-current="page"]').text()).toBe('userLayout.outbox')
 })
 
-it.each(['/','/user/mailboxes/system','/user/mailboxes/hosted','/user/domains'])('keeps third-party compose and tools out of %s', async (path) => {
+it.each(['/workspace','/user/mailboxes/system','/user/mailboxes/hosted','/user/domains'])('keeps third-party compose and tools out of %s', async (path) => {
   const { wrapper } = await createWorkbench(path)
   expect(wrapper.find('a[href="/user/external-bulk-send"]').exists()).toBe(false)
   expect(wrapper.findAll('button').some(button => button.text() === 'workspace.mailboxTools')).toBe(false)

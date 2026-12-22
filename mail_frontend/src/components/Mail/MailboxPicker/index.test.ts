@@ -17,14 +17,14 @@ it('keeps ordered selections across pages and ignores an older search response',
     .mockResolvedValueOnce({ code: 0, data: { items: [last] } })
   const wrapper = mount(MailboxPicker, { global, props: { pageSize: 1, modelValue: [] as MailboxRef[] } })
   await flushPromises()
-  await wrapper.get('input[type=checkbox]').setValue(true)
+  await wrapper.get('input[data-choice]').setValue(true)
   const a = { type: first.type, id: first.id }
   const b = { type: last.type, id: last.id }
   await wrapper.setProps({ modelValue: [a] })
   await wrapper.findAll('button').find(item => item.text() === '下一页')!.trigger('click')
   await flushPromises()
   expect(get.mock.calls[1][1].params).toMatchObject({ type: 'all', before: '3:external', page_size: 1 })
-  await wrapper.get('input[type=checkbox]').setValue(true)
+  await wrapper.get('input[data-choice]').setValue(true)
   expect(wrapper.emitted('update:modelValue')).toEqual([[[a]], [[a, b]]])
   await wrapper.setProps({ modelValue: [a, b] })
   let resolve!: (value: unknown) => void
@@ -44,7 +44,7 @@ it('keeps ordered selections across pages and ignores an older search response',
   wrapper.unmount()
 })
 
-it('filters third-party providers and selects all matching pages without losing previous types', async () => {
+it('selects only matching ungrouped addresses across pages without losing previous types', async () => {
   const selected = { type: 'system' as const, id: 3 }
   const a = { type: 'external', id: 3, email: 'a@example.test' }
   const b = { type: 'external', id: 2, email: 'b@example.test' }
@@ -57,9 +57,10 @@ it('filters third-party providers and selects all matching pages without losing 
   await chooseOption(wrapper.get('[aria-label="邮箱服务商"]'), 'Google / Gmail')
   await flushPromises()
   get.mockResolvedValueOnce({ code: 0, data: { items: [a, b] } })
-  await wrapper.findAll('button').find(item => item.text() === '全选匹配项')!.trigger('click')
+  expect(wrapper.text()).not.toContain('全选匹配项')
+  await wrapper.get('input[aria-label="未分组"]').setValue(true)
   await flushPromises()
-  expect(get.mock.lastCall?.[1].params).toEqual({ type: 'external', provider: 'google', search: '', page_size: 1000 })
+  expect(get.mock.lastCall?.[1].params).toEqual({ type: 'external', provider: 'google', search: '', page_size: 1000, group_id: 0 })
   expect(wrapper.emitted('update:modelValue')).toEqual([[[selected, { type: 'external', id: 3 }, { type: 'external', id: 2 }]]])
   await chooseOption(wrapper.get('[aria-label="邮箱类型"]'), '域名邮箱')
   await flushPromises()
@@ -74,13 +75,14 @@ it('does not silently truncate a bulk selection or apply it after changing filte
   get.mockResolvedValue({ code: 0, data: { items: [item], next_before: '10:system' } })
   const wrapper = mount(MailboxPicker, { global, props: { modelValue: [] } })
   await flushPromises()
-  const selectAll = wrapper.findAll('button').find(item => item.text() === '全选匹配项')!
-  await selectAll.trigger('click')
+  const selectGroup = wrapper.get<HTMLInputElement>('input[aria-label="未分组"]')
+  await selectGroup.setValue(true)
   await flushPromises()
+  expect(selectGroup.element.checked).toBe(false)
   expect(wrapper.text()).toContain('每批最多 1000 个邮箱')
   let finish!: (data: unknown) => void
   get.mockReturnValueOnce(new Promise(done => { finish = done }))
-  await selectAll.trigger('click')
+  await selectGroup.setValue(true)
   await chooseOption(wrapper.get('[aria-label="邮箱类型"]'), '域名邮箱')
   finish({ code: 0, data: { items: [item] } })
   await flushPromises()
@@ -102,7 +104,7 @@ it('reopens stored references, supports single replacement and can clear unavail
   expect(wrapper.text()).toContain('saved@example.test')
   await wrapper.get('button[aria-pressed]').trigger('click')
   await flushPromises()
-  await wrapper.get('input[type=radio]').setValue()
+  await chooseOption(wrapper.get('input[role=combobox]'), 'other@example.test · 临时邮箱')
   expect(wrapper.emitted('update:modelValue')).toEqual([[[{ type: 'system', id: 10 }]]])
   post.mockResolvedValueOnce({ code: 1 })
   await wrapper.get('button[aria-pressed]').trigger('click')
@@ -132,4 +134,41 @@ it('searches and pages within the resolved selection without another mailbox que
   expect(get).toHaveBeenCalledTimes(1)
   expect(post).toHaveBeenCalledTimes(1)
   wrapper.unmount()
+})
+
+it('moves focus between search and the mailbox candidates of the same picker', async () => {
+  get.mockResolvedValue({ code: 0, data: { items: [{ type: 'system', id: 11, email: 'hello@example.test' }] } })
+  const wrapper = mount(MailboxPicker, { attachTo: document.body, global, props: { modelValue: [] } })
+  try {
+    await flushPromises()
+    const picker = wrapper.get('[role=group]')
+    const field = picker.get('input[type=search]')
+    const option = picker.get('[data-choice]')
+    await field.trigger('keydown', { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(option.element)
+    await option.trigger('keydown', { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(field.element)
+  } finally { wrapper.unmount() }
+})
+
+it('searches and selects one mailbox by source and numeric id without losing it on a page refresh', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const one = { id: 9, type: 'system', email: 'first@example.test' }
+  const match = { id: 9, type: 'external', email: 'second@example.test' }
+  get.mockResolvedValue({ code: 0, data: { items: [one] } })
+  const wrapper = mount(MailboxPicker, { global, props: { modelValue: [], single: true } })
+  try {
+    await flushPromises()
+    const input = wrapper.get<HTMLInputElement>('input[role=combobox]')
+    expect(wrapper.findAll('input')).toHaveLength(1)
+    get.mockResolvedValueOnce({ code: 0, data: { items: [match] } })
+    await input.setValue('second')
+    await vi.advanceTimersByTimeAsync(260)
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('update:modelValue')).toEqual([[[{ id: 9, type: 'external' }]]])
+    await wrapper.setProps({ modelValue: [{ id: 9, type: 'external' }] })
+    await vi.advanceTimersByTimeAsync(260)
+    expect(input.element.value).toContain('second@example.test')
+    expect(input.element.value).toContain('第三方邮箱')
+  } finally { wrapper.unmount(); vi.useRealTimers() }
 })

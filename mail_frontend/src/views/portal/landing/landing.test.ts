@@ -27,7 +27,7 @@ describe('产品入口', () => {
     const view = await render()
     const cards = view.findAll('.landing-choices button')
     expect(cards.map(item => item.get('strong').text())).toEqual(['临时邮箱', '域名邮箱', '第三方邮箱'])
-    for (const [index, path] of ['/?mailbox=system', '/user/domains', '/user/mailboxes/external'].entries()) {
+    for (const [index, path] of ['/workspace', '/user/domains', '/user/mailboxes/external'].entries()) {
       await cards[index].trigger('click')
       expect(view.get('.landing-action').attributes('href')).toBe(path)
       expect(view.findAll('[aria-pressed="true"]')).toHaveLength(1)
@@ -36,8 +36,9 @@ describe('产品入口', () => {
       await first.trigger('click')
       expect(first.attributes('aria-expanded')).toBe('true')
     }
-    expect(view.get('.landing-workspace').attributes('href')).toBe('/')
-    expect(view.findAll('nav[aria-label="产品专题"] a')).toHaveLength(7)
+    expect(view.get('.landing-workspace').attributes('href')).toBe('/workspace')
+    expect(view.get('.landing-brand').attributes('href')).toBe('/')
+    expect(view.findAll('footer nav[aria-label="产品专题"] a')).toHaveLength(7)
     view.unmount()
   })
 
@@ -45,13 +46,14 @@ describe('产品入口', () => {
     const view = await render(topic, true)
     const page = topics[topic]
     expect(view.get('h1').text()).toContain(page.focus)
+    expect(view.find('svg [fill^="#"], svg [stroke^="#"]').exists()).toBe(false)
     expect(view.get('.landing-workspace').attributes('href')).toBe('/user')
     expect(view.get('.landing-action').attributes('href')).toBe(samples[page.example].target)
     const writeText = vi.fn().mockRejectedValueOnce(new Error())
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     await view.get('.landing-share').trigger('click')
     await flushPromises()
-    const url = 'https://zjkdongao.cn/' + topic + '/?utm_source=share'
+    const url = 'https://zjkdongao.cn' + (topic === 'mail-client' ? '/' : '/' + topic + '/') + '?utm_source=share'
     expect(view.get<HTMLInputElement>('input').element.value).toBe(url)
     await view.get('.landing-share').trigger('click')
     expect(writeText).toHaveBeenCalledWith(url)
@@ -74,6 +76,7 @@ describe('渠道统计', () => {
 
   it('records a single immediate web view without raw query parameters or referrer', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/', component: LandingView, meta: { landingSource: 'wechat' } },
       { path: '/:topic/', component: LandingView, meta: { landingSource: 'partner' } }
     ] })
     await router.push('/temp-mail/?utm_source=partner&debug=private')
@@ -84,6 +87,8 @@ describe('渠道统计', () => {
     await router.push('/163/')
     expect(track).toHaveBeenCalledTimes(2)
     expect(track.mock.calls[1][0].session_id).toBe(track.mock.calls[0][0].session_id)
+    await router.push('/?utm_source=wechat')
+    expect(track.mock.calls[2][0]).toMatchObject({ page: '/', landing_source: 'wechat' })
     const seo = resolveRouteSeo(router.currentRoute.value)
     expect(seo.robots).toBe('index, follow')
     view.unmount()

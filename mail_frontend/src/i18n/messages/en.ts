@@ -321,7 +321,7 @@ const en = {
     viewAllAnnouncements: 'View all announcements',
     markedAllRead: 'All announcements marked as read',
     admin: 'Admin',
-    workspace: 'Home',
+    workspace: 'Workspace',
     logout: 'Sign out',
     registerBanner: 'Sign up to unlock free mailboxes, automation tools, and more features',
     registerNow: 'Create account'
@@ -1448,6 +1448,7 @@ const en = {
     all: "All groups",
     none: "Ungrouped",
     create: "New group",
+    createChild: "New subgroup",
     move: "Move to group",
     rename: "Rename group",
     delete: "Delete group",

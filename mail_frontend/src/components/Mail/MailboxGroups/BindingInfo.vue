@@ -46,8 +46,8 @@ import { useGroups, type BindingRecord } from './groups'
 const { t } = useI18n()
 const props = defineProps<{ record: BindingRecord }>()
 const emit = defineEmits<{ close: []; move: [id: number] }>()
-const { groups, members, loading, failed, load } = useGroups(() => 'external', () => [props.record.id], ref(true))
-const current = computed(() => groups.value.filter(g => members.value[props.record.id]?.includes(g.id)).map(g => g.name).join(' · '))
+const { options, members, loading, failed, load } = useGroups(() => 'external', () => [props.record.id], ref(true))
+const current = computed(() => options.value.filter(g => members.value[props.record.id]?.includes(g.value)).map(g => g.label).join(' · '))
 async function copy(value: string) {
   try { await navigator.clipboard.writeText(value); showMessage(t('mail.copied'), 'success') }
   catch { showMessage(t('common.copyFailed'), 'error') }

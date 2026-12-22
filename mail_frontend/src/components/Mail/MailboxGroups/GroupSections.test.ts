@@ -78,6 +78,97 @@ it.each(['system', 'hosted', 'external'] as const)('scopes creation, renaming an
   } finally { wrapper.unmount() }
 })
 
+const child = { id: 12, name: '华南', parent_id: 5 }
+const nestedItems = [...groups.items, child]
+
+it.each(['system', 'hosted', 'external'] as const)('creates an empty %s subgroup and moves mailboxes using its path', async type => {
+  const wrapper = render(type)
+  try {
+    await flushPromises()
+    const root = wrapper.get('section[aria-label="工作邮箱"]')
+    const toggle = root.get('[aria-expanded]')
+    await toggle.trigger('click')
+    await root.get('[aria-label="新建子分组 工作邮箱"]').trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('[role="dialog"][aria-label="新建子分组"]').text()).toContain('工作邮箱')
+    const input = wrapper.get('input[aria-label="分组名称"]')
+    expect(input.element).toHaveProperty('value', '')
+    await input.setValue('  ')
+    await wrapper.get('form').trigger('submit')
+    expect(mocks.post).not.toHaveBeenCalled()
+    mocks.get.mockResolvedValue({ code: 0, data: { items: nestedItems, members: groups.members } })
+    await input.setValue(' 华南 ')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post).toHaveBeenCalledWith(path, { operation: 'create', type, name: '华南', parent_id: 5 }, expect.anything())
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    const nested = wrapper.get('section[aria-label="工作邮箱 / 华南"]')
+    expect(nested.get('[aria-expanded]').text()).toBe('华南0')
+    expect(nested.find('[aria-label^="新建子分组"]').exists()).toBe(false)
+    expect(wrapper.findAll('[aria-label^="新建子分组"]')).toHaveLength(1)
+    await toggle.trigger('click')
+    expect(wrapper.find('section[aria-label="工作邮箱 / 华南"]').exists()).toBe(false)
+    wrapper.vm.openMove([2])
+    await flushPromises()
+    expect(wrapper.get('[aria-label="移至分组"][role="combobox"]').text()).toBe('工作邮箱 / 华南')
+    mocks.get.mockResolvedValue({ code: 0, data: { items: nestedItems, members: { 1: [5], 2: [12] } } })
+    await wrapper.findAll('button').find(button => button.text() === '确认')!.trigger('click')
+    await flushPromises()
+    expect(mocks.post.mock.calls[1][1]).toEqual({ operation: 'move', type, group_id: 12, ids: [2] })
+    expect(toggle.text()).toBe('工作邮箱2')
+    expect(wrapper.get('section[aria-label="工作邮箱 / 华南"] em').text()).toBe(rows[1].email)
+    expect(wrapper.findAll('em')).toHaveLength(2)
+    await wrapper.setProps({ batch: true })
+    expect(wrapper.find('[aria-label^="新建子分组"]').exists()).toBe(false)
+  } finally { wrapper.unmount() }
+})
+
+it('shows an empty parent for child members, expands it on filtering and preserves paths on rename', async () => {
+  mocks.get.mockResolvedValue({ code: 0, data: { items: [child, ...groups.items], members: { 1: [12] } } })
+  const wrapper = render()
+  try {
+    await flushPromises()
+    const heading = wrapper.get('section[aria-label="工作邮箱"] [aria-expanded]')
+    expect(heading.text()).toBe('工作邮箱1')
+    await heading.trigger('click')
+    await chooseOption(wrapper.get('[aria-label="按分组筛选"]'), '工作邮箱 / 华南')
+    expect(wrapper.emitted('filter')).toEqual([[12]])
+    await wrapper.setProps({ filter: 12, rows: rows.slice(0, 1) })
+    await flushPromises()
+    expect(heading.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('section[aria-label="工作邮箱 / 华南"] em').text()).toBe(rows[0].email)
+    await wrapper.get('[aria-label="重命名分组 华南"]').trigger('click')
+    const input = wrapper.get('input[aria-label="分组名称"]')
+    expect(input.element).toHaveProperty('value', '华南')
+    await input.setValue('华北')
+    mocks.get.mockResolvedValue({ code: 0, data: { items: [...groups.items, { ...child, name: '华北' }], members: { 1: [12] } } })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post.mock.calls[0][1]).toEqual({ operation: 'rename', type: 'external', name: '华北', group_id: 12 })
+    expect(wrapper.get('[aria-label="按分组筛选"]').text()).toBe('工作邮箱 / 华北')
+  } finally { wrapper.unmount() }
+})
+
+it('preserves the child draft on duplicate and clears the parent when creating a top-level group', async () => {
+  const wrapper = render()
+  try {
+    await flushPromises()
+    mocks.post.mockResolvedValueOnce({ code: 1, message: '分组名称已存在' })
+    await wrapper.get('[aria-label="新建子分组 工作邮箱"]').trigger('click')
+    await wrapper.get('input[aria-label="分组名称"]').setValue('个人邮箱')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('分组名称已存在')
+    expect(wrapper.get('input[aria-label="分组名称"]').element).toHaveProperty('value', '个人邮箱')
+    await wrapper.get('button[aria-label="关闭"]').trigger('click')
+    await wrapper.get('[aria-label="新建分组"]').trigger('click')
+    await wrapper.get('input[aria-label="分组名称"]').setValue('供应商')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.post.mock.calls[1][1]).toEqual({ operation: 'create', type: 'external', name: '供应商' })
+  } finally { wrapper.unmount() }
+})
+
 it('combines the group filter with Microsoft and keyword filters', async () => {
   mocks.get.mockImplementation(async url => ({ code: 0, data: url === path ? groups : { items: rows } }))
   const wrapper = mount(Picker, { global, props: { fixedProvider: 'microsoft', modelValue: [] } })

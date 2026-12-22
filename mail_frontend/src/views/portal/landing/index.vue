@@ -7,7 +7,7 @@ import type { Topic } from './content'
 
 const route = useRoute()
 const user = useUserStore()
-const key = computed(() => route.params.topic as Topic)
+const key = computed(() => (route.params.topic || 'mail-client') as Topic)
 watch(key, () => window.scrollTo(0, 0), { flush: 'post' })
 </script>
 

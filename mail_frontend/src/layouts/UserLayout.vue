@@ -13,7 +13,7 @@
     <template #header-actions>
       <div class="flex min-w-0 items-center gap-3 max-md:shrink-0 lg:gap-4">
         <router-link
-          :to="userStore.isAuthenticated ? '/user' : '/'"
+          :to="userStore.isAuthenticated ? '/user' : '/workspace'"
           class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700 md:h-auto md:w-auto md:whitespace-nowrap md:rounded-none md:hover:bg-transparent lg:text-sm"
           :aria-label="t('pageHeader.workspace')"
           :title="t('pageHeader.workspace')"
@@ -92,7 +92,7 @@ const userStore = useUserStore()
 const { t } = useI18n()
 const userInfo = computed(() => userStore.user)
 const menuSections = computed(() => createWorkspaceMenu(t, {
-  publicHome: route.path === '/',
+  publicHome: !userStore.isAuthenticated || route.path === '/workspace',
   guest: !userStore.isAuthenticated,
   emailReachVisible: userStore.isAuthenticated && Boolean(userInfo.value?.email_reach_visible)
 }))
@@ -101,7 +101,6 @@ const guidePage = computed(() => {
   if (route.path === '/share-links') return 'share-links'
   if (route.path === '/user/domains') return 'domains'
   if (['spam', 'trash'].includes(route.query.folder) || route.query.issue_report) return null
-  if (route.path === '/') return 'system'
   return ['system', 'hosted', 'external'].includes(activeMailboxType.value) ? activeMailboxType.value : null
 })
 const isExternalMailboxPage = computed(() =>
@@ -116,7 +115,7 @@ const isMailboxPage = computed(() =>
 )
 const mailboxTabs = computed(() => {
   const folders = (type) => {
-    const path = type === 'system' && route.path === '/' ? '/' : `/user/mailboxes/${type}`
+    const path = type === 'system' && route.path === '/workspace' ? '/workspace' : `/user/mailboxes/${type}`
     return [
       { path, label: t('mail.inbox') },
       { path, folder: 'spam', label: t('mailSpam.title') },
@@ -132,7 +131,7 @@ const mailboxTabs = computed(() => {
       ...folders('hosted'),
       { path: '/user/domains', label: t('userLayout.myDomains') }
     ]
-  if (activeMailboxType.value === 'system' || route.path === '/') return folders('system')
+  if (activeMailboxType.value === 'system') return folders('system')
   return []
 })
 const isMailboxTabActive = (item) => route.path === item.path &&

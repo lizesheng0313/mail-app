@@ -20,7 +20,7 @@ const expanded = ref(-1)
 const copied = ref<'idle' | 'done' | 'manual'>('idle')
 const currentShare = shareUrl(props.topic)
 const links: Topic[] = ['temp-mail', 'domain-mail', 'external-mail', ...providers, 'email-automation']
-const workspace = computed(() => props.signedIn ? '/user' : '/')
+const workspace = computed(() => props.signedIn ? '/user' : '/workspace')
 
 function choose(key: MailboxKey) {
   choice.value = key
@@ -41,9 +41,9 @@ async function copyLink() {
   <main lang="zh-CN" class="mail-landing" :data-product="choice" itemscope itemtype="https://schema.org/WebPage">
     <header class="landing-nav">
       <div class="landing-frame">
-        <RouterLink class="landing-brand" to="/mail-client/">
+        <RouterLink class="landing-brand" to="/">
           <svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true">
-            <path d="M3 15 5 4Q6 2 8 3L16 8Q20 7 24 8L32 3Q35 2 35 5L37 16V27Q37 36 27 36H13Q3 36 3 27Z" fill="#2059dd"/>
+            <path d="M3 15 5 4Q6 2 8 3L16 8Q20 7 24 8L32 3Q35 2 35 5L37 16V27Q37 36 27 36H13Q3 36 3 27Z" fill="currentColor"/>
             <path d="m6 22 12 7q2 1 4 0l12-7" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round"/>
             <path d="M12 15V18M28 15V18M19 20L20 21 21 20" stroke="white" stroke-width="3" fill="none" stroke-linecap="round"/>
           </svg>
@@ -60,18 +60,18 @@ async function copyLink() {
     <div class="landing-hero">
       <div class="landing-frame">
         <div class="landing-intro">
-          <svg class="landing-illustration" viewBox="0 0 920 180" fill="none" aria-hidden="true">
+          <svg class="landing-illustration" viewBox="0 0 920 180" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M-14 96C50 139 134 68 91 48S39 111 192 140M936 118C850 161 780 82 836 62C874 49 848 140 720 140"
-              stroke="#a2bce9" stroke-width="1.6" stroke-dasharray="5 7" stroke-linecap="round"/>
-            <g transform="translate(53 53) rotate(-15)" stroke="#4975d3" stroke-width="2">
-              <rect width="55" height="38" rx="8" fill="#dce9ff"/>
+              stroke-opacity=".4" stroke-width="1.6" stroke-dasharray="5 7" stroke-linecap="round"/>
+            <g transform="translate(53 53) rotate(-15)" stroke-width="2">
+              <rect width="55" height="38" rx="8" fill="var(--wash)"/>
               <path d="M2 6 24 22Q28 25 32 22L53 6"/>
             </g>
-            <g transform="translate(790 35) rotate(12)" stroke="#4975d3" stroke-width="2" stroke-linejoin="round">
-              <path d="M0 26 60 0 42 54 28 35 16 44 18 30Z" fill="#dce9ff"/>
+            <g transform="translate(790 35) rotate(12)" stroke-width="2" stroke-linejoin="round">
+              <path d="M0 26 60 0 42 54 28 35 16 44 18 30Z" fill="var(--wash)"/>
               <path d="M18 30 60 0 28 35"/>
             </g>
-            <path d="M153 47v15m-7.5-7.5h15M760 95v12m-6-6h12" stroke="#9f91ea" stroke-width="3" stroke-linecap="round"/>
+            <path d="M153 47v15m-7.5-7.5h15M760 95v12m-6-6h12" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
           </svg>
           <h1 itemprop="name"><span>{{ page.title }}</span><span>{{ page.focus }}</span></h1>
           <div v-if="'highlights' in page" class="landing-highlights">
@@ -112,7 +112,7 @@ async function copyLink() {
             <div :id="'landing-letter-' + index" :hidden="expanded !== index" class="landing-letter">{{ content }}</div>
           </div>
           <div v-if="!brand" class="landing-context">
-            <RouterLink to="/mail-client/">全部邮箱服务</RouterLink>
+            <RouterLink to="/">全部邮箱服务</RouterLink>
             <RouterLink v-if="'help' in page" :to="{ path: '/about', query: { help: page.help[0] } }">{{ page.help[1] }}</RouterLink>
             <RouterLink v-if="topic === 'domain-mail'" to="/user/mailboxes/hosted">域名收件箱</RouterLink>
             <RouterLink v-else-if="topic === 'email-automation'" to="/open-platform">开放 API</RouterLink>

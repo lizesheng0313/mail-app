@@ -2,7 +2,7 @@ import type { RouteLocationNormalized } from 'vue-router'
 import { channelNames, topicSeo, type Channel, type Topic } from './content'
 
 export function prepareLandingRoute(to: RouteLocationNormalized, internal: boolean) {
-  to.meta.seo = topicSeo(to.params.topic as Topic)
+  to.meta.seo = topicSeo((to.params.topic || 'mail-client') as Topic)
   to.meta.landingSource = landingSource(to.query.utm_source, document.referrer, internal)
 }
 

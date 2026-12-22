@@ -1,75 +1,68 @@
 <template>
   <div ref="selectRef" class="relative">
-    <button
-      :id="id"
+    <input
+      v-if="searchable"
       ref="triggerRef"
+      v-bind="triggerAttrs"
+      type="text"
+      autocomplete="off"
+      autocapitalize="none"
+      spellcheck="false"
+      aria-autocomplete="list"
+      :maxlength="maxLength"
+      :placeholder="placeholder"
+      :value="query || selected?.label || selectedLabel || ''"
+      @click="openSearch"
+      @input="onSearch"
+    />
+    <button
+      v-else
+      ref="triggerRef"
+      v-bind="triggerAttrs"
       type="button"
-      role="combobox"
-      :aria-label="ariaLabel"
-      :aria-invalid="ariaInvalid"
-      :aria-controls="isOpen ? listId : undefined"
-      :aria-activedescendant="isOpen ? listId + '-' + activeIndex : undefined"
-      :aria-expanded="isOpen"
-      :disabled="disabled"
-      @focus="emit('focus', $event)"
-      @blur="close(); emit('blur', $event)"
-      @keydown="onKeydown"
       @click="toggleDropdown"
-      :class="[buttonClass, { 'border-primary-500 ring-2 ring-primary-500': isOpen && !disabled, '!border-red-400': ariaInvalid }]"
     >
-      <span class="block truncate">{{ displayText }}</span>
-      <span class="absolute inset-y-0 right-0 flex items-center pointer-events-none" :class="controlSizes[size].arrow">
-        <svg
-          class="h-4 w-4 text-gray-400 transition-transform duration-200"
-          :class="{ 'rotate-180': isOpen }"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M19 9l-7 7-7-7"
-          />
-        </svg>
-      </span>
+      <span class="block truncate">{{ selected?.label ?? placeholder }}</span>
     </button>
+    <span class="absolute inset-y-0 right-0 flex items-center pointer-events-none" :class="controlSizes[size].arrow">
+      <ChevronDownIcon class="select-arrow" :class="{ 'rotate-180': isOpen }" />
+    </span>
 
     <Teleport :to="portal">
-      <transition
-        enter-active-class="transition duration-150 ease-out"
-        enter-from-class="scale-95 opacity-0"
-        enter-to-class="scale-100 opacity-100"
-        leave-active-class="transition duration-75 ease-in"
-        leave-from-class="scale-100 opacity-100"
-        leave-to-class="scale-95 opacity-0"
-      >
+      <transition name="select-popover">
         <div
           v-if="isOpen"
           :id="listId"
           ref="dropdownRef"
           role="listbox"
           :aria-label="ariaLabel"
-          class="fixed z-[12000] w-max max-w-[calc(100vw-16px)] max-h-60 overflow-auto overscroll-contain rounded-md bg-white py-1 text-sm text-gray-900 shadow-lg ring-1 ring-black/5 focus:outline-none"
+          class="custom-select-list"
           :style="dropdownStyle"
           @mousedown.prevent
         >
-          <button
-            v-for="(option, index) in options"
-            :key="option.value"
-            :id="listId + '-' + index"
-            type="button"
-            role="option"
-            tabindex="-1"
-            :aria-selected="option.value === modelValue"
-            class="block w-full px-3 py-2 text-left transition-colors focus:outline-none"
-            :class="{ 'bg-primary-50 text-primary-700': option.value === modelValue, 'bg-gray-100': index === activeIndex && option.value !== modelValue }"
-            @pointermove="activeIndex = index"
-            @click="selectOption(option)"
-          >
-            <span class="block truncate">{{ option.label }}</span>
-          </button>
+          <div v-if="searchable && !options.length" role="status" class="px-3 py-2 text-gray-500">
+            {{ emptyText }}
+          </div>
+          <template v-for="(option, index) in options" :key="option.value">
+            <div v-if="option.group && option.group !== options[index - 1]?.group" aria-hidden="true"
+              class="break-words bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
+              {{ option.group }}
+            </div>
+            <button
+              :id="listId + '-' + index"
+              type="button"
+              role="option"
+              tabindex="-1"
+              :aria-selected="option.value === modelValue"
+              :aria-label="option.group ? option.group + ' · ' + option.label : undefined"
+              class="custom-select-option"
+              :class="{ 'bg-primary-50 text-primary-700': option.value === modelValue, 'bg-gray-100': index === activeIndex && option.value !== modelValue }"
+              @pointermove="activeIndex = index"
+              @click="selectOption(option)"
+            >
+              <span class="block truncate" :class="{ 'pl-4': option.group }">{{ option.label }}</span>
+            </button>
+          </template>
         </div>
       </transition>
     </Teleport>
@@ -78,11 +71,13 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
+import { ChevronDownIcon } from '@heroicons/vue/24/outline'
 import { controlSizes, defaultControlSize, type ControlSize } from '../controlSizes'
 
 interface Option {
   label: string
   value: string | number
+  group?: string
 }
 
 interface Props {
@@ -95,6 +90,10 @@ interface Props {
   placement?: 'top' | 'bottom'
   size?: ControlSize
   disabled?: boolean
+  query?: string
+  selectedLabel?: string
+  emptyText?: string
+  maxLength?: number
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -107,6 +106,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   'update:modelValue': [value: string | number]
   change: [value: string | number]
+  search: [query: string]
   focus: [event: FocusEvent]
   blur: [event: FocusEvent]
 }>()
@@ -115,23 +115,36 @@ const listId = useId()
 const portal = shallowRef<Element | string>('body')
 const isOpen = ref(false)
 const activeIndex = ref(0)
-const triggerRef = ref<HTMLButtonElement>()
+const triggerRef = ref<HTMLButtonElement | HTMLInputElement>()
 const selectRef = ref<HTMLElement>()
 const dropdownRef = ref<HTMLElement>()
 const dropdownStyle = ref<Record<string, string>>({})
 
-const buttonClass = computed(() => {
+// Supplying a query opts into a single editable combobox. Only option selection changes the model.
+const searchable = computed(() => props.query !== undefined)
+const selected = computed(() => props.options.find(option => option.value === props.modelValue))
+const triggerAttrs = computed(() => {
   const disabledClass = props.disabled
     ? 'cursor-not-allowed bg-gray-50 text-gray-500 opacity-75'
-    : 'cursor-pointer bg-white'
+    : searchable.value ? 'cursor-text bg-white' : 'cursor-pointer bg-white'
   const size = controlSizes[props.size]
-  return `relative block w-full box-border border border-gray-300 py-0 text-left focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${size.base} ${size.select} ${disabledClass}`
-})
-
-// 显示文本
-const displayText = computed(() => {
-  const selected = props.options.find((option) => option.value === props.modelValue)
-  return selected ? selected.label : props.placeholder
+  return {
+    id: props.id,
+    role: 'combobox',
+    disabled: props.disabled,
+    onFocus: (event: FocusEvent) => emit('focus', event),
+    onBlur: (event: FocusEvent) => { close(); emit('blur', event) },
+    onKeydown,
+    'aria-label': props.ariaLabel,
+    'aria-invalid': props.ariaInvalid,
+    'aria-expanded': isOpen.value,
+    'aria-controls': isOpen.value ? listId : undefined,
+    'aria-activedescendant': isOpen.value && props.options.length ? listId + '-' + activeIndex.value : undefined,
+    class: [
+      `custom-select-trigger box-border ${size.base} ${size.select} ${disabledClass}`,
+      { 'border-primary-500 ring-2 ring-primary-500': isOpen.value && !props.disabled, '!border-red-400': props.ariaInvalid }
+    ]
+  }
 })
 
 // 切换下拉状态
@@ -162,16 +175,29 @@ function close() {
 
 function toggleDropdown() {
   if (isOpen.value) return close()
-  if (props.disabled || !props.options.length) return
+  if (props.disabled || (!searchable.value && !props.options.length)) return
   triggerRef.value?.focus({ preventScroll: true })
   portal.value = document.fullscreenElement || 'body'
   activeIndex.value = Math.max(0, props.options.findIndex(option => option.value === props.modelValue))
   isOpen.value = true
 }
 
+function openSearch() {
+  if (isOpen.value || props.disabled) return
+  toggleDropdown()
+  if (!props.query && (selected.value || props.selectedLabel) && triggerRef.value instanceof HTMLInputElement) triggerRef.value.select()
+}
+
+function onSearch(event: Event) {
+  if (props.disabled) return
+  if (!isOpen.value) toggleDropdown()
+  activeIndex.value = 0
+  emit('search', (event.target as HTMLInputElement).value)
+}
+
 function revealActive() {
   const list = dropdownRef.value
-  const item = list?.children[activeIndex.value] as HTMLElement | undefined
+  const item = list?.querySelectorAll<HTMLElement>('[role="option"]')[activeIndex.value]
   if (!list || !item) return
   if (item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop
   else if (item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight) {
@@ -181,12 +207,14 @@ function revealActive() {
 
 function onKeydown(event: KeyboardEvent) {
   const { key } = event
+  if (event.isComposing || (searchable.value && [' ', 'Home', 'End'].includes(key))) return
   if (!isOpen.value && !['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(key)) return
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Enter', ' '].includes(key)) return
   event.preventDefault()
   event.stopPropagation()
-  if (!isOpen.value) return toggleDropdown()
+  if (!isOpen.value) return searchable.value ? openSearch() : toggleDropdown()
   if (key === 'Escape') return close()
+  if (!props.options.length) return
   if (key === 'Enter' || key === ' ') return selectOption(props.options[activeIndex.value])
   const last = props.options.length - 1
   if (key === 'Home') activeIndex.value = 0
@@ -199,7 +227,10 @@ function onKeydown(event: KeyboardEvent) {
 const selectOption = (option: Option) => {
   if (props.disabled || !isOpen.value) return
   close()
-  if (option.value === props.modelValue) return
+  if (option.value === props.modelValue) {
+    if (props.query) emit('search', '')
+    return
+  }
   emit('update:modelValue', option.value)
   emit('change', option.value)
 }
@@ -217,8 +248,8 @@ const handleClickOutside = (event: MouseEvent) => {
 }
 
 watch(() => [props.disabled, props.options.length], () => {
-  if (props.disabled || !props.options.length) close()
-  else activeIndex.value = Math.min(activeIndex.value, props.options.length - 1)
+  if (props.disabled || (!searchable.value && !props.options.length)) close()
+  else activeIndex.value = Math.max(0, Math.min(activeIndex.value, props.options.length - 1))
 })
 
 watch([isOpen, () => props.options], () => {
@@ -241,3 +272,20 @@ watch(isOpen, (open, _, cleanup) => {
   })
 })
 </script>
+
+<style scoped>
+.select-popover-enter-active { transition: opacity .15s ease-out, transform .15s ease-out; }
+.select-popover-leave-active { transition: opacity .075s ease-in, transform .075s ease-in; }
+.select-popover-enter-from, .select-popover-leave-to { opacity: 0; transform: scale(.95); }
+
+.select-arrow { @apply h-4 w-4 text-gray-400 transition-transform duration-200; }
+.custom-select-trigger {
+  @apply relative block w-full border border-gray-300 py-0 text-left focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500;
+}
+.custom-select-list {
+  @apply fixed z-[12000] w-max max-w-[calc(100vw-16px)] max-h-60 overflow-auto overscroll-contain rounded-md bg-white py-1 text-sm text-gray-900 shadow-lg ring-1 ring-black/5 focus:outline-none;
+}
+.custom-select-option {
+  @apply block w-full px-3 py-2 text-left transition-colors focus:outline-none;
+}
+</style>

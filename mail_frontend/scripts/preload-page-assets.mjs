@@ -4,9 +4,20 @@ import { pathToFileURL } from 'node:url'
 
 function preloadCurrentPage(assets) {
   const pathname = location.pathname.replace(/\/+$/, '') || '/'
-  const name = pathname === '/' ? 'home'
+  const entry = ['/', '/index.html', '/mail-client', '/mail-client/index.html'].includes(pathname)
+  const params = new URLSearchParams(location.search)
+  const native = '__TAURI__' in window || '__TAURI_INTERNALS__' in window ||
+    location.protocol === 'tauri:' || location.hostname === 'tauri.localhost' ||
+    (/FeiMaoMobile\//.test(navigator.userAgent) && typeof window.FeiMaoMobile?.postMessage === 'function')
+  const mailbox = ['system', 'hosted', 'external'].includes(params.get('mailbox')) ||
+    ['inbox', 'spam', 'trash'].includes(params.get('folder'))
+  const homepage = entry && !native && !mailbox
+  // index.html is also the SPA fallback. Never paint its static homepage on deep links.
+  document.documentElement.toggleAttribute('data-skip-home', !homepage)
+  const name = homepage ? 'landing'
+    : entry || pathname === '/workspace' || /^\/user\/mailboxes\/(system|hosted|external)$/.test(pathname) ? 'workspace'
     : pathname === '/login' ? 'login'
-        : /^\/share\/[^/]+$/.test(pathname) ? 'share' : null
+    : /^\/share\/[^/]+$/.test(pathname) ? 'share' : null
   const page = assets[name]
   if (!page) return
   const load = (groups) => {
@@ -32,7 +43,8 @@ function preloadCurrentPage(assets) {
 // the app entry loads. Dynamic features (dialogs, Excel, editor) stay on demand.
 export function createPagePreloadScript(manifest) {
   const pages = {
-    home: ['src/views/portal/home/index.vue', 'src/layouts/UserLayout.vue'],
+    landing: ['src/views/portal/landing/index.vue'],
+    workspace: ['src/views/portal/home/index.vue', 'src/layouts/UserLayout.vue'],
     login: ['src/views/portal/login/index.vue'],
     share: ['src/views/portal/share/index.vue']
   }

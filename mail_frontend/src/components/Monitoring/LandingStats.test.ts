@@ -40,7 +40,7 @@ it('copies only the selected public route and channel without reloading the repo
   const view = mount(LandingStats)
   await view.get('button[aria-controls="landing-stats"]').trigger('click')
   const [topic, source] = view.findAllComponents(CustomSelect)
-  expect(view.get<HTMLInputElement>('input').element.value).toBe('https://zjkdongao.cn/mail-client/?utm_source=wechat')
+  expect(view.get<HTMLInputElement>('input').element.value).toBe('https://zjkdongao.cn/?utm_source=wechat')
   topic.vm.$emit('update:modelValue', 'domain-mail')
   source.vm.$emit('update:modelValue', 'zhihu')
   await flushPromises()

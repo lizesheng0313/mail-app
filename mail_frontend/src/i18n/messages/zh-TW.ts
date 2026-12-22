@@ -620,7 +620,7 @@ const zhTW = {
     viewAllAnnouncements: '查看全部公告',
     markedAllRead: '已全部標記為已讀',
     admin: '管理後台',
-    workspace: '首頁',
+    workspace: '工作台',
     logout: '退出登入',
     registerBanner: '註冊登入解鎖：免費郵箱 + 自動化工具 + 更多功能',
     registerNow: '立即註冊'
@@ -1709,6 +1709,7 @@ const zhTW = {
     move: "移至群組",
     rename: "重新命名群組",
     delete: "刪除群組",
+    createChild: "新增子群組",
     name: "群組名稱",
     targets: "綁定群組",
     pending: "待綁定群組",

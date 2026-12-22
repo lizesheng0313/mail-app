@@ -1,11 +1,17 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import api from '@/services/api'
 import type { AddressSource } from '../MailboxPicker/api'
+import { groupTree } from './tree'
 
 export type Group = { id: number; name: string; parent_id: number }
 export type BindingRecord = { id: number; email: string; address: string; type?: AddressSource; bound_at: number }
 export type Grouping = Partial<Record<'pending' | 'bound' | 'auxiliary', number>>
-type Edit = { operation: 'create' | 'rename' | 'delete' | 'move'; name?: string; type: AddressSource; group_id?: number; ids?: number[] }
+type Edit = { type: AddressSource } & (
+  | { operation: 'create'; name: string; parent_id?: number }
+  | { operation: 'rename'; group_id: number; name: string }
+  | { operation: 'delete'; group_id: number }
+  | { operation: 'move'; group_id: number; ids: number[] }
+)
 const endpoint = '/unified-emails/mailbox-selection/groups'
 const signal = 'mailbox-groups-changed'
 
@@ -22,7 +28,8 @@ export function useGroups(type: () => AddressSource, ids: () => number[], active
   const groups = ref<Group[]>([])
   const members = ref<Record<number, number[]>>({})
   const failed = ref(false), loading = ref(false)
-  const options = computed(() => groups.value.map(g => ({ value: g.id, label: g.name })))
+  const tree = computed(() => groupTree(groups.value))
+  const options = computed(() => tree.value.map(g => ({ value: g.id, label: g.path })))
   let seq = 0
   async function load() {
     const current = ++seq
@@ -64,5 +71,5 @@ export function useGroups(type: () => AddressSource, ids: () => number[], active
     window.removeEventListener(signal, onChanged)
     window.removeEventListener('auxiliary-binding-completed', load)
   })
-  return { groups, members, options, failed, loading, load }
+  return { groups, tree, members, options, failed, loading, load }
 }

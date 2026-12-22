@@ -89,7 +89,7 @@ export const mailboxCards = [
 export type MailboxKey = (typeof mailboxCards)[number]['key']
 
 export const providers = ['189', '163', 'outlook'] as const
-export const topicUrl = (key: Topic) => '/' + key + '/'
+export const topicUrl = (key: Topic) => key === 'mail-client' ? '/' : '/' + key + '/'
 export function topicSeo(key: Topic) {
   const page = topics[key]
   const terms = 'highlights' in page ? page.highlights : mailboxCards.map(card => topics[card.key].label)
@@ -118,7 +118,7 @@ export const samples: Record<Example, Sample> = {
   'temp-mail': {
     label: '临时邮箱',
     action: '获取临时邮箱',
-    target: '/?mailbox=system',
+    target: '/workspace',
     mail: [
       ['松果社区', '邮箱确认邮件', '10:26', '本次邮箱验证码为 286 049，有效期 10 分钟。'],
       ['青禾设计', '线上分享会报名成功', '09:42', '周六下午两点，线上分享会见。']

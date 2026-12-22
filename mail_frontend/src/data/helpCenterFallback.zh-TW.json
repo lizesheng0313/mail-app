@@ -51,7 +51,7 @@
     "article_key": "product",
     "parent_key": "help_category_account",
     "title": "快速開始",
-    "content_html": "<p>先選擇需要的郵箱類型：臨時郵箱適合臨時收信；域名郵箱使用您已驗證的自有域名；第三方郵箱用於集中管理您已擁有的郵箱。</p><ol><li>只想馬上收信：進入<a href=\"/\">我的工作台</a>，選擇“臨時郵箱”，點擊“隨機獲取”。</li><li>需要長期管理、分享郵箱或添加自己的域名、第三方郵箱：先登錄或註冊。</li><li>創建郵箱後，複製地址給發件人；在工作台左側選中郵箱，中間查看來信，右側查看正文。</li></ol><p>請勿將臨時郵箱用於重要賬戶的長期找回郵箱。</p>",
+    "content_html": "<p>先選擇需要的郵箱類型：臨時郵箱適合臨時收信；域名郵箱使用您已驗證的自有域名；第三方郵箱用於集中管理您已擁有的郵箱。</p><ol><li>只想馬上收信：進入<a href=\"/workspace\">我的工作台</a>，選擇“臨時郵箱”，點擊“隨機獲取”。</li><li>需要長期管理、分享郵箱或添加自己的域名、第三方郵箱：先登錄或註冊。</li><li>創建郵箱後，複製地址給發件人；在工作台左側選中郵箱，中間查看來信，右側查看正文。</li></ol><p>請勿將臨時郵箱用於重要賬戶的長期找回郵箱。</p>",
     "sort_order": 10,
     "enabled": true
   },
@@ -115,7 +115,7 @@
     "article_key": "help_temp_create",
     "parent_key": "feature1_1",
     "title": "隨機創建郵箱",
-    "content_html": "<ol><li>打開<a href=\"/\">我的工作台</a>，切換到“臨時郵箱”。</li><li>點擊“隨機獲取”，系統會生成一個郵箱地址並加入左側列表。</li><li>選中這個郵箱，等待對方發送郵件；新郵件會顯示在收件箱中。</li></ol><p><img src=\"/help-center/get-mailbox.webp\" width=\"810\" alt=\"隨機獲取按鈕和臨時郵箱列表\"></p><p>訪客頁面會顯示“今日已用/額度”，達到當日額度後需等待額度恢復或登錄後查看可用方式。</p>",
+    "content_html": "<ol><li>打開<a href=\"/workspace\">我的工作台</a>，切換到“臨時郵箱”。</li><li>點擊“隨機獲取”，系統會生成一個郵箱地址並加入左側列表。</li><li>選中這個郵箱，等待對方發送郵件；新郵件會顯示在收件箱中。</li></ol><p><img src=\"/help-center/get-mailbox.webp\" width=\"810\" alt=\"隨機獲取按鈕和臨時郵箱列表\"></p><p>訪客頁面會顯示“今日已用/額度”，達到當日額度後需等待額度恢復或登錄後查看可用方式。</p>",
     "sort_order": 10,
     "enabled": true
   },
@@ -219,7 +219,7 @@
     "article_key": "help_domain_create",
     "parent_key": "feature_1_2",
     "title": "創建域名郵箱",
-    "content_html": "<ol><li>先在<a href=\"/user/domains\">我的域名</a>確認域名顯示“已驗證”。</li><li>返回<a href=\"/\">我的工作台</a>，切換到“域名郵箱”。</li><li>點擊“隨機獲取”生成地址；若要自己定郵箱名，點擊“自定義創建”，按<a href=\"/about?help=help_temp_custom\">指定生成郵箱</a>的步驟選域名和填寫名稱。</li><li>在左側列表選中新郵箱，複製完整地址並開始收信。</li></ol><p>如果無法生成，先檢查域名狀態；生成成功卻收不到信，再檢查該域名的 MX 記錄。</p>",
+    "content_html": "<ol><li>先在<a href=\"/user/domains\">我的域名</a>確認域名顯示“已驗證”。</li><li>返回<a href=\"/workspace\">我的工作台</a>，切換到“域名郵箱”。</li><li>點擊“隨機獲取”生成地址；若要自己定郵箱名，點擊“自定義創建”，按<a href=\"/about?help=help_temp_custom\">指定生成郵箱</a>的步驟選域名和填寫名稱。</li><li>在左側列表選中新郵箱，複製完整地址並開始收信。</li></ol><p>如果無法生成，先檢查域名狀態；生成成功卻收不到信，再檢查該域名的 MX 記錄。</p>",
     "sort_order": 30,
     "enabled": true
   },
@@ -259,7 +259,7 @@
     "article_key": "help_external_add",
     "parent_key": "help_external",
     "title": "添加第三方郵箱",
-    "content_html": "<ol><li>登錄後打開<a href=\"/\">我的工作台</a>，選擇“第三方郵箱”，點擊“添加郵箱”。</li><li>在“輸入賬號（每行一個）”中，普通郵箱每行填“郵箱----授權碼”，如需添加多個賬號就換行；Gmail／Outlook 可只填郵箱地址，之後按 OAuth 提示授權。</li><li>普通郵箱可選擇登錄協議（不確定時選“自動”）及是否“啓用 SMTP”；點擊添加後，在右側逐個查看成功或失敗原因。</li><li>成功的郵箱出現在左側列表；失敗時先核對原郵箱是否已開啓 IMAP／POP3、授權碼是否有效，再按錯誤提示處理。</li></ol><figure><a href=\"/help-center/external-add-entry.png\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/help-center/external-add-entry.png\" width=\"905\" loading=\"lazy\" alt=\"第三方郵箱列表標題右側的添加郵箱入口\"></a><figcaption>第三方郵箱的添加入口；畫面由當前界面組件和本地演示數據生成。</figcaption></figure><figure><a href=\"/help-center/external-add-form.png\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/help-center/external-add-form.png\" width=\"905\" loading=\"lazy\" alt=\"添加第三方郵箱彈窗中的賬號輸入、添加結果和 OAuth 授權區域\"></a><figcaption>填寫賬號後可查看結果或繼續 OAuth 授權；圖中的郵箱和成功狀態僅為演示，不代表真實連接結果。</figcaption></figure><p>這裡填的是原郵箱服務商提供的客戶端授權碼，不是本站登錄密碼；只添加自己有權使用的郵箱。</p>",
+    "content_html": "<ol><li>登錄後打開<a href=\"/workspace\">我的工作台</a>，選擇“第三方郵箱”，點擊“添加郵箱”。</li><li>在“輸入賬號（每行一個）”中，普通郵箱每行填“郵箱----授權碼”，如需添加多個賬號就換行；Gmail／Outlook 可只填郵箱地址，之後按 OAuth 提示授權。</li><li>普通郵箱可選擇登錄協議（不確定時選“自動”）及是否“啓用 SMTP”；點擊添加後，在右側逐個查看成功或失敗原因。</li><li>成功的郵箱出現在左側列表；失敗時先核對原郵箱是否已開啓 IMAP／POP3、授權碼是否有效，再按錯誤提示處理。</li></ol><figure><a href=\"/help-center/external-add-entry.png\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/help-center/external-add-entry.png\" width=\"905\" loading=\"lazy\" alt=\"第三方郵箱列表標題右側的添加郵箱入口\"></a><figcaption>第三方郵箱的添加入口；畫面由當前界面組件和本地演示數據生成。</figcaption></figure><figure><a href=\"/help-center/external-add-form.png\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"/help-center/external-add-form.png\" width=\"905\" loading=\"lazy\" alt=\"添加第三方郵箱彈窗中的賬號輸入、添加結果和 OAuth 授權區域\"></a><figcaption>填寫賬號後可查看結果或繼續 OAuth 授權；圖中的郵箱和成功狀態僅為演示，不代表真實連接結果。</figcaption></figure><p>這裡填的是原郵箱服務商提供的客戶端授權碼，不是本站登錄密碼；只添加自己有權使用的郵箱。</p>",
     "sort_order": 10,
     "enabled": true
   },

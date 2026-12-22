@@ -41,6 +41,13 @@ try {
     const doc = dom.window.document
     doc.querySelector('noscript')?.remove()
     doc.querySelector('#app').innerHTML = await renderToString(app)
+    const homepage = topic === 'mail-client'
+    if (homepage) {
+      doc.querySelector('.mail-landing').setAttribute('data-static-home', '')
+      const style = doc.createElement('style')
+      style.textContent = 'html[data-skip-home] [data-static-home]{display:none}'
+      doc.head.append(style)
+    }
     doc.title = seo.title
     doc.querySelector('link[rel=canonical]').href = canonical
     doc.querySelector('meta[property="og:url"]').content = canonical
@@ -59,6 +66,9 @@ try {
     }
 
     if (!sitemap.includes('<loc>' + canonical + '</loc>') || titles.has(doc.title) ||
+        (homepage && seo.canonicalPath !== '/') ||
+        doc.querySelector('.landing-brand')?.getAttribute('href') !== '/' ||
+        doc.querySelector('.landing-workspace')?.getAttribute('href') !== '/workspace' ||
         !doc.querySelector('h1')?.textContent.includes(page.focus) || !seo.description ||
         doc.querySelector('.landing-action')?.getAttribute('href') !== samples[page.example].target ||
         doc.querySelectorAll('nav[aria-label="产品专题"] a').length !== Object.keys(topics).length - 1) {
@@ -66,7 +76,9 @@ try {
     }
     titles.add(doc.title)
     mkdirSync('dist/' + topic, { recursive: true })
-    writeFileSync('dist/' + topic + '/index.html', dom.serialize())
+    const output = dom.serialize()
+    writeFileSync('dist/' + topic + '/index.html', output)
+    if (homepage) writeFileSync('dist/index.html', output)
     dom.window.close()
   }
   console.log('Rendered and checked ' + titles.size + ' landing pages.')

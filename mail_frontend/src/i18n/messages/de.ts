@@ -621,7 +621,7 @@ export default {
     "viewAllAnnouncements": "Alle Ankündigungen anzeigen",
     "markedAllRead": "Alle Ankündigungen als gelesen markiert",
     "admin": "Admin",
-    "workspace": "Zuhause",
+    "workspace": "Arbeitsbereich",
     "logout": "Abmelden",
     "registerBanner": "Melden Sie sich an, um kostenlose Postfächer, Automatisierungstools und weitere Funktionen freizuschalten",
     "registerNow": "Konto erstellen"
@@ -1717,6 +1717,7 @@ export default {
     move: "Verschieben",
     rename: "Umbenennen",
     delete: "Gruppe löschen",
+    createChild: "Neue Untergruppe",
     name: "Gruppenname",
     targets: "Zuordnung",
     pending: "Ausstehend",

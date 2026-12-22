@@ -15,9 +15,9 @@ describe('Workspace navigation', () => {
     expect(guestMenu.map((section) => section.name)).toEqual(
       menu.filter((section) => section.name !== t('userLayout.emailReach')).map((section) => section.name)
     )
-    expect(guestMenu[0].items[0].path).toBe('/')
+    expect(guestMenu[0].items[0].path).toBe('/workspace')
     expect(guestMenu[0].items[3].path).toBe('/share-links')
-    expect(isMenuItemActive(guestMenu[0].items[0], '/')).toBe(true)
+    expect(isMenuItemActive(guestMenu[0].items[0], '/workspace')).toBe(true)
     const account = guestMenu.find((section) => section.name === t('workspace.account'))
     expect(account?.items.map((item) => item.path)).toEqual([
       '/user/settings',

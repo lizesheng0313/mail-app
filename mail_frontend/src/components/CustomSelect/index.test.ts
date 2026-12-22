@@ -71,3 +71,32 @@ it('uses the fullscreen container and closes on fullscreen exit or when disabled
     wrapper.unmount()
   }
 })
+
+it('keeps an editable combobox open while searching and only commits a listed option', async () => {
+  const wrapper = mount(CustomSelect, {
+    attachTo: root,
+    props: { modelValue: '', query: '', emptyText: '暂无邮箱', options: [], maxLength: 200 }
+  })
+  try {
+    const field = wrapper.get('input[role=combobox]')
+    await field.trigger('click')
+    expect(list()?.textContent).toBe('暂无邮箱')
+    expect(field.attributes('aria-activedescendant')).toBeUndefined()
+    await field.setValue('工')
+    expect(wrapper.emitted('search')).toEqual([['工']])
+    await field.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('change')).toBeUndefined()
+    await wrapper.setProps({ query: '工', options })
+    await field.trigger('keydown', { key: 'ArrowDown' })
+    await field.trigger('keydown', { key: 'Enter', isComposing: true })
+    expect(wrapper.emitted('change')).toBeUndefined()
+    await field.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('change')).toEqual([[7]])
+    await wrapper.setProps({ modelValue: 7, query: '' })
+    expect((field.element as HTMLInputElement).value).toBe('工作邮箱')
+    await field.trigger('click')
+    await field.trigger('keydown', { key: 'Escape' })
+    expect(list()).toBeNull()
+    expect(wrapper.emitted('change')).toHaveLength(1)
+  } finally { wrapper.unmount() }
+})
