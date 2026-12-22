@@ -19,8 +19,7 @@ function preloadCurrentPage(assets) {
     : pathname === '/login' ? 'login'
     : /^\/share\/[^/]+$/.test(pathname) ? 'share' : null
   const page = assets[name]
-  if (!page) return
-  const load = (groups) => {
+  const load = (groups, lowPriority = false) => {
     for (const [rel, files] of groups) {
       for (const href of files) {
         if (document.head.querySelector(`link[href="${href}"]`)) continue
@@ -29,10 +28,19 @@ function preloadCurrentPage(assets) {
         link.href = href
         link.crossOrigin = ''
         if (rel === 'preload') link.setAttribute('as', 'style')
+        if (lowPriority) link.fetchPriority = 'low'
+        link.addEventListener('error', () => link.remove(), { once: true })
         document.head.appendChild(link)
       }
     }
   }
+  // Use the same URLs as Vite's lazy route without executing mailbox modules or applying their styles.
+  if (!native && name !== 'workspace') {
+    document.addEventListener('mail:preload-workspace', () => {
+      load([['preload', assets.workspace.css], ['modulepreload', assets.workspace.js]], true)
+    }, { once: true })
+  }
+  if (!page) return
   // CSS otherwise blocks the router from importing the page. Keep larger page
   // scripts behind the app entry so they do not delay the first visible frame.
   load([['preload', page.css]])

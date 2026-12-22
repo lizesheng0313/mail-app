@@ -12,6 +12,21 @@
 }
 
 .mail-landing :focus-visible { outline: 3px solid var(--tone); outline-offset: 2px; }
+.mail-landing[aria-busy] { cursor: progress; }
+.mail-landing[aria-busy]::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 10;
+  height: 3px;
+  background: var(--tone);
+  transform-origin: left;
+  animation: workspace-loading 1.6s ease-out 100ms both;
+}
+@keyframes workspace-loading { from { transform: scaleX(0); } to { transform: scaleX(.92); } }
+@media (prefers-reduced-motion: reduce) {
+  .mail-landing[aria-busy]::before { animation: none; }
+}
 .mail-landing button { cursor: pointer; }
 .mail-landing a:not(.landing-action):hover, .landing-share:hover { color: var(--emphasis); }
 .landing-frame { width: min(94%, 970px); margin-inline: auto; }

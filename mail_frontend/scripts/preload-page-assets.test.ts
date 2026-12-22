@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPagePreloadScript } from './preload-page-assets.mjs'
 
 const manifest = {
@@ -24,8 +24,26 @@ const start = (pathname: string) => {
 }
 const entryLoaded = () => document.querySelector('script')!.dispatchEvent(new Event('load'))
 const scripts = () => [...document.querySelectorAll('link[rel="modulepreload"]')].map(link => link.getAttribute('href'))
+const prepareWorkspace = () => document.dispatchEvent(new Event('mail:preload-workspace'))
+afterEach(() => { prepareWorkspace() })
 
 describe('initial page resource discovery', () => {
+  it('warms only static workspace dependencies once, without applying styles or executing scripts', () => {
+    start('/')
+    entryLoaded()
+    expect(scripts()).toEqual(['/assets/landing.js'])
+    prepareWorkspace()
+    prepareWorkspace()
+    expect(scripts()).toEqual(['/assets/landing.js', '/assets/home.js', '/assets/list.js', '/assets/layout.js'])
+    expect(document.head.querySelectorAll('script')).toHaveLength(1)
+    expect(document.head.querySelector('link[rel="stylesheet"]')).toBeNull()
+    const style = document.head.querySelector<HTMLLinkElement>('link[href="/assets/home.css"]')!
+    expect(style.getAttribute('as')).toBe('style')
+    expect(style.fetchPriority).toBe('low')
+    style.dispatchEvent(new Event('error'))
+    expect(style.isConnected).toBe(false)
+  })
+
   it.each(['/', '/?utm_source=wechat', '/index.html', '/mail-client/'])('preloads the brand homepage at %s', path => {
     start(path)
     expect(document.documentElement.hasAttribute('data-skip-home')).toBe(false)

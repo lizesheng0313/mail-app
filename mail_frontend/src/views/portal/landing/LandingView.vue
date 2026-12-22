@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   ArrowRightIcon, ArrowUpRightIcon, BoltIcon, CheckIcon, ChevronDownIcon,
@@ -21,6 +21,25 @@ const copied = ref<'idle' | 'done' | 'manual'>('idle')
 const currentShare = shareUrl(props.topic)
 const links: Topic[] = ['temp-mail', 'domain-mail', 'external-mail', ...providers, 'email-automation']
 const workspace = computed(() => props.signedIn ? '/user' : '/workspace')
+
+function preloadWorkspace() {
+  document.dispatchEvent(new Event('mail:preload-workspace'))
+}
+
+let cancelIdle: (() => void) | undefined
+onMounted(() => {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+  if (connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType ?? '')) return
+  const prepare = () => { if (!document.hidden) preloadWorkspace() }
+  if (typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(prepare, { timeout: 2000 })
+    cancelIdle = () => window.cancelIdleCallback(id)
+  } else {
+    const id = window.setTimeout(prepare, 400)
+    cancelIdle = () => window.clearTimeout(id)
+  }
+})
+onUnmounted(() => cancelIdle?.())
 
 function choose(key: MailboxKey) {
   choice.value = key
@@ -52,7 +71,9 @@ async function copyLink() {
         <nav aria-label="官网导航">
           <RouterLink to="/open-platform">开放平台</RouterLink>
           <RouterLink class="landing-download" to="/download"><span>下载<span class="landing-wide">客户端</span></span></RouterLink>
-          <RouterLink class="landing-workspace" :to="workspace"><span><span class="landing-wide">进入</span>工作台</span> <ArrowUpRightIcon /></RouterLink>
+          <RouterLink class="landing-workspace" :to="workspace" @pointerenter="preloadWorkspace" @focus="preloadWorkspace">
+            <span><span class="landing-wide">进入</span>工作台</span> <ArrowUpRightIcon />
+          </RouterLink>
         </nav>
       </div>
     </header>
@@ -99,7 +120,10 @@ async function copyLink() {
               <h2><EnvelopeIcon />{{ sample.label }}</h2>
               <span class="landing-caption">{{ medium === 'email-automation' ? '示例处理结果' : '示例收件箱' }}<template v-if="medium === 'temp-mail'"> · cloud83@example.com</template></span>
             </div>
-            <RouterLink class="landing-action" :to="sample.target">{{ sample.action }} <ArrowRightIcon /></RouterLink>
+            <RouterLink class="landing-action" :to="sample.target"
+              @pointerenter="sample.target === '/workspace' && preloadWorkspace()" @focus="sample.target === '/workspace' && preloadWorkspace()">
+              {{ sample.action }} <ArrowRightIcon />
+            </RouterLink>
           </div>
           <div v-for="([sender, subject, time, content], index) in sample.mail" :key="medium + index" class="landing-row">
             <button type="button" :aria-controls="'landing-letter-' + index" :aria-expanded="expanded === index"

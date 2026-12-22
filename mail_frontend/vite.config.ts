@@ -2,6 +2,17 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
+// 同屏使用的小模块一起下载，保持登录、分享和其他路由独立加载。
+const workspaceIcons = /\/(ArrowPath|CheckCircle|Clock|ExclamationCircle|ExclamationTriangle|FolderArrowDown|Minus|Play|Plus|QueueList|Stop|Trash|User|XCircle|XMark)Icon\.js$/
+function workspaceChunk(id: string) {
+  if (id.endsWith('/components/Mail/folderMessages.ts')) return 'mail-folder-messages'
+  if (id.includes('/@heroicons/vue/24/outline/') && workspaceIcons.test(id)) return 'workspace-icons'
+  if (/\/src\/(api\/(notification|announcement)\.js|services\/account(Realtime|Unread)\.ts)$/.test(id)) return 'account-updates'
+  if (/\/src\/api\/(email|batchLogin|mailboxProxy|smtpAccounts|hostedDomain)\.js$/.test(id)) return 'mail-api'
+  if (/\/src\/services\/desktop(ExternalMailSync|OAuthMailbox|MailboxCache)\.ts$/.test(id)) return 'desktop-mail'
+  if (/\/src\/components\/(PageHeader|MobileSiteDrawer|PublicNavigation|AccountActions)\/index\.vue/.test(id)) return 'site-navigation'
+}
+
 export default defineConfig({
   plugins: [vue()],
   base: '/',  // 使用绝对路径，避免路由刷新问题
@@ -50,7 +61,8 @@ export default defineConfig({
     manifest: true,
     rollupOptions: {
       output: {
-        manualChunks: (id) => id.endsWith('/components/Mail/folderMessages.ts') ? 'mail-folder-messages' : undefined
+        onlyExplicitManualChunks: true,
+        manualChunks: workspaceChunk
       }
     }
   }

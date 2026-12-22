@@ -20,9 +20,46 @@ async function render(topic: Topic = 'mail-client', signedIn = false) {
   return mount(LandingView, { props: { topic, signedIn }, global: { plugins: [router] } })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 describe('产品入口', () => {
+  it('defers workspace preparation until idle and cancels it when leaving', async () => {
+    const preload = vi.fn()
+    const idle = vi.fn().mockReturnValue(2)
+    const cancel = vi.fn()
+    vi.stubGlobal('requestIdleCallback', idle)
+    vi.stubGlobal('cancelIdleCallback', cancel)
+    document.addEventListener('mail:preload-workspace', preload)
+    try {
+      const view = await render()
+      expect(preload).not.toHaveBeenCalled()
+      idle.mock.calls[0][0]()
+      expect(preload).toHaveBeenCalledOnce()
+      view.unmount()
+      expect(cancel).toHaveBeenCalledWith(2)
+    } finally { document.removeEventListener('mail:preload-workspace', preload) }
+  })
+
+  it.each([{ saveData: true }, { effectiveType: '2g' }, { effectiveType: '3g' }])(
+    'skips speculative downloads on a limited connection %j', async connection => {
+      const preload = vi.fn()
+      vi.stubGlobal('navigator', { connection })
+      vi.useFakeTimers()
+      document.addEventListener('mail:preload-workspace', preload)
+      const view = await render()
+      try {
+        vi.advanceTimersByTime(3000)
+        expect(preload).not.toHaveBeenCalled()
+        await view.get('.landing-workspace').trigger('focus')
+        expect(preload).toHaveBeenCalledOnce()
+      } finally {
+        view.unmount()
+        document.removeEventListener('mail:preload-workspace', preload)
+      }
+    })
   it('switches inboxes, clears open mail and links to the corresponding service', async () => {
     const view = await render()
     const cards = view.findAll('.landing-choices button')
